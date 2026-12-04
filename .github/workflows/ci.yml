@@ -132,7 +132,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Lint, test and build
         run: ../../scripts/ci-step.sh ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug
 
