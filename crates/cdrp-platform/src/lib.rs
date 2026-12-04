@@ -1,0 +1,175 @@
+//! Operating-system adapters (Hexagonal "driven" side).
+//!
+//! The application asks for a [`HostAdapters`] bundle and never sees which OS API
+//! is behind it.
+
+pub mod keymap;
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod clipboard;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod latest_frame;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "windows")]
+mod windows;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use cdrp_application::media_pipeline::CaptureEncodeSource;
+use cdrp_application::ports::{
+    ClipboardPort, InputInjector, MediaError, ScreenCapture, SystemError, VideoSource,
+    VideoSourceFactory,
+};
+use cdrp_domain::{InputEvent, MonitorInfo, VideoSettings};
+use cdrp_media::{OpenH264Encoder, TestPatternCapture};
+
+#[derive(Debug, Clone)]
+pub struct PlatformConfig {
+    /// Folder for platform state (e.g. the Wayland portal restore token).
+    pub data_dir: PathBuf,
+    /// Share a synthetic test pattern instead of the real screen (demos, CI).
+    pub test_pattern: bool,
+}
+
+/// Everything the host side needs from the OS.
+pub struct HostAdapters {
+    pub video: Arc<dyn VideoSourceFactory>,
+    pub input: Arc<dyn InputInjector>,
+    pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Set when native capture is not available and a fallback is used.
+    pub warning: Option<String>,
+}
+
+impl std::fmt::Debug for HostAdapters {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostAdapters")
+            .field("warning", &self.warning)
+            .finish_non_exhaustive()
+    }
+}
+
+type CaptureFactory = Arc<dyn Fn() -> Result<Box<dyn ScreenCapture>, MediaError> + Send + Sync>;
+
+/// Builds capture + H.264 encoder pipelines on demand.
+struct CaptureVideoFactory {
+    capture: CaptureFactory,
+}
+
+impl VideoSourceFactory for CaptureVideoFactory {
+    fn create(&self) -> Result<Box<dyn VideoSource>, MediaError> {
+        let capture = (self.capture)()?;
+        let encoder = OpenH264Encoder::new(VideoSettings::default())?;
+        Ok(Box::new(CaptureEncodeSource::new(
+            capture,
+            Box::new(encoder),
+        )))
+    }
+}
+
+/// Used when input injection cannot work on this machine.
+#[derive(Debug)]
+struct UnsupportedInput(String);
+
+impl InputInjector for UnsupportedInput {
+    fn inject(&self, _event: &InputEvent, _monitor: &MonitorInfo) -> Result<(), SystemError> {
+        Err(SystemError::Unsupported(self.0.clone()))
+    }
+}
+
+fn test_pattern_factory() -> CaptureFactory {
+    Arc::new(|| Ok(Box::new(TestPatternCapture::new(1280, 720)) as Box<dyn ScreenCapture>))
+}
+
+/// Picks the right capture and input adapters for this OS and session.
+pub fn host_adapters(config: &PlatformConfig) -> HostAdapters {
+    let native = if config.test_pattern {
+        None
+    } else {
+        native_adapters(config)
+    };
+    let (capture, input, warning) = match native {
+        Some((capture, input)) => (capture, input, None),
+        None => (
+            test_pattern_factory(),
+            Arc::new(UnsupportedInput(
+                "no native input on this session".to_owned(),
+            )) as Arc<dyn InputInjector>,
+            (!config.test_pattern).then(|| {
+                unavailable_reason()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "screen capture is not supported here".to_owned())
+            }),
+        ),
+    };
+    HostAdapters {
+        video: Arc::new(CaptureVideoFactory { capture }),
+        input,
+        clipboard: clipboard(),
+        warning,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn native_adapters(config: &PlatformConfig) -> Option<(CaptureFactory, Arc<dyn InputInjector>)> {
+    linux::native_adapters(config)
+}
+
+#[cfg(target_os = "windows")]
+fn native_adapters(_config: &PlatformConfig) -> Option<(CaptureFactory, Arc<dyn InputInjector>)> {
+    windows::native_adapters()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn native_adapters(_config: &PlatformConfig) -> Option<(CaptureFactory, Arc<dyn InputInjector>)> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn unavailable_reason() -> Option<MediaError> {
+    linux::unavailable_reason()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn unavailable_reason() -> Option<MediaError> {
+    None
+}
+
+/// The local clipboard, if this platform has one we can use.
+pub fn clipboard() -> Option<Arc<dyn ClipboardPort>> {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        match clipboard::DesktopClipboard::new() {
+            Ok(clipboard) => return Some(Arc::new(clipboard)),
+            Err(error) => tracing::warn!(%error, "clipboard unavailable"),
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_pattern_adapters_produce_frames() {
+        let dir = std::env::temp_dir();
+        let adapters = host_adapters(&PlatformConfig {
+            data_dir: dir,
+            test_pattern: true,
+        });
+        assert!(adapters.warning.is_none());
+        let mut source = adapters.video.create().unwrap();
+        let monitor = source.monitors().unwrap().remove(0);
+        source.start(monitor.id, VideoSettings::default()).unwrap();
+        let frame = source.next_frame().unwrap().unwrap();
+        assert!(frame.keyframe);
+        assert!(
+            adapters
+                .input
+                .inject(&InputEvent::wheel(0, 1).unwrap(), &monitor)
+                .is_err()
+        );
+    }
+}

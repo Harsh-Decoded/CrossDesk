@@ -165,6 +165,8 @@ pub fn monitor_to_wire(monitor: &MonitorInfo) -> pb::Monitor {
 pub fn monitor_from_wire(monitor: pb::Monitor) -> MonitorInfo {
     const MAX_NAME_CHARS: usize = 64;
     MonitorInfo {
+        x: 0,
+        y: 0,
         id: monitor.id,
         name: monitor
             .name

@@ -29,6 +29,9 @@ impl std::fmt::Debug for EncodedFrame {
 pub struct MonitorInfo {
     pub id: u32,
     pub name: String,
+    /// Top-left corner on the host's virtual desktop. Only meaningful on the host.
+    pub x: i32,
+    pub y: i32,
     pub width: u32,
     pub height: u32,
     pub primary: bool,

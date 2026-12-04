@@ -39,6 +39,8 @@ struct FakeSource {
 impl VideoSource for FakeSource {
     fn monitors(&self) -> Result<Vec<MonitorInfo>, MediaError> {
         Ok(vec![MonitorInfo {
+            x: 0,
+            y: 0,
             id: 7,
             name: "Main".into(),
             width: 1920,

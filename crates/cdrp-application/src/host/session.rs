@@ -47,7 +47,12 @@ pub(crate) struct HostSession {
 
 impl HostSession {
     pub(crate) async fn run(self, reader: ControlReader, mut writer: ControlWriter) -> CloseReason {
-        let source = match self.context.deps.video.create() {
+        let video = Arc::clone(&self.context.deps.video);
+        let created = tokio::task::spawn_blocking(move || video.create()).await;
+        let source = match created
+            .map_err(|e| MediaError::Other(e.to_string()))
+            .and_then(|r| r)
+        {
             Ok(source) => source,
             Err(error) => {
                 tracing::error!(%error, "cannot start screen capture");
@@ -467,6 +472,8 @@ mod tests {
         MonitorInfo {
             id,
             name: format!("m{id}"),
+            x: 0,
+            y: 0,
             width: 100,
             height: 100,
             primary,

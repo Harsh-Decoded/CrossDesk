@@ -1,0 +1,16 @@
+[package]
+name = "cdrp-media"
+description = "H.264 encoding and decoding adapters for CrossDesk (OpenH264)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cdrp-application.workspace = true
+cdrp-domain.workspace = true
+openh264.workspace = true
+
+[lints]
+workspace = true

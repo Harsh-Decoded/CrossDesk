@@ -84,3 +84,6 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+[profile.dev.package.openh264-sys2]
+opt-level = 3
