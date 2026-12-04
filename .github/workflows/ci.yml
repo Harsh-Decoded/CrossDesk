@@ -103,8 +103,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: apps/desktop/pnpm-lock.yaml
       - run: ../../scripts/ci-step.sh pnpm install --frozen-lockfile
       # Unsigned check build: release signing happens only in the release workflow.
       - run: ../../scripts/ci-step.sh pnpm tauri build --no-bundle
