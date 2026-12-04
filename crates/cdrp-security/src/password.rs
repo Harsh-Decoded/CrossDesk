@@ -6,7 +6,6 @@
 //! never crosses the network.
 
 use argon2::{Algorithm, Argon2, Params, Version};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zeroize::Zeroizing;
@@ -45,7 +44,7 @@ impl Argon2Settings {
 
     fn new_random() -> Self {
         let mut salt = vec![0u8; SALT_BYTES];
-        rand::rngs::OsRng.fill_bytes(&mut salt);
+        rand::fill(&mut salt);
         Self {
             salt,
             memory_kib: Self::DEFAULT_MEMORY_KIB,
