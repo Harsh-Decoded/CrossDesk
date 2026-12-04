@@ -1,0 +1,116 @@
+# CDRP — CrossDesk Remote Protocol, version 1
+
+Source of truth for messages: [`crates/cdrp-protocol/proto/cdrp.proto`](../crates/cdrp-protocol/proto/cdrp.proto).
+
+## Transport
+
+| Item | Value |
+| --- | --- |
+| Transport | QUIC v1 (RFC 9000) over UDP |
+| TLS | TLS 1.3, mutual authentication, hybrid post-quantum key exchange (X25519MLKEM768) preferred |
+| ALPN | `cdrp/1` |
+| Default port | UDP 46464 |
+| Discovery | mDNS / DNS-SD service `_cdrp._udp.local.`, TXT keys `name`, `os`, `fp` (fingerprint), `v` (protocol version) |
+
+### Device identity
+
+- Each device creates one Ed25519 key pair and a self-signed certificate on first start.
+- **Fingerprint** = SHA-256 of the certificate's SubjectPublicKeyInfo.
+- **Device ID** = the first 60 bits of the fingerprint in RFC 4648 base32, shown as `XXXX-XXXX-XXXX`.
+- Certificate chains and names are not used. Each side checks the TLS handshake signature, then decides trust from the fingerprint.
+
+## Streams
+
+Each QUIC stream starts with one byte that names its kind. After it come messages, each a `u32` big-endian length followed by that many protobuf bytes.
+
+| Tag | Stream | Direction | Opened by | Max message |
+| --- | --- | --- | --- | --- |
+| `0x01` | Control | Bidirectional | Viewer | 2 MiB |
+| `0x02` | Input | Viewer → host | Viewer | 4 KiB |
+| `0x03` | Video | Host → viewer | Host | 8 MiB |
+| `0x04` | File | Bidirectional | Sender | 512 KiB |
+
+A message larger than the limit, an unknown tag or a malformed protobuf closes the connection with `PROTOCOL_VIOLATION`.
+
+## Handshake
+
+```
+Viewer                                         Host
+  │ Hello{version, name, platform, method, requested}
+  │ ─────────────────────────────────────────────▶
+  │ HelloAck{version, name, platform, password_params?, viewer_trusted}
+  │ ◀─────────────────────────────────────────────
+  │        (one of the three methods below)
+  │ AuthResult{granted, permissions, reason, retry_after_secs}
+  │ ◀─────────────────────────────────────────────
+  │ SessionStarted{session_id, monitors, active_monitor, permissions}
+  │ ◀─────────────────────────────────────────────
+```
+
+Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s).
+
+### Trusted device
+
+The viewer's fingerprint is in the host's trust store. mTLS already proved the viewer holds the key. Permissions come from the stored entry.
+
+### Password (unattended)
+
+1. `HelloAck.password_params` carries the Argon2id salt and cost (64 MiB, 3 passes, 1 lane by default; the viewer refuses costs above its caps).
+2. Both sides compute `w = Argon2id(password, salt)`. The host stores only `w`, never the password.
+3. SPAKE2 (Ed25519 group, symmetric identities `cdrp-viewer` / `cdrp-host`): viewer sends `PakeMessage`, host answers with `PakeMessage`.
+4. Key confirmation is bound to this TLS connection: `mac = HMAC-SHA256(K, label ‖ role ‖ TLS-Exporter("EXPORTER-CDRP-PAKE-BINDING"))`, compared in constant time. Viewer sends `PakeConfirm` first; the host verifies it and answers with its own.
+5. A wrong password fails without revealing anything an attacker can test offline.
+
+### Attended
+
+1. The host shows a consent dialog with the viewer's name, device ID, address and requested permissions.
+2. Both screens show a 6-digit code: the first 4 bytes of `TLS-Exporter("EXPORTER-CDRP-SAS")` as a big-endian number, `mod 1 000 000`, shown as `123 456`. Matching codes prove there is no machine in the middle.
+3. The host person allows (optionally trimming permissions and trusting the device) or declines.
+
+### Throttling
+
+Failed password or trusted-device attempts are counted per IP address: 3 free attempts, then a lockout that doubles from 5 s up to 15 min. During lockout the host answers `AuthResult{granted: false, reason: TOO_MANY_ATTEMPTS, retry_after_secs}`.
+
+## Permissions
+
+`permissions` fields are bit sets:
+
+| Bit | Permission |
+| --- | --- |
+| `1 << 0` | View screen (always set in a session) |
+| `1 << 1` | Control mouse and keyboard |
+| `1 << 2` | Clipboard |
+| `1 << 3` | File transfer |
+
+The host can change them during a session with `PermissionsUpdate`. The host drops any message the current set does not allow.
+
+## Session messages
+
+| Message | Sender | Meaning |
+| --- | --- | --- |
+| `SelectMonitor` | Viewer | Switch the captured monitor |
+| `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host |
+| `RequestKeyframe` | Viewer | Decoder lost sync |
+| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard |
+| `PermissionsUpdate` | Host | New permission set |
+| `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
+| `Goodbye` | Either | Orderly close with a `CloseReason` |
+
+## Input
+
+`InputMessage` on the input stream. Pointer positions are normalized to 0…1 of the active monitor. Keys are Linux evdev codes (≤ 0x2FF), independent of keyboard layout; `TextInput` carries text from soft keyboards (max 256 characters). Wheel deltas are in lines (±100 max).
+
+## Video
+
+`VideoFrame` on the video stream: H.264 Constrained Baseline, Annex-B, one access unit per message. Keyframes carry SPS and PPS. The host starts with a keyframe and sends another when asked.
+
+## Files
+
+1. Sender opens a file stream and sends `FileOffer{transfer_id, file_name, size}` (max 16 GiB, name sanitized by the receiver).
+2. Receiver answers `FileOfferReply`. A host never writes outside its download folder.
+3. Sender streams `FileMessage.chunk` (≤ 256 KiB) and ends with `FileMessage.end{sha256}`.
+4. Receiver writes to a `.part` file, checks size and SHA-256, renames, and answers `FileResult`.
+
+## Versioning
+
+`protocol_version` is `1`. A host that does not speak the viewer's version answers `VERSION_MISMATCH`. New optional protobuf fields do not change the version; changed meaning or removed fields do.

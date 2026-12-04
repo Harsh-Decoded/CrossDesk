@@ -1,0 +1,47 @@
+# Contributing
+
+## Setup
+
+| Part | Needs |
+| --- | --- |
+| Rust core | Rust stable (`rustup show` reads `rust-toolchain.toml`), CMake, NASM on Windows |
+| Linux desktop | `sudo ./scripts/install-linux-deps.sh` (Ubuntu 24.04) |
+| Desktop UI | Node 22 and pnpm 10 |
+| Android | JDK 21, Android SDK 36, NDK 28.2, `cargo install cargo-ndk` |
+| iOS | macOS, Xcode 16+, `brew install xcodegen swiftlint` |
+
+## Everyday commands
+
+```bash
+cargo fmt --all
+```
+
+```bash
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+```bash
+cargo test --workspace
+```
+
+```bash
+cd apps/desktop && pnpm install && pnpm lint && pnpm typecheck && pnpm test
+```
+
+```bash
+cd apps/desktop && pnpm tauri dev
+```
+
+Set `CROSSDESK_TEST_PATTERN=1` to share a moving test picture instead of the real screen.
+
+Android: open `apps/android` in Android Studio, or run `./gradlew assembleDebug`. Gradle builds the Rust core and Kotlin bindings for you.
+
+iOS: `cd apps/ios && ./scripts/build-core.sh && xcodegen generate && open CrossDesk.xcodeproj`.
+
+## Workflow
+
+1. Branch from `main`: `feat/<topic>` or `fix/<topic>`. Never push to `main`.
+2. Keep pull requests small and focused. Fill in the PR template.
+3. CI must be green and one reviewer must approve. Security-sensitive crates (`cdrp-security`, `cdrp-transport`, host admission) need a second reviewer.
+4. Record significant technical decisions as an ADR in `docs/adr/`.
+5. Follow [CODING_STANDARDS.md](CODING_STANDARDS.md) and the [Definition of Done](DEFINITION_OF_DONE.md).

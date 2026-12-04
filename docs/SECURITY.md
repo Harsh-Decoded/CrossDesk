@@ -1,0 +1,35 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report privately through GitHub: **Security → Report a vulnerability** on the repository. Do not open a public issue. Target: first answer within 3 working days, fix for critical issues within 14 days.
+
+## Security requirements and how they are met
+
+| # | Requirement | Implementation |
+| --- | --- | --- |
+| 1 | Device identity is cryptographically verifiable | Ed25519 key per device; mutual TLS 1.3 proves possession; identity = SHA-256 of the public key (`cdrp-security::identity`, `cdrp-transport::tls`). Saved hosts are pinned to their fingerprint. |
+| 2 | Passwords are never stored in plaintext | The host stores only an Argon2id verifier (64 MiB, 3 passes). The password never crosses the network: SPAKE2 proves knowledge of it (`cdrp-security::password`, `pake`). |
+| 3 | Session keys are unique | Every session is a new QUIC/TLS 1.3 handshake with ephemeral (EC)DHE, hybrid post-quantum where available. PAKE keys are bound to that handshake through a TLS exporter. |
+| 4 | Every session has explicit authorization | One of: enrolled device, unattended password, or a person clicking Allow after comparing a 6-digit code. Nothing else opens a session (`host::admission`). |
+| 5 | File transfers have independent permissions | `FileTransfer` is its own permission bit, plus a host-wide switch. Received files land only in the download folder with sanitized names and SHA-256 checks. |
+| 6 | Clipboard access is configurable | `Clipboard` permission bit, a host-wide switch and a per-session switch in the viewer. Text only, max 1 MiB. |
+| 7 | Device revocation invalidates future sessions | Revoking removes the device from the trust store and closes its live sessions with `DEVICE_REVOKED`. |
+| 8 | Remote sessions are visible to the host user | Amber live banner, tray icon and notification on desktop; foreground notification and banner on Android. Every session can be ended from there. |
+| 9 | Updates are cryptographically signed | Tauri updater verifies a minisign signature against the public key compiled into the app; Android builds are signed with the release key; release artifacts carry build provenance. |
+| 10 | No sensitive information in logs | Passwords, keys, PAKE material, clipboard text and file contents are never logged. Secret types use `Zeroizing` and redact `Debug`. The audit log records only events, device IDs and addresses. |
+
+## Other controls
+
+- Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes.
+- Every host message handler checks the session's live permission set before acting.
+- All network input is size-limited per stream and validated before use; malformed input closes the connection.
+- No `unsafe` code in CrossDesk crates (`unsafe_code = "deny"`); no `unwrap`/`expect` in production code.
+- Data files are written atomically with owner-only permissions (0600 on Unix).
+- Desktop webview runs with a strict Content Security Policy and only the commands it needs.
+
+## Known limitations
+
+- Windows: secure desktop (UAC prompts, sign-in screen) cannot be captured or controlled until a SYSTEM service is added.
+- A stolen host verifier allows impersonating a viewer to that host (inherent to balanced PAKE). Protect the data folder.
+- No independent penetration test has been done yet. Required before general availability.

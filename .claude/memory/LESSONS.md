@@ -8,3 +8,11 @@
 - Closing a QUIC connection right after writing drops unsent data: finish the stream and wait briefly for the peer to close.
 - Test support modules are not `#[test]` code: add `#![allow(clippy::unwrap_used, ...)]` at the top.
 - Adding a field to a domain struct: grep every `Struct {` literal, including test helpers.
+- Accepting the Android SDK licence is the user's decision; the auto-mode classifier blocks `sdkmanager --licenses`. Rely on CI for Android builds.
+- UniFFI Swift: flat errors become `case Invalid(message:)`; callback protocols are `AnyObject, Sendable` — use `@unchecked Sendable` classes in Swift 5 mode.
+- UniFFI library mode works from a static `.a` too, so iOS bindings can be generated from the device build.
+- iOS blocks raw multicast without a special entitlement: browse Bonjour with NWBrowser instead of the core's mdns-sd.
+- Sending input from one coroutine/Task per event can reorder button down/up. `send_input` never blocks: call it directly, in order.
+- Tauri updater with `createUpdaterArtifacts` needs the signing key at bundle time; CI check builds use `tauri build --no-bundle`.
+- RUSTSEC-2026-0620 (curve25519-dalek AVX-512) does not affect 4.x on stable; ignored in deny.toml with a reason. Remove when spake2 moves to dalek 5.
+- Verify numbers in docs against code before committing (bitrate min, timeouts, MAC layout were wrong in the first draft).

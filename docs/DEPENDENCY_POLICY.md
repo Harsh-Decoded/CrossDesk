@@ -1,0 +1,28 @@
+# Dependency policy
+
+## Adding a dependency
+
+Before adding a crate, npm package, Gradle library or Swift package, check:
+
+1. **Need**: the standard library or an existing dependency cannot do it in a few lines.
+2. **Licence**: on the allow list below.
+3. **Health**: maintained (release in the last 12 months), widely used, no open critical advisories.
+4. **Size**: does not pull in a large tree for a small feature.
+
+Mention the new dependency and why in the pull request.
+
+## Licences
+
+Allowed (permissive, compatible with closed-source distribution and with open-sourcing later): MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0, BSL-1.0, 0BSD, MIT-0, CDLA-Permissive-2.0.
+Allowed with care: MPL-2.0 (file-level copyleft; do not modify those files without publishing the changes).
+Not allowed: GPL, LGPL, AGPL, SSPL and any licence without a clear grant.
+
+`cargo deny check` enforces this for Rust (`deny.toml`). Exceptions to advisories are listed there with a reason and removed when a fix ships.
+
+## Codec licensing
+
+H.264 is patent-encumbered. Desktop builds compile OpenH264 from source; for commercial distribution either use Cisco's prebuilt OpenH264 binary (Cisco pays the MPEG LA royalties) or obtain an AVC licence. Android and iOS use the platform codecs, which are licensed by the OS vendor.
+
+## Updates
+
+Dependabot opens weekly grouped updates for Cargo, npm, Gradle and GitHub Actions. Security updates merge as soon as CI is green. `Cargo.lock` and `pnpm-lock.yaml` are committed.
