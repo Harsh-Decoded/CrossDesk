@@ -121,18 +121,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - name: NDK
-        run: ../../scripts/ci-step.sh sdkmanager "ndk;28.2.13676358" "platforms;android-37.2"
-      - run: rustup show && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - name: Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          ../../scripts/ci-step.sh "$SDKMANAGER" "ndk;28.2.13676358" "platforms;android-37.2"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - run: ../../scripts/ci-step.sh rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
       - uses: gradle/actions/setup-gradle@v4
       - name: Lint, test and build
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
         run: ../../scripts/ci-step.sh ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug
 
   ios:

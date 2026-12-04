@@ -8,6 +8,8 @@ REPO_ROOT="$(cd "$IOS_DIR/../.." && pwd)"
 OUT="$IOS_DIR/Generated"
 LIB="libcrossdesk_ffi.a"
 PROFILE="${PROFILE:-release}"
+# Cargo puts the "dev" profile in target/<triple>/debug.
+OUT_PROFILE_DIR="$([ "$PROFILE" = "dev" ] && echo debug || echo "$PROFILE")"
 
 cd "$REPO_ROOT"
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
@@ -20,17 +22,17 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Swift" "$OUT/headers" "$OUT/simulator"
 
 cargo run -q -p cdrp-ffi --features cli --bin uniffi-bindgen -- generate \
-  --library "target/aarch64-apple-ios/$PROFILE/$LIB" --language swift --out-dir "$OUT/Swift"
+  --library "target/aarch64-apple-ios/$OUT_PROFILE_DIR/$LIB" --language swift --out-dir "$OUT/Swift"
 mv "$OUT/Swift/crossdesk_ffiFFI.h" "$OUT/headers/"
 mv "$OUT/Swift/crossdesk_ffiFFI.modulemap" "$OUT/headers/module.modulemap"
 
 lipo -create \
-  "target/aarch64-apple-ios-sim/$PROFILE/$LIB" \
-  "target/x86_64-apple-ios/$PROFILE/$LIB" \
+  "target/aarch64-apple-ios-sim/$OUT_PROFILE_DIR/$LIB" \
+  "target/x86_64-apple-ios/$OUT_PROFILE_DIR/$LIB" \
   -output "$OUT/simulator/$LIB"
 
 xcodebuild -create-xcframework \
-  -library "target/aarch64-apple-ios/$PROFILE/$LIB" -headers "$OUT/headers" \
+  -library "target/aarch64-apple-ios/$OUT_PROFILE_DIR/$LIB" -headers "$OUT/headers" \
   -library "$OUT/simulator/$LIB" -headers "$OUT/headers" \
   -output "$OUT/CrossDeskCore.xcframework"
 
