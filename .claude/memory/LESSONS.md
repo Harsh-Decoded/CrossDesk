@@ -16,3 +16,12 @@
 - Tauri updater with `createUpdaterArtifacts` needs the signing key at bundle time; CI check builds use `tauri build --no-bundle`.
 - RUSTSEC-2026-0620 (curve25519-dalek AVX-512) does not affect 4.x on stable; ignored in deny.toml with a reason. Remove when spake2 moves to dalek 5.
 - Verify numbers in docs against code before committing (bitrate min, timeouts, MAC layout were wrong in the first draft).
+- CI logs are not readable through the proxy (Actions API blocked). Wrap steps with `scripts/ci-step.sh` so failures become check-run annotations.
+- `rustup update` mid-build breaks running builds (missing targets for new toolchain); re-add targets after updating.
+- CI uses the newest stable Rust: update local stable before trusting a clean clippy.
+- `rustup show` no longer installs the toolchain; pushing cancels in-progress CI runs (concurrency) — wait for results first.
+- AGP 9: add generated dirs with `sourceSets[...].kotlin.directories.add(path)`; Compose 2026 libs need compileSdk 37.2 (`compileSdk { version = release(37) { minorApiLevel = 2 } }`).
+- Tauri externalBin must exist for any `cargo build` of the app on Windows: build.rs writes a placeholder.
+- A SYSTEM helper that injects input is a UAC-bypass oracle unless it verifies who the client is.
+- Disk allowance runs out with Android + Windows + release targets: delete target/<triple> dirs after use.
+
