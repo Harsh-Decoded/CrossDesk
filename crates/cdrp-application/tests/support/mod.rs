@@ -1,0 +1,369 @@
+//! Fakes and helpers for end-to-end session tests over real QUIC on localhost.
+
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use cdrp_application::host::{HostDependencies, HostPolicy, HostService};
+use cdrp_application::ports::*;
+use cdrp_application::viewer::{
+    ConnectError, ConnectRequest, ViewerCredentials, ViewerDependencies, ViewerOutputs,
+    ViewerService, ViewerSession,
+};
+use cdrp_domain::{
+    DeviceFingerprint, DeviceName, EncodedFrame, InputEvent, MonitorInfo, PermissionSet,
+    TrustedDevice, VideoSettings,
+};
+use cdrp_security::{DeviceIdentity, PasswordVerifier};
+use cdrp_storage::FolderDownloadStore;
+use cdrp_transport::{QuicDialer, QuicListener};
+use tokio::sync::mpsc;
+
+pub const PASSWORD: &str = "correct horse battery";
+pub const WAIT: Duration = Duration::from_secs(10);
+
+// ---------- fakes ----------
+
+pub struct FakeVideo;
+
+struct FakeSource {
+    keyframe: bool,
+    counter: u64,
+}
+
+impl VideoSource for FakeSource {
+    fn monitors(&self) -> Result<Vec<MonitorInfo>, MediaError> {
+        Ok(vec![MonitorInfo {
+            id: 7,
+            name: "Main".into(),
+            width: 1920,
+            height: 1080,
+            primary: true,
+        }])
+    }
+    fn start(&mut self, _monitor_id: u32, _settings: VideoSettings) -> Result<(), MediaError> {
+        self.keyframe = true;
+        Ok(())
+    }
+    fn next_frame(&mut self) -> Result<Option<EncodedFrame>, MediaError> {
+        std::thread::sleep(Duration::from_millis(20));
+        self.counter += 1;
+        let keyframe = std::mem::take(&mut self.keyframe);
+        Ok(Some(EncodedFrame {
+            data: vec![0, 0, 0, 1, 0x65, self.counter as u8],
+            keyframe,
+            width: 1920,
+            height: 1080,
+            timestamp_us: self.counter * 20_000,
+        }))
+    }
+    fn request_keyframe(&mut self) {
+        self.keyframe = true;
+    }
+    fn update_settings(&mut self, _settings: VideoSettings) -> Result<(), MediaError> {
+        Ok(())
+    }
+    fn stop(&mut self) {}
+}
+
+impl VideoSourceFactory for FakeVideo {
+    fn create(&self) -> Result<Box<dyn VideoSource>, MediaError> {
+        Ok(Box::new(FakeSource {
+            keyframe: true,
+            counter: 0,
+        }))
+    }
+}
+
+#[derive(Default)]
+pub struct RecordingInjector {
+    pub events: Mutex<Vec<InputEvent>>,
+}
+
+impl InputInjector for RecordingInjector {
+    fn inject(&self, event: &InputEvent, _monitor: &MonitorInfo) -> Result<(), SystemError> {
+        self.events.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryClipboard {
+    pub text: Mutex<Option<String>>,
+}
+
+impl MemoryClipboard {
+    /// Simulates the local user copying text.
+    pub fn write_text_for_test(&self, text: &str) {
+        *self.text.lock().unwrap() = Some(text.to_owned());
+    }
+}
+
+impl ClipboardPort for MemoryClipboard {
+    fn read_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(self.text.lock().unwrap().clone())
+    }
+    fn write_text(&self, text: &str) -> Result<(), SystemError> {
+        *self.text.lock().unwrap() = Some(text.to_owned());
+        Ok(())
+    }
+}
+
+pub struct ScriptedConsent {
+    pub decision: Mutex<ConsentDecision>,
+    pub codes: Mutex<Vec<String>>,
+}
+
+impl ScriptedConsent {
+    pub fn new(decision: ConsentDecision) -> Self {
+        Self {
+            decision: Mutex::new(decision),
+            codes: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+#[async_trait]
+impl ConsentPrompt for ScriptedConsent {
+    async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
+        self.codes.lock().unwrap().push(request.short_auth_code);
+        *self.decision.lock().unwrap()
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryTrust {
+    pub devices: Mutex<Vec<TrustedDevice>>,
+}
+
+impl TrustStore for MemoryTrust {
+    fn find(&self, fingerprint: &DeviceFingerprint) -> Option<TrustedDevice> {
+        self.devices
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|d| d.device.fingerprint == *fingerprint)
+            .cloned()
+    }
+    fn list(&self) -> Vec<TrustedDevice> {
+        self.devices.lock().unwrap().clone()
+    }
+    fn add(&self, device: TrustedDevice) -> Result<(), StorageError> {
+        self.devices.lock().unwrap().push(device);
+        Ok(())
+    }
+    fn remove(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
+        let mut devices = self.devices.lock().unwrap();
+        let before = devices.len();
+        devices.retain(|d| d.device.fingerprint != *fingerprint);
+        Ok(before != devices.len())
+    }
+    fn mark_seen(&self, _fingerprint: &DeviceFingerprint, _unix_time: u64) {}
+}
+
+#[derive(Default)]
+pub struct MemoryAudit {
+    pub events: Mutex<Vec<AuditEvent>>,
+}
+
+impl AuditLog for MemoryAudit {
+    fn record(&self, event: AuditEvent) {
+        self.events.lock().unwrap().push(event);
+    }
+}
+
+pub struct ChannelObserver<T>(pub mpsc::UnboundedSender<T>);
+
+impl HostObserver for ChannelObserver<HostEvent> {
+    fn on_host_event(&self, event: HostEvent) {
+        let _ = self.0.send(event);
+    }
+}
+
+impl ViewerObserver for ChannelObserver<ViewerEvent> {
+    fn on_viewer_event(&self, event: ViewerEvent) {
+        let _ = self.0.send(event);
+    }
+}
+
+#[derive(Default)]
+pub struct CountingSink {
+    pub frames: AtomicU64,
+    pub keyframes: AtomicU64,
+}
+
+impl VideoSink for CountingSink {
+    fn on_frame(&self, frame: EncodedFrame) {
+        self.frames.fetch_add(1, Ordering::SeqCst);
+        if frame.keyframe {
+            self.keyframes.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+// ---------- harness ----------
+
+pub struct Host {
+    pub service: HostService,
+    pub address: SocketAddr,
+    pub fingerprint: DeviceFingerprint,
+    pub input: Arc<RecordingInjector>,
+    pub clipboard: Arc<MemoryClipboard>,
+    pub consent: Arc<ScriptedConsent>,
+    pub trust: Arc<MemoryTrust>,
+    pub audit: Arc<MemoryAudit>,
+    pub events: mpsc::UnboundedReceiver<HostEvent>,
+    pub downloads: tempfile::TempDir,
+    pub listener: Arc<QuicListener>,
+}
+
+pub fn start_host(policy_change: impl FnOnce(&mut HostPolicy), consent: ConsentDecision) -> Host {
+    let identity = DeviceIdentity::generate().unwrap();
+    let listener =
+        Arc::new(QuicListener::bind_to(&identity, "127.0.0.1:0".parse().unwrap()).unwrap());
+    let address = listener.local_address().unwrap();
+
+    let mut policy = HostPolicy::new(DeviceName::new("Test Host").unwrap());
+    policy.unattended_password = Some(Arc::new(PasswordVerifier::create(PASSWORD).unwrap()));
+    policy_change(&mut policy);
+
+    let input = Arc::new(RecordingInjector::default());
+    let clipboard = Arc::new(MemoryClipboard::default());
+    let consent = Arc::new(ScriptedConsent::new(consent));
+    let trust = Arc::new(MemoryTrust::default());
+    let audit = Arc::new(MemoryAudit::default());
+    let downloads = tempfile::tempdir().unwrap();
+    let (events_tx, events) = mpsc::unbounded_channel();
+
+    let service = HostService::new(
+        HostDependencies {
+            video: Arc::new(FakeVideo),
+            input: input.clone(),
+            clipboard: Some(clipboard.clone()),
+            consent: consent.clone(),
+            trust: trust.clone(),
+            downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
+            audit: audit.clone(),
+            observer: Arc::new(ChannelObserver(events_tx)),
+        },
+        policy,
+    );
+    let serving = service.clone();
+    let serve_listener: Arc<dyn Listener> = listener.clone();
+    tokio::spawn(async move { serving.serve(serve_listener).await });
+
+    Host {
+        service,
+        address,
+        fingerprint: identity.fingerprint(),
+        input,
+        clipboard,
+        consent,
+        trust,
+        audit,
+        events,
+        downloads,
+        listener,
+    }
+}
+
+pub struct Viewer {
+    pub service: ViewerService,
+    pub fingerprint: DeviceFingerprint,
+    pub clipboard: Arc<MemoryClipboard>,
+    pub downloads: tempfile::TempDir,
+    pub identity_dir: PathBuf,
+}
+
+pub fn new_viewer() -> Viewer {
+    let identity = DeviceIdentity::generate().unwrap();
+    let clipboard = Arc::new(MemoryClipboard::default());
+    let downloads = tempfile::tempdir().unwrap();
+    let service = ViewerService::new(ViewerDependencies {
+        dialer: Arc::new(QuicDialer::new(&identity).unwrap()),
+        device_name: DeviceName::new("Test Viewer").unwrap(),
+        clipboard: Some(clipboard.clone()),
+        downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
+    });
+    Viewer {
+        service,
+        fingerprint: identity.fingerprint(),
+        clipboard,
+        identity_dir: downloads.path().to_path_buf(),
+        downloads,
+    }
+}
+
+pub struct Outputs {
+    pub outputs: ViewerOutputs,
+    pub events: mpsc::UnboundedReceiver<ViewerEvent>,
+    pub sink: Arc<CountingSink>,
+}
+
+pub fn outputs() -> Outputs {
+    let (tx, events) = mpsc::unbounded_channel();
+    let sink = Arc::new(CountingSink::default());
+    Outputs {
+        outputs: ViewerOutputs {
+            events: Arc::new(ChannelObserver(tx)),
+            video: sink.clone(),
+        },
+        events,
+        sink,
+    }
+}
+
+pub fn request(address: SocketAddr, credentials: ViewerCredentials) -> ConnectRequest {
+    ConnectRequest {
+        address,
+        expected_host: None,
+        credentials,
+        requested_permissions: PermissionSet::all(),
+    }
+}
+
+pub fn password(text: &str) -> ViewerCredentials {
+    ViewerCredentials::Password(zeroize::Zeroizing::new(text.to_owned()))
+}
+
+pub async fn connect(
+    viewer: &Viewer,
+    request: ConnectRequest,
+) -> (Result<ViewerSession, ConnectError>, Outputs) {
+    let out = outputs();
+    let result = viewer.service.connect(request, out.outputs.clone()).await;
+    (result, out)
+}
+
+/// Waits until an event matching `predicate` arrives.
+pub async fn wait_for<T: std::fmt::Debug>(
+    events: &mut mpsc::UnboundedReceiver<T>,
+    predicate: impl Fn(&T) -> bool,
+) -> T {
+    tokio::time::timeout(WAIT, async {
+        loop {
+            let event = events.recv().await.expect("event channel closed");
+            if predicate(&event) {
+                return event;
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for event")
+}
+
+/// Polls `check` until it returns true.
+pub async fn eventually(check: impl Fn() -> bool) {
+    tokio::time::timeout(WAIT, async {
+        while !check() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("condition never became true");
+}

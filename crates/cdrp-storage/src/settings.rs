@@ -1,0 +1,120 @@
+//! User settings saved as JSON.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use cdrp_application::host::HostPolicy;
+use cdrp_application::ports::StorageError;
+use cdrp_domain::{DeviceName, PermissionSet};
+use cdrp_protocol::DEFAULT_PORT;
+use cdrp_security::PasswordVerifier;
+use serde::{Deserialize, Serialize};
+
+use crate::json_file::{read_json, write_json};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub device_name: String,
+    pub port: u16,
+    /// Listen for incoming connections.
+    pub hosting_enabled: bool,
+    pub allow_attended: bool,
+    pub unattended_password: Option<PasswordVerifier>,
+    pub unattended_permissions: PermissionSet,
+    pub clipboard_enabled: bool,
+    pub file_transfer_enabled: bool,
+    pub download_folder: Option<PathBuf>,
+    pub launch_at_startup: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            device_name: default_device_name(),
+            port: DEFAULT_PORT,
+            hosting_enabled: true,
+            allow_attended: true,
+            unattended_password: None,
+            unattended_permissions: PermissionSet::all(),
+            clipboard_enabled: true,
+            file_transfer_enabled: true,
+            download_folder: None,
+            launch_at_startup: false,
+        }
+    }
+}
+
+fn default_device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|name| name.trim().to_owned())
+        .filter(|name| DeviceName::new(name).is_ok())
+        .unwrap_or_else(|| "CrossDesk device".to_owned())
+}
+
+impl AppSettings {
+    pub fn host_policy(&self) -> HostPolicy {
+        let mut policy = HostPolicy::new(DeviceName::sanitize_or_default(&self.device_name));
+        policy.allow_attended = self.allow_attended;
+        policy.unattended_password = self.unattended_password.clone().map(Arc::new);
+        policy.unattended_permissions = self.unattended_permissions;
+        policy.clipboard_enabled = self.clipboard_enabled;
+        policy.file_transfer_enabled = self.file_transfer_enabled;
+        policy
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SettingsStore {
+    path: PathBuf,
+}
+
+impl SettingsStore {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn load(&self) -> Result<AppSettings, StorageError> {
+        Ok(read_json(&self.path)?.unwrap_or_default())
+    }
+
+    pub fn save(&self, settings: &AppSettings) -> Result<(), StorageError> {
+        write_json(&self.path, settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_when_missing_and_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path().join("settings.json"));
+        let mut settings = store.load().unwrap();
+        assert_eq!(settings.port, DEFAULT_PORT);
+        settings.clipboard_enabled = false;
+        settings.unattended_password = Some(PasswordVerifier::create("long enough pw").unwrap());
+        store.save(&settings).unwrap();
+
+        let loaded = store.load().unwrap();
+        assert!(!loaded.clipboard_enabled);
+        assert!(loaded.unattended_password.is_some());
+        let policy = loaded.host_policy();
+        assert!(!policy.clipboard_enabled);
+        assert!(policy.unattended_password.is_some());
+    }
+
+    #[test]
+    fn unknown_or_missing_fields_use_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, br#"{"port": 5000, "future_field": true}"#).unwrap();
+        let settings = SettingsStore::new(path).load().unwrap();
+        assert_eq!(settings.port, 5000);
+        assert!(settings.hosting_enabled);
+    }
+}

@@ -6,9 +6,26 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 pub const MAX_PASSWORD_CHARS: usize = 128;
 
 const COMMON_PASSWORDS: [&str; 20] = [
-    "password", "12345678", "123456789", "1234567890", "qwertyui", "qwerty123", "password1",
-    "11111111", "00000000", "iloveyou", "abc12345", "abcdefgh", "sunshine", "princess",
-    "football", "baseball", "welcome1", "admin123", "letmein1", "crossdesk",
+    "password",
+    "12345678",
+    "123456789",
+    "1234567890",
+    "qwertyui",
+    "qwerty123",
+    "password1",
+    "11111111",
+    "00000000",
+    "iloveyou",
+    "abc12345",
+    "abcdefgh",
+    "sunshine",
+    "princess",
+    "football",
+    "baseball",
+    "welcome1",
+    "admin123",
+    "letmein1",
+    "crossdesk",
 ];
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -55,18 +72,27 @@ mod tests {
 
     #[test]
     fn rejects_short_password() {
-        assert_eq!(validate_access_password("abc"), Err(PasswordPolicyError::TooShort));
+        assert_eq!(
+            validate_access_password("abc"),
+            Err(PasswordPolicyError::TooShort)
+        );
     }
 
     #[test]
     fn rejects_long_password() {
         let long = "a1".repeat(MAX_PASSWORD_CHARS);
-        assert_eq!(validate_access_password(&long), Err(PasswordPolicyError::TooLong));
+        assert_eq!(
+            validate_access_password(&long),
+            Err(PasswordPolicyError::TooLong)
+        );
     }
 
     #[test]
     fn rejects_common_password_case_insensitive() {
-        assert_eq!(validate_access_password("PassWord"), Err(PasswordPolicyError::TooCommon));
+        assert_eq!(
+            validate_access_password("PassWord"),
+            Err(PasswordPolicyError::TooCommon)
+        );
     }
 
     #[test]
@@ -79,7 +105,10 @@ mod tests {
 
     #[test]
     fn counts_unicode_characters_not_bytes() {
-        assert_eq!(validate_access_password("ünïcödé"), Err(PasswordPolicyError::TooShort));
+        assert_eq!(
+            validate_access_password("ünïcödé"),
+            Err(PasswordPolicyError::TooShort)
+        );
         assert_eq!(validate_access_password("ünïcödé!"), Ok(()));
     }
 }

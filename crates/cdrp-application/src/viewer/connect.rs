@@ -1,0 +1,245 @@
+//! Viewer side of the handshake.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cdrp_domain::{
+    AuthMethod, CloseReason, DeviceFingerprint, DeviceInfo, DeviceName, MonitorInfo,
+    PROTOCOL_VERSION, Permission, PermissionSet, Platform, SessionId,
+};
+use cdrp_protocol::StreamKind;
+use cdrp_protocol::convert::{
+    auth_method_to_wire, close_reason_from_wire, monitor_from_wire, platform_from_wire,
+    platform_to_wire,
+};
+use cdrp_protocol::pb;
+use cdrp_protocol::pb::control_message::Body;
+use cdrp_security::{Argon2Settings, PakeRole, PakeSession, derive_pake_secret};
+use thiserror::Error;
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use crate::control::{ControlReader, ControlWriter};
+use crate::error::SessionError;
+use crate::ports::{PeerConnection, TransportError, ViewerEvent, ViewerObserver};
+
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
+const APPROVAL_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// How the viewer wants to log in.
+#[derive(Clone)]
+pub enum ViewerCredentials {
+    /// Ask the person at the host to accept.
+    Attended,
+    /// Unattended access with the host's password.
+    Password(Zeroizing<String>),
+    /// This device was enrolled by the host owner earlier.
+    TrustedDevice,
+}
+
+impl std::fmt::Debug for ViewerCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            Self::Attended => "Attended",
+            Self::Password(_) => "Password(***)",
+            Self::TrustedDevice => "TrustedDevice",
+        };
+        f.write_str(name)
+    }
+}
+
+impl ViewerCredentials {
+    fn method(&self) -> AuthMethod {
+        match self {
+            Self::Attended => AuthMethod::Attended,
+            Self::Password(_) => AuthMethod::Password,
+            Self::TrustedDevice => AuthMethod::TrustedDevice,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ConnectRequest {
+    pub address: SocketAddr,
+    /// Fingerprint saved from an earlier session. A different key aborts the connection.
+    pub expected_host: Option<DeviceFingerprint>,
+    pub credentials: ViewerCredentials,
+    pub requested_permissions: PermissionSet,
+}
+
+#[derive(Debug, Error)]
+pub enum ConnectError {
+    #[error("could not reach the host: {0}")]
+    Unreachable(#[from] TransportError),
+    #[error("the host's identity changed (expected {expected}, got {actual}); refusing to connect")]
+    HostIdentityChanged {
+        expected: cdrp_domain::DeviceId,
+        actual: cdrp_domain::DeviceId,
+    },
+    #[error("the host proved a different password; possible impersonation")]
+    HostNotVerified,
+    #[error("connection refused: {reason:?}")]
+    Rejected {
+        reason: CloseReason,
+        retry_after_secs: u32,
+    },
+    #[error(transparent)]
+    Session(#[from] SessionError),
+}
+
+pub(crate) struct Established {
+    pub host: DeviceInfo,
+    pub session_id: SessionId,
+    pub monitors: Vec<MonitorInfo>,
+    pub active_monitor: u32,
+    pub permissions: PermissionSet,
+    pub reader: ControlReader,
+    pub writer: ControlWriter,
+}
+
+pub(crate) async fn handshake(
+    connection: &Arc<dyn PeerConnection>,
+    request: &ConnectRequest,
+    device_name: &DeviceName,
+    observer: &dyn ViewerObserver,
+) -> Result<Established, ConnectError> {
+    if let Some(expected) = request.expected_host {
+        let actual = connection.peer_fingerprint();
+        if actual != expected {
+            return Err(ConnectError::HostIdentityChanged {
+                expected: expected.device_id(),
+                actual: actual.device_id(),
+            });
+        }
+    }
+
+    let (send, recv) = connection.open_bidirectional(StreamKind::Control).await?;
+    let mut reader = ControlReader::new(recv);
+    let mut writer = ControlWriter::new(send);
+
+    let hello = pb::Hello {
+        protocol_version: PROTOCOL_VERSION,
+        device_name: device_name.as_str().to_owned(),
+        platform: platform_to_wire(Platform::current()).into(),
+        auth_method: auth_method_to_wire(request.credentials.method()).into(),
+        requested_permissions: request
+            .requested_permissions
+            .with(Permission::ViewScreen)
+            .bits(),
+    };
+    writer.send(Body::Hello(hello)).await?;
+
+    let Body::HelloAck(ack) = reader.expect("hello ack", HELLO_TIMEOUT).await? else {
+        return Err(SessionError::Protocol("expected HelloAck").into());
+    };
+    let host = DeviceInfo {
+        fingerprint: connection.peer_fingerprint(),
+        name: DeviceName::sanitize_or_default(&ack.device_name),
+        platform: platform_from_wire(ack.platform()),
+    };
+
+    let mut result_timeout = AUTH_TIMEOUT;
+    if !ack.viewer_trusted {
+        match (&request.credentials, ack.password_params) {
+            (ViewerCredentials::Password(password), Some(params)) => {
+                let early =
+                    password_login(connection, &mut reader, &mut writer, password, params).await?;
+                if let Some(result) = early {
+                    return Err(rejection(&result));
+                }
+            }
+            (ViewerCredentials::Attended, _) => {
+                let short_auth_code = connection.short_auth_code()?;
+                observer.on_viewer_event(ViewerEvent::AwaitingApproval { short_auth_code });
+                result_timeout = APPROVAL_TIMEOUT;
+            }
+            _ => {}
+        }
+    }
+
+    let Body::AuthResult(result) = reader.expect("auth result", result_timeout).await? else {
+        return Err(SessionError::Protocol("expected AuthResult").into());
+    };
+    if !result.granted {
+        return Err(rejection(&result));
+    }
+
+    let Body::SessionStarted(started) = reader.expect("session start", AUTH_TIMEOUT).await? else {
+        return Err(SessionError::Protocol("expected SessionStarted").into());
+    };
+    let session_id = Uuid::from_slice(&started.session_id)
+        .map(SessionId::from_uuid)
+        .map_err(|_| SessionError::Protocol("bad session id"))?;
+    Ok(Established {
+        host,
+        session_id,
+        monitors: started
+            .monitors
+            .into_iter()
+            .map(monitor_from_wire)
+            .collect(),
+        active_monitor: started.active_monitor,
+        permissions: PermissionSet::from_bits_truncate(started.permissions),
+        reader,
+        writer,
+    })
+}
+
+fn rejection(result: &pb::AuthResult) -> ConnectError {
+    ConnectError::Rejected {
+        reason: close_reason_from_wire(result.reason()),
+        retry_after_secs: result.retry_after_secs,
+    }
+}
+
+/// Runs SPAKE2. Returns `Some(result)` if the host refused early.
+async fn password_login(
+    connection: &Arc<dyn PeerConnection>,
+    reader: &mut ControlReader,
+    writer: &mut ControlWriter,
+    password: &Zeroizing<String>,
+    params: pb::Argon2Params,
+) -> Result<Option<pb::AuthResult>, ConnectError> {
+    let settings = Argon2Settings {
+        salt: params.salt,
+        memory_kib: params.memory_kib,
+        iterations: params.iterations,
+        parallelism: params.parallelism,
+    };
+    let password = password.clone();
+    let secret = tokio::task::spawn_blocking(move || derive_pake_secret(&password, &settings))
+        .await
+        .map_err(|_| SessionError::Protocol("password hashing task failed"))?
+        .map_err(|_| SessionError::Protocol("host sent unsafe password settings"))?;
+
+    let (session, outbound) = PakeSession::start(PakeRole::Viewer, secret.as_ref());
+    writer
+        .send(Body::Pake(pb::PakeMessage { payload: outbound }))
+        .await?;
+    let host_message = match reader.expect("pake", AUTH_TIMEOUT).await? {
+        Body::Pake(message) => message,
+        Body::AuthResult(result) => return Ok(Some(result)),
+        _ => return Err(SessionError::Protocol("expected Pake").into()),
+    };
+    let key = session
+        .finish(&host_message.payload)
+        .map_err(|_| SessionError::Protocol("bad SPAKE2 message"))?;
+    let binding = connection.channel_binding()?;
+    writer
+        .send(Body::PakeConfirm(pb::PakeConfirm {
+            mac: key.confirmation(&binding),
+        }))
+        .await?;
+
+    match reader.expect("pake confirm", AUTH_TIMEOUT).await? {
+        Body::PakeConfirm(confirm) => {
+            key.verify_peer(&binding, &confirm.mac)
+                .map_err(|_| ConnectError::HostNotVerified)?;
+            Ok(None)
+        }
+        Body::AuthResult(result) => Ok(Some(result)),
+        _ => Err(SessionError::Protocol("expected PakeConfirm").into()),
+    }
+}

@@ -33,10 +33,12 @@ pub fn encode_frame<M: Message>(message: &M, max_bytes: usize) -> Result<Vec<u8>
     })?;
     let mut buffer = Vec::with_capacity(LENGTH_PREFIX_BYTES + size);
     buffer.extend_from_slice(&length.to_be_bytes());
-    message.encode(&mut buffer).map_err(|_| FrameError::TooLarge {
-        size,
-        max: max_bytes,
-    })?;
+    message
+        .encode(&mut buffer)
+        .map_err(|_| FrameError::TooLarge {
+            size,
+            max: max_bytes,
+        })?;
     Ok(buffer)
 }
 

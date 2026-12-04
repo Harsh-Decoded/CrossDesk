@@ -140,7 +140,10 @@ mod tests {
 
     #[test]
     fn name_is_trimmed() {
-        assert_eq!(DeviceName::new("  Office PC ").unwrap().as_str(), "Office PC");
+        assert_eq!(
+            DeviceName::new("  Office PC ").unwrap().as_str(),
+            "Office PC"
+        );
     }
 
     #[test]
@@ -167,12 +170,20 @@ mod tests {
 
     #[test]
     fn bad_peer_name_falls_back_to_default() {
-        assert_eq!(DeviceName::sanitize_or_default("").as_str(), "Unknown device");
+        assert_eq!(
+            DeviceName::sanitize_or_default("").as_str(),
+            "Unknown device"
+        );
     }
 
     #[test]
     fn platform_round_trips() {
-        for platform in [Platform::Windows, Platform::Linux, Platform::Android, Platform::Ios] {
+        for platform in [
+            Platform::Windows,
+            Platform::Linux,
+            Platform::Android,
+            Platform::Ios,
+        ] {
             assert_eq!(Platform::parse(platform.as_str()), platform);
         }
     }

@@ -205,7 +205,6 @@ message FileOffer {
   bytes transfer_id = 1;
   string file_name = 2;
   uint64 size = 3;
-  bytes sha256 = 4;
 }
 
 message FileOfferReply {
@@ -213,8 +212,20 @@ message FileOfferReply {
   string reason = 2;
 }
 
+// After an accepted offer the sender streams FileMessage frames: chunks, then one end.
+message FileMessage {
+  oneof body {
+    FileChunk chunk = 1;
+    FileEnd end = 2;
+  }
+}
+
 message FileChunk {
   bytes data = 1;
+}
+
+message FileEnd {
+  bytes sha256 = 1;
 }
 
 message FileResult {

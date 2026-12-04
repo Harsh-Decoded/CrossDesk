@@ -1,0 +1,131 @@
+//! Live host sessions, so the UI can list, change and end them.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use cdrp_domain::{
+    AuthMethod, CloseReason, DeviceFingerprint, DeviceInfo, PermissionSet, SessionId,
+};
+use tokio::sync::watch;
+
+use crate::ports::PeerConnection;
+
+/// Read-only snapshot for the UI.
+#[derive(Debug, Clone)]
+pub struct ActiveSessionInfo {
+    pub session_id: SessionId,
+    pub viewer: DeviceInfo,
+    pub method: AuthMethod,
+    pub permissions: PermissionSet,
+    pub address: String,
+}
+
+pub(crate) struct SessionHandle {
+    pub info: ActiveSessionInfo,
+    pub connection: Arc<dyn PeerConnection>,
+    pub permissions: watch::Sender<PermissionSet>,
+    pub close: watch::Sender<Option<CloseReason>>,
+}
+
+#[derive(Default)]
+pub(crate) struct SessionRegistry {
+    sessions: Mutex<HashMap<SessionId, SessionHandle>>,
+}
+
+impl SessionRegistry {
+    pub(crate) fn insert(&self, handle: SessionHandle) {
+        if let Ok(mut sessions) = self.sessions.lock() {
+            sessions.insert(handle.info.session_id, handle);
+        }
+    }
+
+    pub(crate) fn remove(&self, id: &SessionId) {
+        if let Ok(mut sessions) = self.sessions.lock() {
+            sessions.remove(id);
+        }
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.sessions.lock().map(|s| s.len()).unwrap_or(0)
+    }
+
+    pub(crate) fn list(&self) -> Vec<ActiveSessionInfo> {
+        self.sessions
+            .lock()
+            .map(|sessions| {
+                sessions
+                    .values()
+                    .map(|handle| {
+                        let mut info = handle.info.clone();
+                        info.permissions = *handle.permissions.borrow();
+                        info
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn connection(
+        &self,
+        id: &SessionId,
+    ) -> Option<(Arc<dyn PeerConnection>, PermissionSet)> {
+        let sessions = self.sessions.lock().ok()?;
+        let handle = sessions.get(id)?;
+        Some((Arc::clone(&handle.connection), *handle.permissions.borrow()))
+    }
+
+    pub(crate) fn close(&self, id: &SessionId, reason: CloseReason) -> bool {
+        let Ok(sessions) = self.sessions.lock() else {
+            return false;
+        };
+        sessions
+            .get(id)
+            .map(|handle| handle.close.send(Some(reason)).is_ok())
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn close_where(
+        &self,
+        reason: CloseReason,
+        matches: impl Fn(&SessionHandle) -> bool,
+    ) {
+        if let Ok(sessions) = self.sessions.lock() {
+            for handle in sessions.values().filter(|handle| matches(handle)) {
+                let _ = handle.close.send(Some(reason));
+            }
+        }
+    }
+
+    pub(crate) fn close_device(&self, fingerprint: &DeviceFingerprint, reason: CloseReason) {
+        self.close_where(reason, |handle| {
+            handle.info.viewer.fingerprint == *fingerprint
+        });
+    }
+
+    pub(crate) fn set_permissions(&self, id: &SessionId, permissions: PermissionSet) -> bool {
+        let Ok(sessions) = self.sessions.lock() else {
+            return false;
+        };
+        sessions
+            .get(id)
+            .map(|handle| {
+                handle.permissions.send_replace(permissions);
+                true
+            })
+            .unwrap_or(false)
+    }
+
+    /// Applies a new cap to every session (e.g. clipboard switched off globally).
+    pub(crate) fn cap_all(&self, cap: PermissionSet) {
+        if let Ok(sessions) = self.sessions.lock() {
+            for handle in sessions.values() {
+                handle.permissions.send_if_modified(|current| {
+                    let capped = current.intersect(cap);
+                    let changed = capped != *current;
+                    *current = capped;
+                    changed
+                });
+            }
+        }
+    }
+}

@@ -35,7 +35,10 @@ impl SafeFileName {
             .chars()
             .filter(|c| !c.is_control() && !FORBIDDEN_CHARS.contains(c))
             .collect();
-        let trimmed = cleaned.trim().trim_end_matches(['.', ' ']).trim_start_matches('.');
+        let trimmed = cleaned
+            .trim()
+            .trim_end_matches(['.', ' '])
+            .trim_start_matches('.');
 
         if trimmed.is_empty() {
             return Err(FileNameError::Empty);
@@ -43,7 +46,11 @@ impl SafeFileName {
         if trimmed.len() > MAX_NAME_BYTES {
             return Err(FileNameError::TooLong);
         }
-        let stem = trimmed.split('.').next().unwrap_or_default().to_ascii_uppercase();
+        let stem = trimmed
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_uppercase();
         if WINDOWS_RESERVED.contains(&stem.as_str()) {
             return Err(FileNameError::Reserved);
         }
@@ -147,9 +154,14 @@ mod tests {
 
     #[test]
     fn strips_directories() {
-        assert_eq!(SafeFileName::sanitize("../../etc/passwd").unwrap().as_str(), "passwd");
         assert_eq!(
-            SafeFileName::sanitize("C:\\Windows\\system32\\evil.dll").unwrap().as_str(),
+            SafeFileName::sanitize("../../etc/passwd").unwrap().as_str(),
+            "passwd"
+        );
+        assert_eq!(
+            SafeFileName::sanitize("C:\\Windows\\system32\\evil.dll")
+                .unwrap()
+                .as_str(),
             "evil.dll"
         );
     }
@@ -162,12 +174,18 @@ mod tests {
 
     #[test]
     fn removes_leading_dots_to_avoid_hidden_files() {
-        assert_eq!(SafeFileName::sanitize(".bashrc").unwrap().as_str(), "bashrc");
+        assert_eq!(
+            SafeFileName::sanitize(".bashrc").unwrap().as_str(),
+            "bashrc"
+        );
     }
 
     #[test]
     fn rejects_windows_reserved_names() {
-        assert_eq!(SafeFileName::sanitize("con.txt"), Err(FileNameError::Reserved));
+        assert_eq!(
+            SafeFileName::sanitize("con.txt"),
+            Err(FileNameError::Reserved)
+        );
         assert_eq!(SafeFileName::sanitize("LPT1"), Err(FileNameError::Reserved));
     }
 
@@ -202,7 +220,10 @@ mod tests {
     fn progress_detects_incomplete_files() {
         let mut progress = TransferProgress::new(10).unwrap();
         progress.add(4).unwrap();
-        assert!(matches!(progress.finish(), Err(TransferError::Incomplete { .. })));
+        assert!(matches!(
+            progress.finish(),
+            Err(TransferError::Incomplete { .. })
+        ));
         progress.add(6).unwrap();
         assert_eq!(progress.finish(), Ok(()));
         assert!((progress.fraction() - 1.0).abs() < f64::EPSILON);

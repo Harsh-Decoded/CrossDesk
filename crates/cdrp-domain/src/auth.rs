@@ -51,7 +51,9 @@ impl<K: Eq + Hash + Clone> AuthThrottle<K> {
     /// Returns how long the peer must still wait, or `None` if it may try now.
     pub fn retry_after(&self, peer: &K, now: Instant) -> Option<Duration> {
         let locked_until = self.failures.get(peer)?.locked_until?;
-        locked_until.checked_duration_since(now).filter(|d| !d.is_zero())
+        locked_until
+            .checked_duration_since(now)
+            .filter(|d| !d.is_zero())
     }
 
     pub fn record_failure(&mut self, peer: K, now: Instant) {
@@ -73,7 +75,11 @@ impl<K: Eq + Hash + Clone> AuthThrottle<K> {
     fn lockout_for(failures: u32) -> Option<Duration> {
         let over = failures.checked_sub(Self::FREE_ATTEMPTS)?;
         let factor = 1u32.checked_shl(over).unwrap_or(u32::MAX);
-        Some(Self::BASE_LOCKOUT.saturating_mul(factor).min(Self::MAX_LOCKOUT))
+        Some(
+            Self::BASE_LOCKOUT
+                .saturating_mul(factor)
+                .min(Self::MAX_LOCKOUT),
+        )
     }
 
     fn evict_oldest_if_full(&mut self, incoming: &K) {
@@ -114,7 +120,10 @@ mod tests {
         for _ in 0..Throttle::FREE_ATTEMPTS {
             throttle.record_failure("peer", now);
         }
-        assert_eq!(throttle.retry_after(&"peer", now), Some(Throttle::BASE_LOCKOUT));
+        assert_eq!(
+            throttle.retry_after(&"peer", now),
+            Some(Throttle::BASE_LOCKOUT)
+        );
     }
 
     #[test]
@@ -131,7 +140,10 @@ mod tests {
         for _ in 0..64 {
             throttle.record_failure("peer", now);
         }
-        assert_eq!(throttle.retry_after(&"peer", now), Some(Throttle::MAX_LOCKOUT));
+        assert_eq!(
+            throttle.retry_after(&"peer", now),
+            Some(Throttle::MAX_LOCKOUT)
+        );
     }
 
     #[test]

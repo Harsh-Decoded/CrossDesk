@@ -46,7 +46,10 @@ impl NormalizedPoint {
     pub fn to_pixels(self, width: u32, height: u32) -> (i32, i32) {
         let max_x = width.saturating_sub(1) as f32;
         let max_y = height.saturating_sub(1) as f32;
-        ((self.x * max_x).round() as i32, (self.y * max_y).round() as i32)
+        (
+            (self.x * max_x).round() as i32,
+            (self.y * max_y).round() as i32,
+        )
     }
 }
 
@@ -83,10 +86,19 @@ pub enum MouseButton {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum InputEvent {
     MouseMove(NormalizedPoint),
-    MouseButton { button: MouseButton, pressed: bool },
+    MouseButton {
+        button: MouseButton,
+        pressed: bool,
+    },
     /// Scroll in "lines". Positive `dy` scrolls down, positive `dx` scrolls right.
-    MouseWheel { dx: i32, dy: i32 },
-    Key { code: KeyCode, pressed: bool },
+    MouseWheel {
+        dx: i32,
+        dy: i32,
+    },
+    Key {
+        code: KeyCode,
+        pressed: bool,
+    },
     /// Unicode text from soft keyboards and IMEs.
     Text(String),
 }
@@ -134,7 +146,10 @@ mod tests {
     fn point_maps_to_pixels() {
         let point = NormalizedPoint::new(1.0, 0.5).unwrap();
         assert_eq!(point.to_pixels(1920, 1081), (1919, 540));
-        assert_eq!(NormalizedPoint::new(0.0, 0.0).unwrap().to_pixels(0, 0), (0, 0));
+        assert_eq!(
+            NormalizedPoint::new(0.0, 0.0).unwrap().to_pixels(0, 0),
+            (0, 0)
+        );
     }
 
     #[test]

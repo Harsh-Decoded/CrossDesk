@@ -113,7 +113,10 @@ mod tests {
         let set = PermissionSet::empty().with(Permission::Clipboard);
         assert!(set.allows(Permission::Clipboard));
         assert!(!set.allows(Permission::ControlInput));
-        assert!(!set.without(Permission::Clipboard).allows(Permission::Clipboard));
+        assert!(
+            !set.without(Permission::Clipboard)
+                .allows(Permission::Clipboard)
+        );
     }
 
     #[test]

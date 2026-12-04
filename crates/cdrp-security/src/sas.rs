@@ -31,7 +31,10 @@ mod tests {
     #[test]
     fn code_is_deterministic_and_pads_zeros() {
         assert_eq!(short_auth_code(&[0, 0, 0, 7]), "000 007");
-        assert_eq!(short_auth_code(&[1, 2, 3, 4]), short_auth_code(&[1, 2, 3, 4]));
+        assert_eq!(
+            short_auth_code(&[1, 2, 3, 4]),
+            short_auth_code(&[1, 2, 3, 4])
+        );
     }
 
     #[test]

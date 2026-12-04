@@ -137,15 +137,25 @@ mod tests {
     fn run(viewer_secret: &[u8], host_secret: &[u8]) -> (SharedKey, SharedKey) {
         let (viewer, viewer_msg) = PakeSession::start(PakeRole::Viewer, viewer_secret);
         let (host, host_msg) = PakeSession::start(PakeRole::Host, host_secret);
-        (viewer.finish(&host_msg).unwrap(), host.finish(&viewer_msg).unwrap())
+        (
+            viewer.finish(&host_msg).unwrap(),
+            host.finish(&viewer_msg).unwrap(),
+        )
     }
 
     #[test]
     fn same_secret_and_channel_confirms_both_ways() {
         let (viewer, host) = run(b"secret", b"secret");
         let binding = b"channel";
-        assert!(host.verify_peer(binding, &viewer.confirmation(binding)).is_ok());
-        assert!(viewer.verify_peer(binding, &host.confirmation(binding)).is_ok());
+        assert!(
+            host.verify_peer(binding, &viewer.confirmation(binding))
+                .is_ok()
+        );
+        assert!(
+            viewer
+                .verify_peer(binding, &host.confirmation(binding))
+                .is_ok()
+        );
     }
 
     #[test]

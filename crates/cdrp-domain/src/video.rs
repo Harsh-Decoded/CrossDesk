@@ -101,7 +101,10 @@ mod tests {
     #[test]
     fn validates_ranges() {
         assert!(VideoSettings::new(30, 4000).is_ok());
-        assert_eq!(VideoSettings::new(0, 4000), Err(VideoSettingsError::FrameRate));
+        assert_eq!(
+            VideoSettings::new(0, 4000),
+            Err(VideoSettingsError::FrameRate)
+        );
         assert_eq!(VideoSettings::new(30, 1), Err(VideoSettingsError::Bitrate));
     }
 

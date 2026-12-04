@@ -119,12 +119,10 @@ pub fn input_to_wire(event: &InputEvent) -> pb::InputMessage {
             x: point.x(),
             y: point.y(),
         }),
-        InputEvent::MouseButton { button, pressed } => {
-            Event::MouseButton(pb::MouseButtonEvent {
-                button: mouse_button_to_wire(*button).into(),
-                pressed: *pressed,
-            })
-        }
+        InputEvent::MouseButton { button, pressed } => Event::MouseButton(pb::MouseButtonEvent {
+            button: mouse_button_to_wire(*button).into(),
+            pressed: *pressed,
+        }),
         InputEvent::MouseWheel { dx, dy } => Event::Wheel(pb::MouseWheel { dx: *dx, dy: *dy }),
         InputEvent::Key { code, pressed } => Event::Key(pb::KeyEvent {
             code: u32::from(code.evdev()),
@@ -247,17 +245,24 @@ mod tests {
             Err(ConvertError::Missing("event"))
         );
         let unknown_button = pb::InputMessage {
-            event: Some(pb::input_message::Event::MouseButton(pb::MouseButtonEvent {
-                button: 99,
-                pressed: true,
-            })),
+            event: Some(pb::input_message::Event::MouseButton(
+                pb::MouseButtonEvent {
+                    button: 99,
+                    pressed: true,
+                },
+            )),
         };
         assert!(input_from_wire(unknown_button).is_err());
     }
 
     #[test]
     fn platform_and_reason_round_trip() {
-        for platform in [Platform::Windows, Platform::Linux, Platform::Android, Platform::Ios] {
+        for platform in [
+            Platform::Windows,
+            Platform::Linux,
+            Platform::Android,
+            Platform::Ios,
+        ] {
             assert_eq!(platform_from_wire(platform_to_wire(platform)), platform);
         }
         let reason = CloseReason::DeviceRevoked;
