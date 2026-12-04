@@ -24,7 +24,7 @@ jobs:
       - if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
       - run: rustup show
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
       - uses: actions/setup-node@v5
