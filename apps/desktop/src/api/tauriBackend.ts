@@ -48,6 +48,9 @@ export const tauriBackend: Backend = {
   revokeDevice: (fingerprint) => invoke("revoke_device", { fingerprint }),
   auditLog: (limit) => invoke("audit_log", { limit }),
 
+  checkForUpdate: () => invoke("check_for_update"),
+  installUpdate: () => invoke("install_update"),
+
   onHostEvent: (listener) => listen<HostEvent>("host-event", (e) => listener(e.payload)),
   onConsentRequest: (listener) =>
     listen<ConsentRequest>("consent-request", (e) => listener(e.payload)),

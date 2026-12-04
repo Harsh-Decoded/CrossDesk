@@ -5,6 +5,7 @@ mod commands;
 mod dto;
 mod error;
 mod state;
+mod updates;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -75,6 +76,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let test_pattern = std::env::var(TEST_PATTERN_ENV).is_ok_and(|v| v == "1");
             let state = AppState::initialize(app.handle(), test_pattern)?;
@@ -126,6 +128,8 @@ pub fn run() {
             commands::trusted_devices,
             commands::revoke_device,
             commands::audit_log,
+            updates::check_for_update,
+            updates::install_update,
         ])
         .run(tauri::generate_context!());
 

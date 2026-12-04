@@ -14,6 +14,7 @@ import type {
   Settings,
   TrustedDevice,
   Unsubscribe,
+  UpdateInfo,
   ViewerEvent,
   ViewerSessionInfo,
 } from "./types";
@@ -54,6 +55,9 @@ export interface Backend {
   trustedDevices(): Promise<TrustedDevice[]>;
   revokeDevice(fingerprint: string): Promise<void>;
   auditLog(limit: number): Promise<AuditRecord[]>;
+
+  checkForUpdate(): Promise<UpdateInfo | null>;
+  installUpdate(): Promise<void>;
 
   onHostEvent(listener: (event: HostEvent) => void): Promise<Unsubscribe>;
   onConsentRequest(listener: (request: ConsentRequest) => void): Promise<Unsubscribe>;

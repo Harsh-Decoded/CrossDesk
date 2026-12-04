@@ -5,6 +5,7 @@ import type { Settings } from "../../api/types";
 import { PermissionChecks } from "../../components/PermissionChecks";
 import { Switch } from "../../components/Switch";
 import { errorMessage } from "../../lib/format";
+import { UpdatesPanel } from "./UpdatesPanel";
 
 export function SettingsPage({ onMessage }: { onMessage: (message: string) => void }) {
   const backend = useBackend();
@@ -134,6 +135,9 @@ export function SettingsPage({ onMessage }: { onMessage: (message: string) => vo
           </button>
         </div>
       </form>
+      <div className="settings settings--after-form">
+        <UpdatesPanel />
+      </div>
     </div>
   );
 }

@@ -804,6 +804,10 @@ select {
   outline: none;
 }
 
+.settings--after-form {
+  margin-top: var(--space-5);
+}
+
 .settings .panel {
   display: grid;
   gap: var(--space-4);

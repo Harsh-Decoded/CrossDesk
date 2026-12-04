@@ -157,3 +157,8 @@ export type InputMessage =
 export type Quality = "smooth" | "balanced" | "sharp";
 
 export type Unsubscribe = () => void;
+
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}

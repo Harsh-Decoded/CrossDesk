@@ -245,6 +245,9 @@ export function createMockBackend() {
     },
     auditLog: async (limit) => audit.slice(0, limit),
 
+    checkForUpdate: async () => null,
+    installUpdate: async () => {},
+
     onHostEvent: async (listener) => hostEvents.subscribe(listener),
     onConsentRequest: async (listener) => consentRequests.subscribe(listener),
     onNearbyChanged: async (listener) => nearbyChanges.subscribe(listener),
