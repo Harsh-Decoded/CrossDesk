@@ -1,0 +1,85 @@
+import java.io.File
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.ktlint)
+}
+
+val repoRoot: File = rootDir.parentFile.parentFile
+val generatedBindings = layout.buildDirectory.dir("generated/uniffi")
+val jniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
+
+android {
+    namespace = "com.crossdesk.android"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.crossdesk.android"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    buildFeatures { compose = true }
+
+    sourceSets["main"].java.srcDir(generatedBindings)
+    sourceSets["main"].jniLibs.srcDir(jniLibsDir)
+}
+
+kotlin { jvmToolchain(17) }
+
+/** Builds the Rust core for Android and generates its Kotlin bindings. */
+val buildRustCore by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Compiles cdrp-ffi with cargo-ndk and generates Kotlin bindings."
+    workingDir = repoRoot
+    val profile = if (gradle.startParameter.taskNames.any { it.contains("Release") }) "release" else "debug"
+    val releaseFlag = if (profile == "release") "--release" else ""
+    commandLine(
+        "bash", "-c",
+        """
+        set -euo pipefail
+        cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "${jniLibsDir.get().asFile}" build -p cdrp-ffi $releaseFlag
+        cargo build -p cdrp-ffi
+        cargo run -q -p cdrp-ffi --features cli --bin uniffi-bindgen -- generate \
+          --library target/debug/libcrossdesk_ffi.so --language kotlin --no-format \
+          --out-dir "${generatedBindings.get().asFile}"
+        """.trimIndent(),
+    )
+}
+
+tasks.named("preBuild") { dependsOn(buildRustCore) }
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(files("$rootDir/detekt.yml"))
+}
+
+ktlint {
+    filter { exclude { it.file.path.contains("generated") } }
+}
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation("${libs.jna.get()}@aar")
+    testImplementation(libs.junit)
+}

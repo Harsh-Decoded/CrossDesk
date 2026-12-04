@@ -1,0 +1,12 @@
+style:
+  MagicNumber:
+    active: true
+    ignoreNumbers: ["-1", "0", "1", "2", "1000"]
+  WildcardImport:
+    active: true
+complexity:
+  LongMethod:
+    threshold: 80
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ["Composable"]

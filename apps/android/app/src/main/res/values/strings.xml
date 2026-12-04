@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CrossDesk</string>
+    <string name="accessibility_label">CrossDesk remote control</string>
+    <string name="accessibility_description">Lets a person you approved in CrossDesk tap, swipe and type on this phone during a remote session. CrossDesk only acts while a session you allowed is running, and shows a notification the whole time.</string>
+    <string name="channel_sharing">Screen sharing</string>
+    <string name="channel_requests">Connection requests</string>
+</resources>
