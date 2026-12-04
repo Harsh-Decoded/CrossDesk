@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CrossDesk",
+  "version": "1.0.0",
+  "identifier": "com.crossdesk.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "CrossDesk",
+        "width": 1120,
+        "height": 740,
+        "minWidth": 820,
+        "minHeight": 560,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis", "deb", "appimage"],
+    "category": "Utility",
+    "shortDescription": "Remote desktop for your own devices",
+    "longDescription": "CrossDesk lets you see and control your Windows, Linux and Android devices over your local network.",
+    "copyright": "Copyright CrossDesk",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "wix": { "language": "en-US" },
+      "nsis": { "installMode": "perMachine" }
+    },
+    "linux": {
+      "deb": { "depends": ["libpipewire-0.3-0", "xdg-desktop-portal"] }
+    }
+  }
+}
