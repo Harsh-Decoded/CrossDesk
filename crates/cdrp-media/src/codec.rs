@@ -140,4 +140,25 @@ mod tests {
             assert!(library_file_name().is_some());
         }
     }
+
+    /// Needs internet access: `cargo test -p cdrp-media -- --ignored`.
+    #[test]
+    #[ignore = "downloads from ciscobinary.openh264.org"]
+    fn downloads_and_loads_cisco_library() {
+        let folder = std::env::temp_dir().join(format!("crossdesk-codec-{}", std::process::id()));
+        let codec = CodecLibrary::cisco(&folder);
+        codec.ensure_ready().unwrap();
+        assert!(codec.api().is_ok());
+        let mut encoder =
+            crate::OpenH264Encoder::new(&codec, cdrp_domain::VideoSettings::default()).unwrap();
+        let frame = cdrp_application::ports::RawFrame {
+            width: 64,
+            height: 64,
+            stride: 256,
+            bgra: vec![128; 64 * 64 * 4],
+        };
+        use cdrp_application::ports::VideoEncoder;
+        assert!(encoder.encode(&frame, 0, true).unwrap().unwrap().keyframe);
+        let _ = std::fs::remove_dir_all(folder);
+    }
 }
