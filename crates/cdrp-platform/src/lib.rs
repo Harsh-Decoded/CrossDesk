@@ -5,6 +5,8 @@
 
 pub mod keymap;
 
+#[cfg(any(target_os = "windows", test))]
+mod agent_protocol;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod clipboard;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -13,6 +15,8 @@ mod latest_frame;
 mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::run_windows_service;
 
 use std::path::PathBuf;
 use std::sync::Arc;

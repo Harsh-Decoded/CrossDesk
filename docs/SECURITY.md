@@ -24,12 +24,12 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 - Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes.
 - Every host message handler checks the session's live permission set before acting.
 - All network input is size-limited per stream and validated before use; malformed input closes the connection.
-- No `unsafe` code in CrossDesk crates (`unsafe_code = "deny"`); no `unwrap`/`expect` in production code.
+- `unsafe_code` is denied workspace-wide. The only exceptions are individual Windows API calls in `cdrp-platform`, each marked with `#[allow(unsafe_code)]` and a `SAFETY` comment. No `unwrap`/`expect` in production code.
 - Data files are written atomically with owner-only permissions (0600 on Unix).
 - Desktop webview runs with a strict Content Security Policy and only the commands it needs.
 
 ## Known limitations
 
-- Windows: secure desktop (UAC prompts, sign-in screen) cannot be captured or controlled until a SYSTEM service is added.
+- Windows: the secure desktop (UAC prompts, sign-in screen) is reached through a SYSTEM agent (ADR-011). It has not yet been tested on real Windows machines.
 - A stolen host verifier allows impersonating a viewer to that host (inherent to balanced PAKE). Protect the data folder.
 - No independent penetration test has been done yet. Required before general availability.

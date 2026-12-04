@@ -55,7 +55,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 
 | Platform | Host | Viewer | Capture | Input |
 | --- | --- | --- | --- | --- |
-| Windows 10 1903+ | Yes | Yes | Windows Graphics Capture | SendInput |
+| Windows 10 1903+ | Yes | Yes | Windows Graphics Capture; GDI through the SYSTEM agent on the secure desktop | SendInput (agent on the secure desktop) |
 | Ubuntu 24.04+ X11 | Yes | Yes | X11 GetImage | XTEST |
 | Ubuntu 24.04+ Wayland | Yes | Yes | ScreenCast portal + PipeWire | RemoteDesktop portal |
 | Android 10+ | Yes | Yes | MediaProjection + MediaCodec | Accessibility service |
