@@ -29,6 +29,7 @@ use crate::ports::{
 use crate::transfer::{TransferContext, receive_file, send_file};
 
 const INPUT_QUEUE: usize = 1024;
+const GOODBYE_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// What the session reports to and gets from the UI.
 #[derive(Clone)]
@@ -281,6 +282,10 @@ impl Runtime {
         self.cancel.cancel();
         task_cancel.cancel();
         while tasks.join_next().await.is_some() {}
+        if reason == CloseReason::ViewerDisconnected {
+            // Give the host time to read our Goodbye: closing at once can drop it.
+            let _ = tokio::time::timeout(GOODBYE_GRACE, self.connection.closed()).await;
+        }
         self.connection.close(reason);
         self.outputs
             .events
