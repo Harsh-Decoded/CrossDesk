@@ -24,7 +24,7 @@ jobs:
       - if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
       - run: rustup show
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
       - uses: actions/setup-node@v5
@@ -36,7 +36,7 @@ jobs:
         working-directory: apps/desktop
       - name: Build, sign updater packages and upload
         id: tauri
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -48,7 +48,7 @@ jobs:
           releaseDraft: true
           includeUpdaterJson: true
       - name: Build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             target/release/bundle/**/*.msi
@@ -87,7 +87,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           ./gradlew assembleRelease bundleRelease
           rm -f "$ANDROID_KEYSTORE_PATH"
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             apps/android/app/build/outputs/apk/release/*.apk
