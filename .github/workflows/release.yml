@@ -3,6 +3,15 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  # Also startable from the Actions tab; the release step then creates the tag.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, for example 1.0.0 (must match the app version)"
+        required: true
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
 
 permissions:
   contents: write
@@ -19,6 +28,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Version matches the app
+        shell: bash
+        run: |
+          app_version="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+          if [ "v$app_version" != "$RELEASE_TAG" ]; then
+            echo "::error::Release $RELEASE_TAG does not match app version $app_version"
+            exit 1
+          fi
       - if: runner.os == 'Linux'
         run: sudo ./scripts/install-linux-deps.sh
       - if: runner.os == 'Windows'
@@ -41,8 +58,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: CrossDesk ${{ github.ref_name }}
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: CrossDesk ${{ env.RELEASE_TAG }}
           releaseDraft: true
           includeUpdaterJson: true
       - name: Build provenance
@@ -56,6 +73,8 @@ jobs:
 
   android:
     name: Android
+    # The desktop jobs create the release this job uploads into.
+    needs: [desktop]
     runs-on: ubuntu-24.04
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -102,7 +121,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
-          gh release upload "${{ github.ref_name }}" --clobber
+          gh release upload "$RELEASE_TAG" --clobber
           app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
 
   sbom:
@@ -115,10 +134,14 @@ jobs:
         with:
           path: .
           format: spdx-json
-          artifact-name: crossdesk-${{ github.ref_name }}.spdx.json
-          output-file: crossdesk-${{ github.ref_name }}.spdx.json
-          upload-release-assets: true
+          artifact-name: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
+          output-file: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
+          upload-release-assets: false
       - uses: actions/attest-sbom@v4
         with:
-          subject-path: crossdesk-${{ github.ref_name }}.spdx.json
-          sbom-path: crossdesk-${{ github.ref_name }}.spdx.json
+          subject-path: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
+          sbom-path: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$RELEASE_TAG" --clobber "crossdesk-$RELEASE_TAG.spdx.json"
