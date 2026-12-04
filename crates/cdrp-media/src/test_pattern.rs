@@ -82,7 +82,7 @@ impl ScreenCapture for TestPatternCapture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{H264Decoder, OpenH264Encoder};
+    use crate::{CodecLibrary, H264Decoder, OpenH264Encoder};
     use cdrp_application::ports::VideoEncoder;
     use cdrp_domain::VideoSettings;
 
@@ -90,8 +90,9 @@ mod tests {
     fn encode_decode_round_trip() {
         let mut capture = TestPatternCapture::new(320, 240);
         capture.start(0).unwrap();
-        let mut encoder = OpenH264Encoder::new(VideoSettings::default()).unwrap();
-        let mut decoder = H264Decoder::new().unwrap();
+        let codec = CodecLibrary::built_in();
+        let mut encoder = OpenH264Encoder::new(&codec, VideoSettings::default()).unwrap();
+        let mut decoder = H264Decoder::new(&codec).unwrap();
 
         let first = capture.next_frame(Duration::ZERO).unwrap().unwrap();
         let encoded = encoder.encode(&first, 0, true).unwrap().unwrap();

@@ -137,6 +137,15 @@ export function SettingsPage({ onMessage }: { onMessage: (message: string) => vo
       </form>
       <div className="settings settings--after-form">
         <UpdatesPanel />
+        <section className="panel" aria-labelledby="settings-about">
+          <h2 id="settings-about" className="panel__title">
+            About
+          </h2>
+          <p>
+            OpenH264 Video Codec provided by Cisco Systems, Inc. CrossDesk downloads it from Cisco
+            the first time you share your screen.
+          </p>
+        </section>
       </div>
     </div>
   );

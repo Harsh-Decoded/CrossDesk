@@ -1,18 +1,16 @@
 use cdrp_application::ports::{MediaError, RawFrame, VideoEncoder};
 use cdrp_domain::{EncodedFrame, VideoSettings};
-use openh264::OpenH264API;
 use openh264::encoder::{
     BitRate, Encoder, EncoderConfig, FrameRate, FrameType, RateControlMode, UsageType,
 };
 use openh264::formats::{BgraSliceU8, YUVBuffer};
 
+use crate::codec::CodecLibrary;
 use crate::frame::packed_even_bgra;
 
 /// Software H.264 encoder tuned for screen content.
-//
-// shortcut: OpenH264 built from source is not covered by Cisco's patent licence; ship
-// Cisco's binary or OS hardware encoders (Media Foundation / VAAPI) for commercial releases.
 pub struct OpenH264Encoder {
+    codec: CodecLibrary,
     encoder: Encoder,
     settings: VideoSettings,
 }
@@ -29,7 +27,7 @@ fn encoder_error(error: impl std::fmt::Display) -> MediaError {
     MediaError::Encoder(error.to_string())
 }
 
-fn build(settings: VideoSettings) -> Result<Encoder, MediaError> {
+fn build(codec: &CodecLibrary, settings: VideoSettings) -> Result<Encoder, MediaError> {
     let config = EncoderConfig::new()
         .usage_type(UsageType::ScreenContentRealTime)
         .rate_control_mode(RateControlMode::Bitrate)
@@ -38,13 +36,14 @@ fn build(settings: VideoSettings) -> Result<Encoder, MediaError> {
         ))
         .max_frame_rate(FrameRate::from_hz(settings.max_fps() as f32))
         .skip_frames(false);
-    Encoder::with_api_config(OpenH264API::from_source(), config).map_err(encoder_error)
+    Encoder::with_api_config(codec.api()?, config).map_err(encoder_error)
 }
 
 impl OpenH264Encoder {
-    pub fn new(settings: VideoSettings) -> Result<Self, MediaError> {
+    pub fn new(codec: &CodecLibrary, settings: VideoSettings) -> Result<Self, MediaError> {
         Ok(Self {
-            encoder: build(settings)?,
+            codec: codec.clone(),
+            encoder: build(codec, settings)?,
             settings,
         })
     }
@@ -84,7 +83,7 @@ impl VideoEncoder for OpenH264Encoder {
 
     fn reconfigure(&mut self, settings: VideoSettings) -> Result<(), MediaError> {
         if settings != self.settings {
-            self.encoder = build(settings)?;
+            self.encoder = build(&self.codec, settings)?;
             self.settings = settings;
         }
         Ok(())

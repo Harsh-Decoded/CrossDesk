@@ -23,6 +23,7 @@ use cdrp_application::ports::{
     VideoSourceFactory,
 };
 use cdrp_domain::{InputEvent, MonitorInfo, VideoSettings};
+pub use cdrp_media::CodecLibrary;
 use cdrp_media::{OpenH264Encoder, TestPatternCapture};
 
 #[derive(Debug, Clone)]
@@ -31,6 +32,8 @@ pub struct PlatformConfig {
     pub data_dir: PathBuf,
     /// Share a synthetic test pattern instead of the real screen (demos, CI).
     pub test_pattern: bool,
+    /// H.264 library used by the encoder.
+    pub codec: CodecLibrary,
 }
 
 /// Everything the host side needs from the OS.
@@ -55,12 +58,14 @@ type CaptureFactory = Arc<dyn Fn() -> Result<Box<dyn ScreenCapture>, MediaError>
 /// Builds capture + H.264 encoder pipelines on demand.
 struct CaptureVideoFactory {
     capture: CaptureFactory,
+    codec: CodecLibrary,
 }
 
 impl VideoSourceFactory for CaptureVideoFactory {
     fn create(&self) -> Result<Box<dyn VideoSource>, MediaError> {
         let capture = (self.capture)()?;
-        let encoder = OpenH264Encoder::new(VideoSettings::default())?;
+        self.codec.ensure_ready()?;
+        let encoder = OpenH264Encoder::new(&self.codec, VideoSettings::default())?;
         Ok(Box::new(CaptureEncodeSource::new(
             capture,
             Box::new(encoder),
@@ -104,7 +109,10 @@ pub fn host_adapters(config: &PlatformConfig) -> HostAdapters {
         ),
     };
     HostAdapters {
-        video: Arc::new(CaptureVideoFactory { capture }),
+        video: Arc::new(CaptureVideoFactory {
+            capture,
+            codec: config.codec.clone(),
+        }),
         input,
         clipboard: clipboard(),
         warning,
@@ -158,6 +166,7 @@ mod tests {
         let adapters = host_adapters(&PlatformConfig {
             data_dir: dir,
             test_pattern: true,
+            codec: CodecLibrary::built_in(),
         });
         assert!(adapters.warning.is_none());
         let mut source = adapters.video.create().unwrap();

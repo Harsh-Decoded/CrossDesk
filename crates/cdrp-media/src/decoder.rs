@@ -1,7 +1,8 @@
 use cdrp_application::ports::MediaError;
-use openh264::OpenH264API;
 use openh264::decoder::{Decoder, DecoderConfig};
 use openh264::formats::YUVSource;
+
+use crate::codec::CodecLibrary;
 
 /// One decoded picture, 4 bytes per pixel in RGBA order.
 #[derive(Clone)]
@@ -28,8 +29,8 @@ impl std::fmt::Debug for H264Decoder {
 }
 
 impl H264Decoder {
-    pub fn new() -> Result<Self, MediaError> {
-        let decoder = Decoder::with_api_config(OpenH264API::from_source(), DecoderConfig::new())
+    pub fn new(codec: &CodecLibrary) -> Result<Self, MediaError> {
+        let decoder = Decoder::with_api_config(codec.api()?, DecoderConfig::new())
             .map_err(|error| MediaError::Encoder(error.to_string()))?;
         Ok(Self { decoder })
     }

@@ -21,7 +21,7 @@ Not allowed: GPL, LGPL, AGPL, SSPL and any licence without a clear grant.
 
 ## Codec licensing
 
-H.264 is patent-encumbered. Desktop builds compile OpenH264 from source; for commercial distribution either use Cisco's prebuilt OpenH264 binary (Cisco pays the MPEG LA royalties) or obtain an AVC licence. Android and iOS use the platform codecs, which are licensed by the OS vendor.
+H.264 is patent-encumbered. Desktop apps do not ship an encoder: on first use they download Cisco's prebuilt OpenH264 library from `ciscobinary.openh264.org` (Cisco pays the royalties for binaries downloaded from Cisco), load it only if its SHA-256 matches a known Cisco release, and show "OpenH264 Video Codec provided by Cisco Systems, Inc." in Settings → About. Tests use OpenH264 compiled from source and never ship. Android and iOS use the platform codecs, licensed by the OS vendor. Have counsel confirm the Cisco binary licence terms before commercial release.
 
 ## Updates
 

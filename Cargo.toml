@@ -29,7 +29,9 @@ directories = "6"
 hex = "0.4"
 hmac = "0.13"
 mdns-sd = "0.22"
-openh264 = "0.9"
+openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
+ureq = { version = "3", default-features = false }
+bzip2 = "0.6"
 proptest = "1"
 prost = "0.14"
 prost-build = "0.14"

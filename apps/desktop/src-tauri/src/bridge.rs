@@ -12,7 +12,7 @@ use cdrp_application::ports::{
 use cdrp_application::viewer::ViewerSession;
 use cdrp_domain::EncodedFrame;
 use cdrp_domain::transfer::SafeFileName;
-use cdrp_media::H264Decoder;
+use cdrp_media::{CodecLibrary, H264Decoder};
 use cdrp_storage::FolderDownloadStore;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager};
@@ -214,9 +214,13 @@ pub struct UiVideoSink {
 }
 
 impl UiVideoSink {
-    pub fn new(frames: Channel<InvokeResponseBody>, decode_in_core: bool) -> Self {
+    pub fn new(
+        frames: Channel<InvokeResponseBody>,
+        decode_in_core: bool,
+        codec: &CodecLibrary,
+    ) -> Self {
         let decoder = decode_in_core
-            .then(|| H264Decoder::new().ok())
+            .then(|| H264Decoder::new(codec).ok())
             .flatten()
             .map(Mutex::new);
         Self { frames, decoder }

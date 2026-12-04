@@ -9,7 +9,7 @@ use cdrp_application::ports::Listener;
 use cdrp_application::viewer::{ViewerDependencies, ViewerService};
 use cdrp_discovery::{Advertisement, DiscoveredDevice, DiscoveryEvent, LanDiscovery};
 use cdrp_domain::{DeviceFingerprint, DeviceName, Platform};
-use cdrp_platform::PlatformConfig;
+use cdrp_platform::{CodecLibrary, PlatformConfig};
 use cdrp_security::DeviceIdentity;
 use cdrp_storage::{
     AppPaths, AppSettings, JsonTrustStore, JsonlAuditLog, SavedHostStore, SettingsStore,
@@ -36,6 +36,7 @@ pub struct AppState {
     identity: DeviceIdentity,
     pub host: HostService,
     pub host_warning: Option<String>,
+    pub codec: CodecLibrary,
     hosting: Mutex<Option<Hosting>>,
     pub viewer: ViewerService,
     pub viewer_sessions: ViewerSessions,
@@ -53,6 +54,15 @@ impl std::fmt::Debug for AppState {
             .field("device", &self.fingerprint)
             .finish_non_exhaustive()
     }
+}
+
+/// Fetches Cisco's H.264 library in the background so the first session starts quickly.
+fn prepare_codec(codec: CodecLibrary) {
+    std::thread::spawn(move || {
+        if let Err(error) = codec.ensure_ready() {
+            tracing::warn!(%error, "video codec not ready yet; will retry when sharing starts");
+        }
+    });
 }
 
 fn failed(error: impl std::fmt::Display) -> String {
@@ -75,9 +85,12 @@ impl AppState {
         let downloads = Arc::new(ChangeableDownloads::new(download_folder));
         let consent = Arc::new(UiConsentPrompt::new(app.clone()));
 
+        let codec = CodecLibrary::cisco(&paths.data_dir.join("codecs"));
+        prepare_codec(codec.clone());
         let platform = cdrp_platform::host_adapters(&PlatformConfig {
             data_dir: paths.data_dir.clone(),
             test_pattern,
+            codec: codec.clone(),
         });
         let host_warning = platform.warning.clone();
         let host = HostService::new(
@@ -114,6 +127,7 @@ impl AppState {
             identity,
             host,
             host_warning,
+            codec,
             hosting: Mutex::new(None),
             viewer,
             viewer_sessions: Arc::new(Mutex::new(HashMap::new())),

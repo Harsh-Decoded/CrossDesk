@@ -209,7 +209,11 @@ pub async fn connect(
             events,
             sessions: Arc::clone(&state.viewer_sessions),
         }),
-        video: Arc::new(UiVideoSink::new(frames, request.decode_in_core)),
+        video: Arc::new(UiVideoSink::new(
+            frames,
+            request.decode_in_core,
+            &state.codec,
+        )),
     };
     let connect_request = ConnectRequest {
         address,
