@@ -1,0 +1,21 @@
+[package]
+name = "cdrp-domain"
+description = "CrossDesk domain model: identities, permissions, sessions, transfers. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+hex.workspace = true
+data-encoding.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

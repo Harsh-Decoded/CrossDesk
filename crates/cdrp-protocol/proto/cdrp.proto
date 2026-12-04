@@ -1,0 +1,223 @@
+// CDRP — CrossDesk Remote Protocol, version 1.
+// Every QUIC stream starts with one StreamKind byte, then length-prefixed messages
+// (u32 big-endian length + protobuf bytes). See docs/CDRP_PROTOCOL_SPEC.md.
+syntax = "proto3";
+
+package cdrp.v1;
+
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0;
+  PLATFORM_WINDOWS = 1;
+  PLATFORM_LINUX = 2;
+  PLATFORM_ANDROID = 3;
+  PLATFORM_IOS = 4;
+}
+
+enum AuthMethod {
+  AUTH_METHOD_UNSPECIFIED = 0;
+  AUTH_METHOD_TRUSTED_DEVICE = 1;
+  AUTH_METHOD_PASSWORD = 2;
+  AUTH_METHOD_ATTENDED = 3;
+}
+
+enum CloseReason {
+  CLOSE_REASON_UNSPECIFIED = 0;
+  CLOSE_REASON_VIEWER_DISCONNECTED = 1;
+  CLOSE_REASON_HOST_DISCONNECTED = 2;
+  CLOSE_REASON_AUTHENTICATION_FAILED = 3;
+  CLOSE_REASON_CONSENT_DENIED = 4;
+  CLOSE_REASON_CONSENT_TIMED_OUT = 5;
+  CLOSE_REASON_DEVICE_REVOKED = 6;
+  CLOSE_REASON_PROTOCOL_VIOLATION = 7;
+  CLOSE_REASON_VERSION_MISMATCH = 8;
+  CLOSE_REASON_NETWORK_LOST = 9;
+  CLOSE_REASON_TOO_MANY_ATTEMPTS = 10;
+}
+
+// ---------- Control stream (bidirectional, opened by the viewer) ----------
+
+message ControlMessage {
+  oneof body {
+    Hello hello = 1;
+    HelloAck hello_ack = 2;
+    PakeMessage pake = 3;
+    PakeConfirm pake_confirm = 4;
+    AuthResult auth_result = 5;
+    SessionStarted session_started = 6;
+    ClipboardUpdate clipboard = 7;
+    SelectMonitor select_monitor = 8;
+    VideoQuality video_quality = 9;
+    RequestKeyframe request_keyframe = 10;
+    PermissionsUpdate permissions_update = 11;
+    Ping ping = 12;
+    Pong pong = 13;
+    Goodbye goodbye = 14;
+  }
+}
+
+message Hello {
+  uint32 protocol_version = 1;
+  string device_name = 2;
+  Platform platform = 3;
+  AuthMethod auth_method = 4;
+  uint32 requested_permissions = 5;
+}
+
+message Argon2Params {
+  bytes salt = 1;
+  uint32 memory_kib = 2;
+  uint32 iterations = 3;
+  uint32 parallelism = 4;
+}
+
+message HelloAck {
+  uint32 protocol_version = 1;
+  string device_name = 2;
+  Platform platform = 3;
+  // Set only when the viewer asked for password auth and the host allows it.
+  Argon2Params password_params = 4;
+  // True when the viewer's key is already enrolled on this host.
+  bool viewer_trusted = 5;
+}
+
+message PakeMessage {
+  bytes payload = 1;
+}
+
+message PakeConfirm {
+  bytes mac = 1;
+}
+
+message AuthResult {
+  bool granted = 1;
+  uint32 permissions = 2;
+  CloseReason reason = 3;
+  uint32 retry_after_secs = 4;
+}
+
+message Monitor {
+  uint32 id = 1;
+  string name = 2;
+  uint32 width = 3;
+  uint32 height = 4;
+  bool primary = 5;
+}
+
+message SessionStarted {
+  bytes session_id = 1;
+  repeated Monitor monitors = 2;
+  uint32 active_monitor = 3;
+  uint32 permissions = 4;
+}
+
+message ClipboardUpdate {
+  string text = 1;
+}
+
+message SelectMonitor {
+  uint32 monitor_id = 1;
+}
+
+message VideoQuality {
+  uint32 max_fps = 1;
+  uint32 bitrate_kbps = 2;
+}
+
+message RequestKeyframe {}
+
+message PermissionsUpdate {
+  uint32 permissions = 1;
+}
+
+message Ping {
+  uint64 nonce = 1;
+}
+
+message Pong {
+  uint64 nonce = 1;
+}
+
+message Goodbye {
+  CloseReason reason = 1;
+}
+
+// ---------- Input stream (unidirectional, viewer -> host) ----------
+
+enum MouseButton {
+  MOUSE_BUTTON_UNSPECIFIED = 0;
+  MOUSE_BUTTON_LEFT = 1;
+  MOUSE_BUTTON_RIGHT = 2;
+  MOUSE_BUTTON_MIDDLE = 3;
+  MOUSE_BUTTON_BACK = 4;
+  MOUSE_BUTTON_FORWARD = 5;
+}
+
+message InputMessage {
+  oneof event {
+    MouseMove mouse_move = 1;
+    MouseButtonEvent mouse_button = 2;
+    MouseWheel wheel = 3;
+    KeyEvent key = 4;
+    TextInput text = 5;
+  }
+}
+
+message MouseMove {
+  float x = 1;
+  float y = 2;
+}
+
+message MouseButtonEvent {
+  MouseButton button = 1;
+  bool pressed = 2;
+}
+
+message MouseWheel {
+  sint32 dx = 1;
+  sint32 dy = 2;
+}
+
+message KeyEvent {
+  // Linux evdev key code.
+  uint32 code = 1;
+  bool pressed = 2;
+}
+
+message TextInput {
+  string text = 1;
+}
+
+// ---------- Video stream (unidirectional, host -> viewer) ----------
+
+message VideoFrame {
+  uint64 sequence = 1;
+  uint64 timestamp_us = 2;
+  bool keyframe = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  // H.264 Annex-B access unit.
+  bytes data = 6;
+}
+
+// ---------- File stream (bidirectional, opened by the sender) ----------
+
+message FileOffer {
+  bytes transfer_id = 1;
+  string file_name = 2;
+  uint64 size = 3;
+  bytes sha256 = 4;
+}
+
+message FileOfferReply {
+  bool accepted = 1;
+  string reason = 2;
+}
+
+message FileChunk {
+  bytes data = 1;
+}
+
+message FileResult {
+  bool ok = 1;
+  string reason = 2;
+}

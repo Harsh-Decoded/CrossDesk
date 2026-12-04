@@ -1,0 +1,86 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.92"
+license = "LicenseRef-CrossDesk-Proprietary"
+publish = false
+authors = ["CrossDesk Team"]
+repository = "https://github.com/Harsh-Decoded/CrossDesk"
+
+[workspace.dependencies]
+cdrp-domain = { path = "crates/cdrp-domain" }
+cdrp-protocol = { path = "crates/cdrp-protocol" }
+cdrp-security = { path = "crates/cdrp-security" }
+cdrp-transport = { path = "crates/cdrp-transport" }
+cdrp-application = { path = "crates/cdrp-application" }
+cdrp-discovery = { path = "crates/cdrp-discovery" }
+cdrp-storage = { path = "crates/cdrp-storage" }
+cdrp-media = { path = "crates/cdrp-media" }
+cdrp-platform = { path = "crates/cdrp-platform" }
+
+anyhow = "1"
+argon2 = { version = "0.5", features = ["std", "zeroize"] }
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+async-trait = "0.1"
+bytes = "1"
+data-encoding = "2"
+directories = "6"
+futures = "0.3"
+hex = "0.4"
+hmac = "0.12"
+mdns-sd = "0.22"
+openh264 = "0.9"
+proptest = "1"
+prost = "0.14"
+prost-build = "0.14"
+protox = "0.10"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring", "log"] }
+rand = "0.8"
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+spake2 = "0.4"
+subtle = "2"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uniffi = "0.33"
+x509-parser = "0.18"
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = { version = "1", features = ["derive", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+indexing_slicing = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+# Crypto and codec code is very slow unoptimized; keep tests fast.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
