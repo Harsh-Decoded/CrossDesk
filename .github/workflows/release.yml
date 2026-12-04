@@ -48,7 +48,7 @@ jobs:
           releaseDraft: true
           includeUpdaterJson: true
       - name: Build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             target/release/bundle/**/*.msi
@@ -87,7 +87,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           ./gradlew assembleRelease bundleRelease
           rm -f "$ANDROID_KEYSTORE_PATH"
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             apps/android/app/build/outputs/apk/release/*.apk
