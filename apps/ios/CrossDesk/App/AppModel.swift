@@ -1,0 +1,140 @@
+import Foundation
+import UIKit
+
+enum ViewerState: Equatable {
+    case idle
+    case connecting(address: String)
+    case awaiting(address: String, code: String)
+    case live(info: FfiSessionInfo, permissions: FfiPermissions)
+}
+
+/// Connects to other devices and keeps the state the screens show.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var state: ViewerState = .idle
+    @Published private(set) var nearby: [NearbyHost] = []
+    @Published private(set) var saved: [FfiSavedHost] = []
+    @Published var message: String?
+
+    let device: FfiDevice
+    let renderer = VideoRenderer()
+    private let core: CrossDeskCore
+    private let browser = NearbyBrowser()
+    private var session: RemoteSession?
+
+    init() throws {
+        core = try CrossDeskCore(
+            dataDir: try Self.dataFolder().path,
+            deviceName: UIDevice.current.name,
+            clipboard: PasteboardBridge()
+        )
+        device = core.device()
+        saved = core.savedHosts()
+        browser.onChange = { [weak self] hosts in self?.nearby = hosts }
+        browser.start()
+    }
+
+    func connect(address: String, method: FfiAuthMethod, password: String?) {
+        message = nil
+        state = .connecting(address: address)
+        let listener = SessionListener(model: self, renderer: renderer)
+        let core = core
+        Task.detached {
+            do {
+                let session = try core.connect(
+                    address: address, method: method, password: password, remember: true, listener: listener
+                )
+                await self.didConnect(session)
+            } catch {
+                await self.didFail(readableMessage(error))
+            }
+        }
+    }
+
+    func send(_ event: FfiInputEvent) {
+        // Never blocks: the core queues the event, so calling in order keeps clicks in order.
+        _ = try? session?.sendInput(event: event)
+    }
+
+    func requestKeyframe() {
+        session?.requestKeyframe()
+    }
+
+    func disconnect() {
+        session?.disconnect()
+        session = nil
+        state = .idle
+    }
+
+    func forget(_ host: FfiSavedHost) {
+        try? core.forgetSavedHost(fingerprint: host.fingerprint)
+        saved = core.savedHosts()
+    }
+
+    fileprivate func handle(_ event: FfiViewerEvent) {
+        switch event {
+        case .awaitingApproval(let code):
+            if case .connecting(let address) = state {
+                state = .awaiting(address: address, code: code)
+            }
+        case .permissionsChanged(let permissions):
+            if case .live(let info, _) = state {
+                state = .live(info: info, permissions: permissions)
+            }
+        case .disconnected(let reason):
+            session = nil
+            state = .idle
+            message = "Disconnected: \(reason)"
+        case .clipboardReceived, .transfer:
+            break
+        }
+    }
+
+    private func didConnect(_ connected: RemoteSession) {
+        guard state != .idle else {
+            // The person cancelled while we were waiting.
+            connected.disconnect()
+            return
+        }
+        session = connected
+        let info = connected.info()
+        state = .live(info: info, permissions: info.permissions)
+        saved = core.savedHosts()
+    }
+
+    private func didFail(_ text: String) {
+        state = .idle
+        message = text
+    }
+
+    private static func dataFolder() throws -> URL {
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        )
+        let folder = support.appendingPathComponent("CrossDesk", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+}
+
+/// Receives frames on a core thread and events for the UI.
+private final class SessionListener: ViewerListener, @unchecked Sendable {
+    private weak var model: AppModel?
+    private let renderer: VideoRenderer
+
+    init(model: AppModel, renderer: VideoRenderer) {
+        self.model = model
+        self.renderer = renderer
+        renderer.onNeedKeyframe = { [weak model] in
+            Task { @MainActor in model?.requestKeyframe() }
+        }
+    }
+
+    func onFrame(frame: FfiFrame) {
+        renderer.render(frame)
+    }
+
+    func onEvent(event: FfiViewerEvent) {
+        Task { @MainActor [weak model] in model?.handle(event) }
+    }
+}

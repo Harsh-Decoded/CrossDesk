@@ -118,9 +118,9 @@ class ViewerViewModel(
         }
     }
 
+    /** Never blocks: the core queues the event. Called in order so clicks are not reordered. */
     fun send(event: FfiInputEvent) {
-        val current = session ?: return
-        viewModelScope.launch(Dispatchers.IO) { runCatching { current.sendInput(event) } }
+        runCatching { session?.sendInput(event) }
     }
 
     fun requestKeyframe() {
