@@ -313,11 +313,23 @@ impl From<&ActiveSessionInfo> for HostSessionDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum HostEventDto {
-    SessionStarted { session: HostSessionDto },
-    SessionEnded { session_id: String, reason: &'static str },
-    PermissionsChanged { session_id: String, permissions: PermissionsDto },
-    AuthenticationFailed { address: String },
-    Transfer { transfer: TransferDto },
+    SessionStarted {
+        session: HostSessionDto,
+    },
+    SessionEnded {
+        session_id: String,
+        reason: &'static str,
+    },
+    PermissionsChanged {
+        session_id: String,
+        permissions: PermissionsDto,
+    },
+    AuthenticationFailed {
+        address: String,
+    },
+    Transfer {
+        transfer: TransferDto,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -409,11 +421,25 @@ pub enum MouseButtonDto {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum InputDto {
-    Move { x: f32, y: f32 },
-    Button { button: MouseButtonDto, pressed: bool },
-    Wheel { dx: i32, dy: i32 },
-    Key { code: String, pressed: bool },
-    Text { text: String },
+    Move {
+        x: f32,
+        y: f32,
+    },
+    Button {
+        button: MouseButtonDto,
+        pressed: bool,
+    },
+    Wheel {
+        dx: i32,
+        dy: i32,
+    },
+    Key {
+        code: String,
+        pressed: bool,
+    },
+    Text {
+        text: String,
+    },
 }
 
 impl TryFrom<InputDto> for InputEvent {
@@ -422,7 +448,9 @@ impl TryFrom<InputDto> for InputEvent {
     fn try_from(dto: InputDto) -> Result<Self, Self::Error> {
         let invalid = |e: cdrp_domain::input::InputError| CommandError::Invalid(e.to_string());
         Ok(match dto {
-            InputDto::Move { x, y } => InputEvent::MouseMove(NormalizedPoint::new(x, y).map_err(invalid)?),
+            InputDto::Move { x, y } => {
+                InputEvent::MouseMove(NormalizedPoint::new(x, y).map_err(invalid)?)
+            }
             InputDto::Button { button, pressed } => InputEvent::MouseButton {
                 button: match button {
                     MouseButtonDto::Left => MouseButton::Left,
@@ -475,7 +503,11 @@ mod tests {
 
     #[test]
     fn permissions_round_trip() {
-        for set in [PermissionSet::all(), PermissionSet::view_only(), PermissionSet::empty()] {
+        for set in [
+            PermissionSet::all(),
+            PermissionSet::view_only(),
+            PermissionSet::empty(),
+        ] {
             let dto: PermissionsDto = set.into();
             assert_eq!(PermissionSet::from(dto), set);
         }

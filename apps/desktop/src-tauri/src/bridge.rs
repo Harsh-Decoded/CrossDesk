@@ -190,7 +190,14 @@ const KIND_RGBA: u8 = 1;
 ///
 /// Header (little endian): kind u8, keyframe u8, 2 reserved, width u32, height u32,
 /// timestamp_us u64.
-fn frame_message(kind: u8, keyframe: bool, width: u32, height: u32, timestamp: u64, payload: &[u8]) -> Vec<u8> {
+fn frame_message(
+    kind: u8,
+    keyframe: bool,
+    width: u32,
+    height: u32,
+    timestamp: u64,
+    payload: &[u8],
+) -> Vec<u8> {
     let mut message = Vec::with_capacity(FRAME_HEADER_BYTES + payload.len());
     message.extend_from_slice(&[kind, u8::from(keyframe), 0, 0]);
     message.extend_from_slice(&width.to_le_bytes());
@@ -233,7 +240,14 @@ impl VideoSink for UiVideoSink {
                     .ok()
                     .and_then(|mut decoder| decoder.decode(&frame.data).ok().flatten());
                 let Some(image) = decoded else { return };
-                frame_message(KIND_RGBA, true, image.width, image.height, frame.timestamp_us, &image.rgba)
+                frame_message(
+                    KIND_RGBA,
+                    true,
+                    image.width,
+                    image.height,
+                    frame.timestamp_us,
+                    &image.rgba,
+                )
             }
         };
         let _ = self.frames.send(InvokeResponseBody::Raw(message));

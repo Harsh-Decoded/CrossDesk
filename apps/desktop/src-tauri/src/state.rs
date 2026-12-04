@@ -95,8 +95,8 @@ impl AppState {
         );
 
         // quinn needs a Tokio runtime when an endpoint is created.
-        let dialer = tauri::async_runtime::block_on(async { QuicDialer::new(&identity) })
-            .map_err(failed)?;
+        let dialer =
+            tauri::async_runtime::block_on(async { QuicDialer::new(&identity) }).map_err(failed)?;
         let viewer = ViewerService::new(ViewerDependencies {
             dialer: Arc::new(dialer),
             device_name: DeviceName::sanitize_or_default(&settings.device_name),

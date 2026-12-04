@@ -112,10 +112,11 @@ pub async fn set_unattended_password(
 ) -> CommandResult<()> {
     let password = Zeroizing::new(password);
     validate_access_password(&password).map_err(|e| CommandError::Invalid(e.to_string()))?;
-    let verifier = tauri::async_runtime::spawn_blocking(move || PasswordVerifier::create(&password))
-        .await
-        .map_err(CommandError::failed)?
-        .map_err(CommandError::failed)?;
+    let verifier =
+        tauri::async_runtime::spawn_blocking(move || PasswordVerifier::create(&password))
+            .await
+            .map_err(CommandError::failed)?
+            .map_err(CommandError::failed)?;
     let mut settings = state.settings();
     settings.unattended_password = Some(verifier);
     state.store_settings(settings)
@@ -152,7 +153,12 @@ pub fn list_nearby(state: State<'_, AppState>) -> Vec<NearbyDto> {
 
 #[tauri::command]
 pub fn list_saved_hosts(state: State<'_, AppState>) -> Vec<SavedHostDto> {
-    state.saved_hosts.list().iter().map(SavedHostDto::from).collect()
+    state
+        .saved_hosts
+        .list()
+        .iter()
+        .map(SavedHostDto::from)
+        .collect()
 }
 
 #[tauri::command]
@@ -274,20 +280,32 @@ fn viewer_session(state: &AppState, session_id: &str) -> CommandResult<ViewerSes
 }
 
 #[tauri::command]
-pub fn send_input(state: State<'_, AppState>, session_id: String, input: InputDto) -> CommandResult<()> {
+pub fn send_input(
+    state: State<'_, AppState>,
+    session_id: String,
+    input: InputDto,
+) -> CommandResult<()> {
     let event = InputEvent::try_from(input)?;
     viewer_session(&state, &session_id)?.send_input(event);
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_quality(state: State<'_, AppState>, session_id: String, quality: QualityDto) -> CommandResult<()> {
+pub fn set_quality(
+    state: State<'_, AppState>,
+    session_id: String,
+    quality: QualityDto,
+) -> CommandResult<()> {
     viewer_session(&state, &session_id)?.set_quality(VideoSettings::from(quality));
     Ok(())
 }
 
 #[tauri::command]
-pub fn select_monitor(state: State<'_, AppState>, session_id: String, monitor_id: u32) -> CommandResult<()> {
+pub fn select_monitor(
+    state: State<'_, AppState>,
+    session_id: String,
+    monitor_id: u32,
+) -> CommandResult<()> {
     viewer_session(&state, &session_id)?.select_monitor(monitor_id);
     Ok(())
 }
@@ -299,7 +317,11 @@ pub fn request_keyframe(state: State<'_, AppState>, session_id: String) -> Comma
 }
 
 #[tauri::command]
-pub fn set_clipboard_sync(state: State<'_, AppState>, session_id: String, enabled: bool) -> CommandResult<()> {
+pub fn set_clipboard_sync(
+    state: State<'_, AppState>,
+    session_id: String,
+    enabled: bool,
+) -> CommandResult<()> {
     viewer_session(&state, &session_id)?.set_clipboard_sync(enabled);
     Ok(())
 }
@@ -323,7 +345,11 @@ async fn outgoing(path: &str) -> CommandResult<cdrp_application::ports::Outgoing
 }
 
 #[tauri::command]
-pub async fn send_file_to_host(state: State<'_, AppState>, session_id: String, path: String) -> CommandResult<()> {
+pub async fn send_file_to_host(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: String,
+) -> CommandResult<()> {
     let session = viewer_session(&state, &session_id)?;
     let file = outgoing(&path).await?;
     session.send_file(file).await.map_err(CommandError::failed)
@@ -337,7 +363,12 @@ fn parse_session_id(value: &str) -> CommandResult<SessionId> {
 
 #[tauri::command]
 pub fn host_sessions(state: State<'_, AppState>) -> Vec<HostSessionDto> {
-    state.host.sessions().iter().map(HostSessionDto::from).collect()
+    state
+        .host
+        .sessions()
+        .iter()
+        .map(HostSessionDto::from)
+        .collect()
 }
 
 #[tauri::command]
@@ -370,14 +401,26 @@ pub fn set_host_session_permissions(
 }
 
 #[tauri::command]
-pub async fn send_file_to_viewer(state: State<'_, AppState>, session_id: String, path: String) -> CommandResult<()> {
+pub async fn send_file_to_viewer(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: String,
+) -> CommandResult<()> {
     let id = parse_session_id(&session_id)?;
     let file = outgoing(&path).await?;
-    state.host.send_file(&id, file).await.map_err(CommandError::failed)
+    state
+        .host
+        .send_file(&id, file)
+        .await
+        .map_err(CommandError::failed)
 }
 
 #[tauri::command]
-pub fn answer_consent(state: State<'_, AppState>, request_id: String, answer: ConsentAnswerDto) -> CommandResult<()> {
+pub fn answer_consent(
+    state: State<'_, AppState>,
+    request_id: String,
+    answer: ConsentAnswerDto,
+) -> CommandResult<()> {
     state
         .consent
         .answer(&request_id, answer)
@@ -387,7 +430,12 @@ pub fn answer_consent(state: State<'_, AppState>, request_id: String, answer: Co
 
 #[tauri::command]
 pub fn trusted_devices(state: State<'_, AppState>) -> Vec<TrustedDeviceDto> {
-    state.host.trusted_devices().iter().map(TrustedDeviceDto::from).collect()
+    state
+        .host
+        .trusted_devices()
+        .iter()
+        .map(TrustedDeviceDto::from)
+        .collect()
 }
 
 #[tauri::command]

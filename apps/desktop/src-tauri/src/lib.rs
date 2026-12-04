@@ -40,11 +40,28 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// WebKitGTK's DMA-BUF renderer shows a blank window on Wayland with NVIDIA drivers.
+#[cfg(target_os = "linux")]
+fn apply_wayland_workarounds() {
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let nvidia = std::path::Path::new("/proc/driver/nvidia").exists();
+    let already_set = std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some();
+    if wayland && nvidia && !already_set {
+        // SAFETY: called first thing in `run`, before any other thread exists.
+        #[allow(unsafe_code)]
+        unsafe {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    apply_wayland_workarounds();
+
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
 
