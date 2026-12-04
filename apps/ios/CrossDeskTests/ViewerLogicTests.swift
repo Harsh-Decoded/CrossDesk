@@ -15,7 +15,9 @@ final class ViewerLogicTests: XCTestCase {
     }
 
     func testFitKeepsAspectRatioAndCenters() {
-        let picture = RemoteGeometry.fit(view: CGSize(width: 200, height: 200), picture: CGSize(width: 1920, height: 1080))
+        let picture = RemoteGeometry.fit(
+            view: CGSize(width: 200, height: 200), picture: CGSize(width: 1920, height: 1080)
+        )
         XCTAssertEqual(picture.width, 200, accuracy: 0.01)
         XCTAssertEqual(picture.height, 112.5, accuracy: 0.01)
         XCTAssertEqual(picture.minY, 43.75, accuracy: 0.01)
