@@ -8,7 +8,7 @@ mod address;
 mod connection;
 mod tls;
 
-use std::net::{Ipv6Addr, SocketAddr};
+use std::net::{Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +16,7 @@ use async_trait::async_trait;
 use cdrp_application::ports::{Dialer, Listener, PeerConnection, TransportError};
 use cdrp_security::DeviceIdentity;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
+use socket2::{Domain, Protocol, Socket, Type};
 
 pub use address::resolve_address;
 pub use connection::QuicConnection;
@@ -41,6 +42,28 @@ fn other(error: impl std::fmt::Display) -> TransportError {
     TransportError::Other(error.to_string())
 }
 
+/// A UDP socket on all interfaces that accepts both IPv4 and IPv6. Windows makes IPv6
+/// sockets IPv6-only by default, so dual-stack is switched on explicitly. Falls back to
+/// IPv4 only on machines without IPv6.
+fn all_interfaces_socket(port: u16) -> std::io::Result<UdpSocket> {
+    let dual_stack = || -> std::io::Result<UdpSocket> {
+        let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
+        socket.set_only_v6(false)?;
+        socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
+        Ok(socket.into())
+    };
+    dual_stack().or_else(|_| UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], port))))
+}
+
+fn endpoint_on_all_interfaces(
+    server: Option<quinn::ServerConfig>,
+    port: u16,
+) -> Result<quinn::Endpoint, TransportError> {
+    let socket = all_interfaces_socket(port).map_err(other)?;
+    let runtime = quinn::default_runtime().ok_or_else(|| other("no async runtime"))?;
+    quinn::Endpoint::new(quinn::EndpointConfig::default(), server, socket, runtime).map_err(other)
+}
+
 /// Accepts viewer connections on a UDP port.
 #[derive(Debug)]
 pub struct QuicListener {
@@ -48,21 +71,25 @@ pub struct QuicListener {
 }
 
 impl QuicListener {
-    /// Binds to all interfaces (IPv6 dual-stack where available).
+    /// Binds to all interfaces, IPv4 and IPv6.
     pub fn bind(identity: &DeviceIdentity, port: u16) -> Result<Self, TransportError> {
-        let address = SocketAddr::from((Ipv6Addr::UNSPECIFIED, port));
-        Self::bind_to(identity, address)
-            .or_else(|_| Self::bind_to(identity, SocketAddr::from(([0, 0, 0, 0], port))))
-    }
-
-    pub fn bind_to(identity: &DeviceIdentity, address: SocketAddr) -> Result<Self, TransportError> {
-        let tls = tls::server_config(identity).map_err(other)?;
-        let crypto = QuicServerConfig::try_from(tls).map_err(other)?;
-        let mut config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
-        config.transport_config(transport_config()?);
-        let endpoint = quinn::Endpoint::server(config, address).map_err(other)?;
+        let endpoint = endpoint_on_all_interfaces(Some(server_config(identity)?), port)?;
         Ok(Self { endpoint })
     }
+
+    /// Binds to one address only (used by tests).
+    pub fn bind_to(identity: &DeviceIdentity, address: SocketAddr) -> Result<Self, TransportError> {
+        let endpoint = quinn::Endpoint::server(server_config(identity)?, address).map_err(other)?;
+        Ok(Self { endpoint })
+    }
+}
+
+fn server_config(identity: &DeviceIdentity) -> Result<quinn::ServerConfig, TransportError> {
+    let tls = tls::server_config(identity).map_err(other)?;
+    let crypto = QuicServerConfig::try_from(tls).map_err(other)?;
+    let mut config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
+    config.transport_config(transport_config()?);
+    Ok(config)
 }
 
 #[async_trait]
@@ -99,10 +126,7 @@ impl QuicDialer {
         let mut config = quinn::ClientConfig::new(Arc::new(crypto));
         config.transport_config(transport_config()?);
 
-        let any_v6 = SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0));
-        let mut endpoint = quinn::Endpoint::client(any_v6)
-            .or_else(|_| quinn::Endpoint::client(SocketAddr::from(([0, 0, 0, 0], 0))))
-            .map_err(other)?;
+        let mut endpoint = endpoint_on_all_interfaces(None, 0)?;
         endpoint.set_default_client_config(config);
         Ok(Self { endpoint })
     }

@@ -59,10 +59,15 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
     defaults:
       run:
         working-directory: apps/android
     steps:
+      - name: Free disk space
+        working-directory: ${{ github.workspace }}
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
