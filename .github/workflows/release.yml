@@ -115,7 +115,7 @@ jobs:
           artifact-name: crossdesk-${{ github.ref_name }}.spdx.json
           output-file: crossdesk-${{ github.ref_name }}.spdx.json
           upload-release-assets: true
-      - uses: actions/attest-sbom@v2
+      - uses: actions/attest-sbom@v4
         with:
           subject-path: crossdesk-${{ github.ref_name }}.spdx.json
           sbom-path: crossdesk-${{ github.ref_name }}.spdx.json
