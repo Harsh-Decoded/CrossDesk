@@ -1,6 +1,5 @@
 //! Tauri commands: the only entry points the UI can call. Every input is validated here.
 
-use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -172,27 +171,6 @@ pub fn forget_saved_host(state: State<'_, AppState>, fingerprint: String) -> Com
         .map_err(CommandError::failed)
 }
 
-/// Accepts `host`, `host:port`, `[ipv6]:port` or a bare IPv6 address.
-async fn resolve(address: &str, default_port: u16) -> CommandResult<SocketAddr> {
-    let address = address.trim();
-    if let Ok(socket) = address.parse::<SocketAddr>() {
-        return Ok(socket);
-    }
-    if let Ok(ip) = address.parse::<IpAddr>() {
-        return Ok(SocketAddr::new(ip, default_port));
-    }
-    let with_port = if address.contains(':') {
-        address.to_owned()
-    } else {
-        format!("{address}:{default_port}")
-    };
-    tokio::net::lookup_host(with_port)
-        .await
-        .ok()
-        .and_then(|mut found| found.next())
-        .ok_or_else(|| CommandError::Invalid(format!("Cannot find a device at \"{address}\".")))
-}
-
 fn credentials(request: &ConnectDto) -> CommandResult<ViewerCredentials> {
     Ok(match request.method {
         AuthMethodDto::Attended => ViewerCredentials::Attended,
@@ -216,7 +194,9 @@ pub async fn connect(
     frames: Channel<InvokeResponseBody>,
 ) -> CommandResult<ViewerSessionDto> {
     let default_port = state.settings().port;
-    let address = resolve(&request.address, default_port).await?;
+    let address = cdrp_transport::resolve_address(&request.address, default_port)
+        .await
+        .map_err(|e| CommandError::Invalid(e.to_string()))?;
     let expected_host = state
         .saved_hosts
         .list()
@@ -463,24 +443,6 @@ pub fn audit_log(state: State<'_, AppState>, limit: usize) -> Vec<AuditRecordDto
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn resolves_common_address_forms() {
-        assert_eq!(
-            resolve("192.168.1.5", 46464).await.unwrap(),
-            "192.168.1.5:46464".parse().unwrap()
-        );
-        assert_eq!(
-            resolve(" 10.0.0.2:5000 ", 1).await.unwrap(),
-            "10.0.0.2:5000".parse().unwrap()
-        );
-        assert_eq!(
-            resolve("fe80::1", 46464).await.unwrap(),
-            "[fe80::1]:46464".parse().unwrap()
-        );
-        assert!(resolve("localhost", 46464).await.is_ok());
-        assert!(resolve("no-such-host.invalid", 46464).await.is_err());
-    }
 
     #[test]
     fn password_is_required_for_password_login() {

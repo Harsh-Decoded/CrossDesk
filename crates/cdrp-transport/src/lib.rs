@@ -4,6 +4,7 @@
 //! * [`QuicDialer`] — viewer side, implements [`Dialer`].
 //! * Both use mutual TLS 1.3 with each device's own key (see `tls`).
 
+mod address;
 mod connection;
 mod tls;
 
@@ -16,6 +17,7 @@ use cdrp_application::ports::{Dialer, Listener, PeerConnection, TransportError};
 use cdrp_security::DeviceIdentity;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 
+pub use address::resolve_address;
 pub use connection::QuicConnection;
 
 const SERVER_NAME: &str = "crossdesk.device";
