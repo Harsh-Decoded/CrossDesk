@@ -8,15 +8,17 @@ Semantic Versioning. One version for the whole product, set in `Cargo.toml` (`wo
 
 ### Desktop update signing key
 
+The key pair exists: its public half is in `apps/desktop/src-tauri/tauri.conf.json` → `plugins.updater.pubkey`. Store the private key and its password as repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and keep an offline backup: losing it means installed apps can never update again.
+
+To replace the key (for example after a leak), generate a new pair, put the new public key in the config and ship one release signed with the old key first:
+
 ```bash
 cd apps/desktop && pnpm tauri signer generate -w ~/.tauri/crossdesk.key
 ```
 
-1. Put the **public** key into `apps/desktop/src-tauri/tauri.conf.json` → `plugins.updater.pubkey`, commit it.
-2. Store the private key and its password as repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep an offline backup: losing it means existing installs can never update again.
-3. Until the public key is set, the app refuses every update.
-
 ### Android signing key
+
+A release keystore exists (alias `crossdesk`, EC P-256). Add its secrets below. To make a new one:
 
 ```bash
 keytool -genkeypair -v -keystore crossdesk-release.jks -keyalg EC -groupname secp256r1 -validity 10000 -alias crossdesk
