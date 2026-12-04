@@ -43,8 +43,7 @@ class ScreenEncoder(
     @Volatile var inUse = false
         private set
 
-    override fun monitors(): List<FfiMonitor> =
-        listOf(FfiMonitor(0u, "Phone screen", size.width.toUInt(), size.height.toUInt(), true))
+    override fun monitors(): List<FfiMonitor> = listOf(FfiMonitor(0u, "Phone screen", size.width.toUInt(), size.height.toUInt(), true))
 
     @Synchronized
     override fun start(

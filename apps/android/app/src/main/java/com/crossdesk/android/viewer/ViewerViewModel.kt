@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import uniffi.crossdesk_ffi.DiscoveryListener
 import uniffi.crossdesk_ffi.FfiAuthMethod
 import uniffi.crossdesk_ffi.FfiFrame
 import uniffi.crossdesk_ffi.FfiInputEvent
@@ -19,16 +20,23 @@ import uniffi.crossdesk_ffi.FfiSessionInfo
 import uniffi.crossdesk_ffi.FfiViewerEvent
 import uniffi.crossdesk_ffi.RemoteSession
 import uniffi.crossdesk_ffi.ViewerListener
-import uniffi.crossdesk_ffi.DiscoveryListener
 
 sealed interface ViewerState {
     data object Idle : ViewerState
 
-    data class Connecting(val address: String) : ViewerState
+    data class Connecting(
+        val address: String,
+    ) : ViewerState
 
-    data class Awaiting(val address: String, val code: String) : ViewerState
+    data class Awaiting(
+        val address: String,
+        val code: String,
+    ) : ViewerState
 
-    data class Live(val info: FfiSessionInfo, val permissions: FfiPermissions) : ViewerState
+    data class Live(
+        val info: FfiSessionInfo,
+        val permissions: FfiPermissions,
+    ) : ViewerState
 }
 
 /** Connects to other devices and keeps the session state for the UI. */

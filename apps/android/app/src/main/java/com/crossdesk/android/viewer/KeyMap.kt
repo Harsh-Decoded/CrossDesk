@@ -4,7 +4,7 @@ import android.view.KeyEvent
 
 /** Hardware keyboard keys to Linux evdev codes, the key format CDRP uses. */
 object KeyMap {
-    private val letters = "QWERTYUIOPASDFGHJKLZXCVBNM"
+    private const val LETTERS = "QWERTYUIOPASDFGHJKLZXCVBNM"
     private val letterCodes = listOf(16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 50)
 
     private val special =
@@ -46,19 +46,14 @@ object KeyMap {
             KeyEvent.KEYCODE_META_RIGHT to 126,
         )
 
-    fun toEvdev(keyCode: Int): Int? {
-        if (keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) {
-            val letter = 'A' + (keyCode - KeyEvent.KEYCODE_A)
-            return letterCodes[letters.indexOf(letter)]
+    fun toEvdev(keyCode: Int): Int? =
+        when (keyCode) {
+            in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> letterCodes[LETTERS.indexOf('A' + (keyCode - KeyEvent.KEYCODE_A))]
+            KeyEvent.KEYCODE_0 -> 11
+            in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_1 + 2
+            in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F10 -> keyCode - KeyEvent.KEYCODE_F1 + 59
+            KeyEvent.KEYCODE_F11 -> 87
+            KeyEvent.KEYCODE_F12 -> 88
+            else -> special[keyCode]
         }
-        if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
-            val digit = keyCode - KeyEvent.KEYCODE_0
-            return if (digit == 0) 11 else digit + 1
-        }
-        if (keyCode in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12) {
-            val number = keyCode - KeyEvent.KEYCODE_F1 + 1
-            return if (number <= 10) 58 + number else 76 + number
-        }
-        return special[keyCode]
-    }
 }

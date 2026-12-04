@@ -69,7 +69,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "ndk;28.2.13676358"
+      - run: sdkmanager "ndk;28.2.13676358" "platforms;android-37.2"
       - run: rustup show && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - uses: taiki-e/install-action@v2
         with:

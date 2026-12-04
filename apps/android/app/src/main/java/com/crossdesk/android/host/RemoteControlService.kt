@@ -46,7 +46,12 @@ class RemoteControlService : AccessibilityService() {
     fun editFocusedText(change: (String) -> String) {
         val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
         if (!node.isEditable) return
-        val current = node.text?.toString().orEmpty().takeUnless { node.isShowingHintText }.orEmpty()
+        val current =
+            node.text
+                ?.toString()
+                .orEmpty()
+                .takeUnless { node.isShowingHintText }
+                .orEmpty()
         val arguments =
             Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, change(current))

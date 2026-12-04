@@ -15,7 +15,7 @@ object RemoteGeometry {
         pictureWidth: Float,
         pictureHeight: Float,
     ): FittedPicture {
-        if (viewWidth <= 0f || viewHeight <= 0f || pictureWidth <= 0f || pictureHeight <= 0f) {
+        if (listOf(viewWidth, viewHeight, pictureWidth, pictureHeight).any { it <= 0f }) {
             return FittedPicture(0f, 0f, 0f, 0f)
         }
         val scale = minOf(viewWidth / pictureWidth, viewHeight / pictureHeight)

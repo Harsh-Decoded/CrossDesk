@@ -64,8 +64,8 @@ fun ConsentDialog(
     val request = pending.request
     var allowControl by remember { mutableStateOf(request.requested.controlInput) }
     var trust by remember { mutableStateOf(false) }
-    fun decision(allow: Boolean) =
-        FfiConsentDecision(allow, request.requested.copy(controlInput = allowControl), allow && trust)
+
+    fun decision(allow: Boolean) = FfiConsentDecision(allow, request.requested.copy(controlInput = allowControl), allow && trust)
 
     AlertDialog(
         onDismissRequest = { onAnswer(decision(false)) },

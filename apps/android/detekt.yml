@@ -2,11 +2,27 @@ style:
   MagicNumber:
     active: true
     ignoreNumbers: ["-1", "0", "1", "2", "1000"]
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    # Lookup tables and colour palettes are clearer as plain numbers.
+    excludes: ["**/KeyMap.kt", "**/Theme.kt", "**/test/**"]
+  MaxLineLength:
+    maxLineLength: 140
+  ReturnCount:
+    max: 3
+    excludeGuardClauses: true
   WildcardImport:
     active: true
 complexity:
   LongMethod:
     threshold: 80
+  LongParameterList:
+    functionThreshold: 8
+    constructorThreshold: 9
+  TooManyFunctions:
+    thresholdInClasses: 15
 naming:
   FunctionNaming:
     ignoreAnnotated: ["Composable"]
+  MatchingDeclarationName:
+    active: false

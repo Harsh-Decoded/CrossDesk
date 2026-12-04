@@ -8,12 +8,22 @@ plugins {
 }
 
 val repoRoot: File = rootDir.parentFile.parentFile
-val generatedBindings = layout.buildDirectory.dir("generated/uniffi")
-val jniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
+val generatedBindings: File =
+    layout.buildDirectory
+        .dir("generated/uniffi")
+        .get()
+        .asFile
+val jniLibsDir: File =
+    layout.buildDirectory
+        .dir("generated/jniLibs")
+        .get()
+        .asFile
 
 android {
     namespace = "com.crossdesk.android"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
@@ -48,31 +58,33 @@ android {
 
     buildFeatures { compose = true }
 
-    sourceSets["main"].java.srcDir(generatedBindings)
-    sourceSets["main"].jniLibs.srcDir(jniLibsDir)
+    sourceSets["main"].kotlin.directories.add(generatedBindings.path)
+    sourceSets["main"].jniLibs.directories.add(jniLibsDir.path)
 }
 
-kotlin { jvmToolchain(17) }
+kotlin { jvmToolchain(21) }
 
 /** Builds the Rust core for Android and generates its Kotlin bindings. */
-val buildRustCore by tasks.registering(Exec::class) {
-    group = "build"
-    description = "Compiles cdrp-ffi with cargo-ndk and generates Kotlin bindings."
-    workingDir = repoRoot
-    val profile = if (gradle.startParameter.taskNames.any { it.contains("Release") }) "release" else "debug"
-    val releaseFlag = if (profile == "release") "--release" else ""
-    commandLine(
-        "bash", "-c",
-        """
-        set -euo pipefail
-        cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "${jniLibsDir.get().asFile}" build -p cdrp-ffi $releaseFlag
-        cargo build -p cdrp-ffi
-        cargo run -q -p cdrp-ffi --features cli --bin uniffi-bindgen -- generate \
-          --library target/debug/libcrossdesk_ffi.so --language kotlin --no-format \
-          --out-dir "${generatedBindings.get().asFile}"
-        """.trimIndent(),
-    )
-}
+val buildRustCore =
+    tasks.register<Exec>("buildRustCore") {
+        group = "build"
+        description = "Compiles cdrp-ffi with cargo-ndk and generates Kotlin bindings."
+        workingDir = repoRoot
+        val profile = if (gradle.startParameter.taskNames.any { it.contains("Release") }) "release" else "debug"
+        val releaseFlag = if (profile == "release") "--release" else ""
+        commandLine(
+            "bash",
+            "-c",
+            """
+            set -euo pipefail
+            cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "${jniLibsDir.path}" build -p cdrp-ffi $releaseFlag
+            cargo build -p cdrp-ffi
+            cargo run -q -p cdrp-ffi --features cli --bin uniffi-bindgen -- generate \
+              --library target/debug/libcrossdesk_ffi.so --language kotlin --no-format \
+              --out-dir "${generatedBindings.path}"
+            """.trimIndent(),
+        )
+    }
 
 tasks.named("preBuild") { dependsOn(buildRustCore) }
 

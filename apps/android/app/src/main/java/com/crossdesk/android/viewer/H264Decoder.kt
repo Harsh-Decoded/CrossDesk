@@ -20,11 +20,18 @@ class H264Decoder(
     fun decode(frame: FfiFrame) {
         val frameWidth = frame.width.toInt()
         val frameHeight = frame.height.toInt()
-        if (frame.keyframe && (codec == null || frameWidth != width || frameHeight != height)) {
+        if (frame.keyframe && sizeChanged(frameWidth, frameHeight)) {
             restart(frameWidth, frameHeight)
         }
-        if (waitingForKeyframe && !frame.keyframe) return
-        val decoder = codec ?: return
+        val decoder = codec
+        if (decoder == null || (waitingForKeyframe && !frame.keyframe)) return
+        queue(decoder, frame)
+    }
+
+    private fun queue(
+        decoder: MediaCodec,
+        frame: FfiFrame,
+    ) {
         val index = decoder.dequeueInputBuffer(INPUT_TIMEOUT_US)
         if (index < 0) {
             // Dropping a frame breaks the picture until the next keyframe.
@@ -41,6 +48,11 @@ class H264Decoder(
         render(decoder)
     }
 
+    private fun sizeChanged(
+        newWidth: Int,
+        newHeight: Int,
+    ): Boolean = codec == null || newWidth != width || newHeight != height
+
     private fun render(decoder: MediaCodec) {
         val info = MediaCodec.BufferInfo()
         while (true) {
@@ -50,7 +62,10 @@ class H264Decoder(
         }
     }
 
-    private fun restart(newWidth: Int, newHeight: Int) {
+    private fun restart(
+        newWidth: Int,
+        newHeight: Int,
+    ) {
         release()
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, newWidth, newHeight)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

@@ -25,6 +25,7 @@ class GestureInput : InputSink {
             RemoteControlService.instance
                 ?: throw FfiException.Failed("Remote control is off. Turn on CrossDesk in Accessibility settings.")
         val (width, height) = service.screenSize()
+
         fun pixel(point: Pair<Float, Float>) = point.first * width to point.second * height
 
         when (event) {

@@ -23,7 +23,13 @@ class AndroidClipboard(
         val result = CompletableFuture<String?>()
         main.post {
             val clip = clipboard.primaryClip
-            result.complete(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString())
+            result.complete(
+                clip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString(),
+            )
         }
         return runCatching { result.get(TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
     }

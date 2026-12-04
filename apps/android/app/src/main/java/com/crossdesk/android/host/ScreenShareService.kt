@@ -40,17 +40,23 @@ class ScreenShareService : Service() {
     ): Int {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
-            return START_NOT_STICKY
+        } else if (intent != null && projection == null) {
+            startSharing(intent)
         }
-        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
-        val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
-        if (data == null || projection != null) return START_NOT_STICKY
+        return START_NOT_STICKY
+    }
 
+    private fun startSharing(intent: Intent) {
+        val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java) ?: return
         createChannels()
         // Android 14+: the service must be in the foreground before the projection is created.
         startForeground(NOTIFICATION_ID, sharingNotification(emptyList()), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         val manager = getSystemService(MediaProjectionManager::class.java)
-        val mediaProjection = manager.getMediaProjection(resultCode, data) ?: return stopAndReturn()
+        val mediaProjection = manager.getMediaProjection(intent.getIntExtra(EXTRA_RESULT_CODE, 0), data)
+        if (mediaProjection == null) {
+            stopSelf()
+            return
+        }
         mediaProjection.registerCallback(
             object : MediaProjection.Callback() {
                 override fun onStop() = stopSelf()
@@ -60,12 +66,6 @@ class ScreenShareService : Service() {
         projection = mediaProjection
         encoder = ScreenEncoder(mediaProjection, streamingSize())
         startHosting(intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT))
-        return START_NOT_STICKY
-    }
-
-    private fun stopAndReturn(): Int {
-        stopSelf()
-        return START_NOT_STICKY
     }
 
     private fun startHosting(port: Int) {
@@ -93,6 +93,7 @@ class ScreenShareService : Service() {
         val metrics = resources.displayMetrics
         val longest = maxOf(metrics.widthPixels, metrics.heightPixels)
         val scale = if (longest > MAX_EDGE) MAX_EDGE.toFloat() / longest else 1f
+
         fun even(value: Float) = (value.toInt() / 2) * 2
         return ScreenSize(even(metrics.widthPixels * scale), even(metrics.heightPixels * scale), metrics.densityDpi)
     }
