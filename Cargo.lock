@@ -726,7 +726,6 @@ dependencies = [
  "cdrp-protocol",
  "mdns-sd",
  "thiserror 2.0.21",
- "tracing",
 ]
 
 [[package]]

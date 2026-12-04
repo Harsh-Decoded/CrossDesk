@@ -17,7 +17,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 async-trait.workspace = true
 cdrp-application.workspace = true
-cdrp-discovery = { path = "../../../crates/cdrp-discovery" }
+cdrp-discovery.workspace = true
 cdrp-domain.workspace = true
 cdrp-media.workspace = true
 cdrp-platform.workspace = true

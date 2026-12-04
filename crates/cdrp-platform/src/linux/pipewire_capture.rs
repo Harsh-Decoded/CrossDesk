@@ -146,7 +146,7 @@ fn to_bgra(bytes: &[u8], stride: usize, format: &VideoInfoRaw) -> Option<RawFram
         bgra.extend_from_slice(line);
     }
     if swap_red_blue {
-        for pixel in bgra.chunks_exact_mut(4) {
+        for pixel in bgra.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
     }

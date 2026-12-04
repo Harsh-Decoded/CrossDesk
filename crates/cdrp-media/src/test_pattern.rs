@@ -25,7 +25,7 @@ impl TestPatternCapture {
         let height = self.height as usize;
         let bar = (elapsed.as_millis() as usize / 8) % width.max(1);
         let mut bgra = vec![0u8; width * height * 4];
-        for (index, pixel) in bgra.chunks_exact_mut(4).enumerate() {
+        for (index, pixel) in bgra.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let x = index % width;
             let y = index / width;
             let on_bar = x.abs_diff(bar) < 24;
@@ -35,7 +35,7 @@ impl TestPatternCapture {
                 (x * 255 / width.max(1)) as u8
             };
             let green = (y * 255 / height.max(1)) as u8;
-            pixel.copy_from_slice(&[blue, green, 64, 255]);
+            *pixel = [blue, green, 64, 255];
         }
         RawFrame {
             width: self.width,

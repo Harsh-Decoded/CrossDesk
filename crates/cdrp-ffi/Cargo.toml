@@ -22,7 +22,7 @@ cli = ["uniffi/cli"]
 [dependencies]
 async-trait.workspace = true
 cdrp-application.workspace = true
-cdrp-discovery = { path = "../cdrp-discovery" }
+cdrp-discovery.workspace = true
 cdrp-domain.workspace = true
 cdrp-security.workspace = true
 cdrp-storage.workspace = true
