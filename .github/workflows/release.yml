@@ -61,8 +61,10 @@ jobs:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: CrossDesk ${{ env.RELEASE_TAG }}
           releaseDraft: true
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
       - name: Build provenance
+        # GitHub only stores attestations for public repositories (or organization plans).
+        if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
@@ -112,7 +114,8 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           ./gradlew assembleRelease bundleRelease
           rm -f "$ANDROID_KEYSTORE_PATH"
-      - uses: actions/attest-build-provenance@v4
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             apps/android/app/build/outputs/apk/release/*.apk
@@ -137,7 +140,8 @@ jobs:
           artifact-name: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
           output-file: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
           upload-release-assets: false
-      - uses: actions/attest-sbom@v4
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-sbom@v4
         with:
           subject-path: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
           sbom-path: crossdesk-${{ env.RELEASE_TAG }}.spdx.json
