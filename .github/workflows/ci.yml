@@ -189,7 +189,7 @@ jobs:
       - if: steps.token.outputs.present == 'true'
         run: cargo llvm-cov --workspace --lcov --output-path rust-lcov.info
       - if: steps.token.outputs.present == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: desktop-ui-coverage
           path: apps/desktop/coverage
