@@ -15,7 +15,7 @@ use cdrp_domain::{
     TrustedDevice,
 };
 use cdrp_protocol::StreamKind;
-use tokio::sync::watch;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 pub use policy::HostPolicy;
 pub use registry::ActiveSessionInfo;
@@ -35,6 +35,7 @@ use crate::transfer::{TransferContext, send_file};
 const FIRST_STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_SESSIONS: usize = 4;
+const MAX_PENDING_ADMISSIONS: usize = 8;
 
 /// Adapters the host needs. Built once by the app (composition root).
 pub struct HostDependencies {
@@ -59,6 +60,10 @@ pub(crate) struct HostContext {
     policy: RwLock<HostPolicy>,
     throttle: Mutex<AuthThrottle<IpAddr>>,
     registry: SessionRegistry,
+    /// Limits viewers that are still signing in, so nobody can exhaust the host.
+    admissions: Arc<Semaphore>,
+    /// Only one consent prompt is shown at a time.
+    consent_prompt: tokio::sync::Mutex<()>,
 }
 
 impl HostContext {
@@ -90,6 +95,8 @@ impl HostService {
                 policy: RwLock::new(policy),
                 throttle: Mutex::new(AuthThrottle::new()),
                 registry: SessionRegistry::default(),
+                admissions: Arc::new(Semaphore::new(MAX_PENDING_ADMISSIONS)),
+                consent_prompt: tokio::sync::Mutex::new(()),
             }),
         }
     }
@@ -120,11 +127,20 @@ impl HostService {
                     continue;
                 }
             };
+            let admission_slot = Arc::clone(&self.context.admissions).try_acquire_owned();
+            let Ok(admission_slot) = admission_slot else {
+                connection.close(CloseReason::HostDisconnected);
+                continue;
+            };
             if self.context.registry.count() >= MAX_SESSIONS {
                 connection.close(CloseReason::HostDisconnected);
                 continue;
             }
-            tokio::spawn(handle_connection(Arc::clone(&self.context), connection));
+            tokio::spawn(handle_connection(
+                Arc::clone(&self.context),
+                connection,
+                admission_slot,
+            ));
         }
         self.end_all_sessions();
     }
@@ -199,7 +215,11 @@ impl HostService {
     }
 }
 
-async fn handle_connection(context: Arc<HostContext>, connection: Arc<dyn PeerConnection>) {
+async fn handle_connection(
+    context: Arc<HostContext>,
+    connection: Arc<dyn PeerConnection>,
+    admission_slot: OwnedSemaphorePermit,
+) {
     let first = tokio::time::timeout(FIRST_STREAM_TIMEOUT, connection.accept_stream()).await;
     let Ok(Ok(IncomingStream::Bidirectional {
         kind: StreamKind::Control,
@@ -213,7 +233,9 @@ async fn handle_connection(context: Arc<HostContext>, connection: Arc<dyn PeerCo
     let mut reader = ControlReader::new(recv);
     let mut writer = ControlWriter::new(send);
 
-    let admission = match admit(&context, connection.as_ref(), &mut reader, &mut writer).await {
+    let admitted = admit(&context, connection.as_ref(), &mut reader, &mut writer).await;
+    drop(admission_slot);
+    let admission = match admitted {
         Ok(admission) => admission,
         Err(reason) => {
             writer.finish().await;

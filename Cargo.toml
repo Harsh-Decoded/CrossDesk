@@ -2,6 +2,7 @@
 resolver = "3"
 members = ["crates/*", "apps/desktop/src-tauri"]
 default-members = ["crates/*"]
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "1.0.0"

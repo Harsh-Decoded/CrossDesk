@@ -94,8 +94,15 @@ pub(crate) async fn admit(
             })
         }
         Err(reason) => {
-            if reason == CloseReason::AuthenticationFailed {
-                context.record_auth_failure(connection, hello.method);
+            match reason {
+                CloseReason::AuthenticationFailed => {
+                    context.record_auth_failure(connection, hello.method);
+                }
+                // Repeated declined or ignored prompts are throttled like wrong passwords.
+                CloseReason::ConsentDenied | CloseReason::ConsentTimedOut => {
+                    context.record_declined(connection);
+                }
+                _ => {}
             }
             deny(writer, reason, 0).await
         }
@@ -208,6 +215,10 @@ async fn attended_login(
     connection: &dyn PeerConnection,
     hello: &Hello,
 ) -> Result<(AuthMethod, PermissionSet), CloseReason> {
+    // A second request while one prompt is open is declined, so prompts cannot pile up.
+    let Ok(_prompt) = context.consent_prompt.try_lock() else {
+        return Err(CloseReason::ConsentDenied);
+    };
     let short_auth_code = connection
         .short_auth_code()
         .map_err(|_| CloseReason::ProtocolViolation)?;
@@ -294,6 +305,12 @@ impl HostContext {
         self.deps
             .observer
             .on_host_event(HostEvent::AuthenticationFailed { address });
+    }
+
+    fn record_declined(&self, connection: &dyn PeerConnection) {
+        if let Ok(mut throttle) = self.throttle.lock() {
+            throttle.record_failure(connection.peer_address().ip(), Instant::now());
+        }
     }
 
     fn record_auth_success(&self, connection: &dyn PeerConnection) {

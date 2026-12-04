@@ -10,8 +10,8 @@ use windows::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSe
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-    PIPE_TYPE_BYTE, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -121,6 +121,10 @@ fn serve(pipe: File) {
             return;
         }
     }
+    if !client_is_crossdesk(&pipe) {
+        tracing::warn!("refused an agent client that is not the installed CrossDesk app");
+        return;
+    }
     let mut pipe = pipe;
     let mut desktop = DesktopFollower::default();
     while let Ok(bytes) = read_message(&mut pipe) {
@@ -132,6 +136,34 @@ fn serve(pipe: File) {
             break;
         }
     }
+}
+
+/// Only programs installed next to the service may use the agent. That folder is under
+/// Program Files, which only administrators can change. Without this check any program
+/// the user runs could click "Yes" on a UAC prompt through the agent.
+fn client_is_crossdesk(pipe: &File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    let mut client = 0u32;
+    #[allow(unsafe_code)]
+    // SAFETY: the pipe handle is open for the duration of the call.
+    let found = unsafe {
+        GetNamedPipeClientProcessId(
+            windows::Win32::Foundation::HANDLE(pipe.as_raw_handle()),
+            &raw mut client,
+        )
+    };
+    if found.is_err() {
+        return false;
+    }
+    let Some(client_image) = token::process_image(client) else {
+        return false;
+    };
+    let Ok(service_image) = std::env::current_exe() else {
+        return false;
+    };
+    client_image != service_image
+        && client_image.parent().is_some()
+        && client_image.parent() == service_image.parent()
 }
 
 fn handle(desktop: &mut DesktopFollower, request: AgentRequest) -> AgentReply {

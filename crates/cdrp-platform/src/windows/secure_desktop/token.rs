@@ -1,13 +1,16 @@
 //! Process tokens: who a process runs as.
 
+use std::path::PathBuf;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{
     GetTokenInformation, IsWellKnownSid, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid,
 };
 use windows::Win32::System::RemoteDesktop::WTSQueryUserToken;
+
 use windows::Win32::System::Threading::{
-    OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
 use windows::core::PWSTR;
 
@@ -63,6 +66,27 @@ pub(crate) fn session_user_sid(session: u32) -> Option<String> {
             sid
         }
     })
+}
+
+/// Full path of the program file of process `process_id`.
+pub(crate) fn process_image(process_id: u32) -> Option<PathBuf> {
+    let mut path = [0u16; 1024];
+    let mut length = path.len() as u32;
+    #[allow(unsafe_code)]
+    // SAFETY: the buffer outlives the call and its length is passed; the handle is closed.
+    unsafe {
+        let process =
+            OwnedHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?);
+        QueryFullProcessImageNameW(
+            process.0,
+            PROCESS_NAME_WIN32,
+            PWSTR(path.as_mut_ptr()),
+            &raw mut length,
+        )
+        .ok()?;
+    }
+    let path = String::from_utf16(path.get(..length as usize)?).ok()?;
+    Some(PathBuf::from(path))
 }
 
 /// True when process `process_id` runs as LocalSystem.

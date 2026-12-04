@@ -119,6 +119,8 @@ impl ClipboardPort for MemoryClipboard {
 pub struct ScriptedConsent {
     pub decision: Mutex<ConsentDecision>,
     pub codes: Mutex<Vec<String>>,
+    /// How long the pretend person takes to answer.
+    pub delay: Mutex<Duration>,
 }
 
 impl ScriptedConsent {
@@ -126,6 +128,7 @@ impl ScriptedConsent {
         Self {
             decision: Mutex::new(decision),
             codes: Mutex::new(Vec::new()),
+            delay: Mutex::new(Duration::ZERO),
         }
     }
 }
@@ -134,6 +137,8 @@ impl ScriptedConsent {
 impl ConsentPrompt for ScriptedConsent {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
         self.codes.lock().unwrap().push(request.short_auth_code);
+        let delay = *self.delay.lock().unwrap();
+        tokio::time::sleep(delay).await;
         *self.decision.lock().unwrap()
     }
 }

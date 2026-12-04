@@ -7,6 +7,7 @@
 | Unit | Domain rules, framing, crypto helpers, key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `ViewerLogicTest.kt`, `ViewerLogicTests.swift` | Yes |
 | Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored tests (`xvfb-run cargo test -- --ignored`) | Yes |
+| Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
 | UI | React screens against the mock backend | `apps/desktop/src/**/*.test.tsx` | Yes |
 | End-to-end manual | Real devices, see checklist below | — | Before each release |
 

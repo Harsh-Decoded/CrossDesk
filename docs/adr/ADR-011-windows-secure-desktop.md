@@ -29,5 +29,6 @@ Remote helpers can approve UAC prompts and use the lock screen during a session.
 - The agent only captures and injects input; it has no network access and no UI.
 - The pipe accepts local clients only, and its ACL allows only SYSTEM and the user signed in to that session. The first pipe instance is created with `FILE_FLAG_FIRST_PIPE_INSTANCE` so another program cannot claim the name.
 - The app checks that the pipe's server process runs as LocalSystem before sending anything, because input typed on the sign-in screen may be a password.
+- The agent serves only programs installed in its own folder (under Program Files, writable only by administrators). Otherwise any program the user runs could approve UAC prompts through it. Residual risk: malware already running as the user could inject code into the CrossDesk process.
 - Session permissions are still checked by the host service before any input reaches the agent.
 - Messages are size-limited and validated (`agent_protocol.rs`, unit tested).

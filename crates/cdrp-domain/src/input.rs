@@ -83,7 +83,8 @@ pub enum MouseButton {
     Forward,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One remote input event. `Debug` hides typed text and key codes: they may be passwords.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub enum InputEvent {
     MouseMove(NormalizedPoint),
     MouseButton {
@@ -101,6 +102,29 @@ pub enum InputEvent {
     },
     /// Unicode text from soft keyboards and IMEs.
     Text(String),
+}
+
+impl std::fmt::Debug for InputEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MouseMove(point) => f.debug_tuple("MouseMove").field(point).finish(),
+            Self::MouseButton { button, pressed } => f
+                .debug_struct("MouseButton")
+                .field("button", button)
+                .field("pressed", pressed)
+                .finish(),
+            Self::MouseWheel { dx, dy } => f
+                .debug_struct("MouseWheel")
+                .field("dx", dx)
+                .field("dy", dy)
+                .finish(),
+            Self::Key { pressed, .. } => f
+                .debug_struct("Key")
+                .field("pressed", pressed)
+                .finish_non_exhaustive(),
+            Self::Text(text) => write!(f, "Text({} chars)", text.chars().count()),
+        }
+    }
 }
 
 impl InputEvent {
@@ -171,5 +195,16 @@ mod tests {
     fn wheel_is_bounded() {
         assert!(InputEvent::wheel(0, -3).is_ok());
         assert!(InputEvent::wheel(0, 1000).is_err());
+    }
+
+    #[test]
+    fn debug_output_hides_what_was_typed() {
+        let text = format!("{:?}", InputEvent::text("hunter2").unwrap());
+        assert!(!text.contains("hunter2"));
+        let key = InputEvent::Key {
+            code: KeyCode::new(30).unwrap(),
+            pressed: true,
+        };
+        assert!(!format!("{key:?}").contains("30"));
     }
 }

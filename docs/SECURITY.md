@@ -21,7 +21,9 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 
 ## Other controls
 
-- Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes.
+- Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes. Declined or ignored consent requests count too.
+- Flood protection: at most 8 viewers may be signing in at once and 4 sessions may run; only one consent prompt is shown at a time.
+- Typed text and key codes are hidden from `Debug` output so they cannot reach logs by accident.
 - Every host message handler checks the session's live permission set before acting.
 - All network input is size-limited per stream and validated before use; malformed input closes the connection.
 - `unsafe_code` is denied workspace-wide. The only exceptions are individual Windows API calls in `cdrp-platform`, each marked with `#[allow(unsafe_code)]` and a `SAFETY` comment. No `unwrap`/`expect` in production code.
@@ -32,4 +34,4 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 
 - Windows: the secure desktop (UAC prompts, sign-in screen) is reached through a SYSTEM agent (ADR-011). It has not yet been tested on real Windows machines.
 - A stolen host verifier allows impersonating a viewer to that host (inherent to balanced PAKE). Protect the data folder.
-- No independent penetration test has been done yet. Required before general availability.
+- An internal review and fuzzing (protocol decoding, untrusted text, SPAKE2 peer messages; about 20 million runs, no crashes) have been done. An independent penetration test is still required before general availability.

@@ -4,6 +4,7 @@
 mod support;
 
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use cdrp_application::ports::{ConsentDecision, HostEvent, TransferState, TrustStore, ViewerEvent};
 use cdrp_application::viewer::{ConnectError, ViewerCredentials};
@@ -378,4 +379,37 @@ async fn host_can_end_all_sessions() {
         }
     ));
     eventually(|| host.service.sessions().is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn second_consent_request_is_declined_while_one_is_open() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    *host.consent.delay.lock().unwrap() = Duration::from_secs(2);
+    let first_viewer = new_viewer();
+    let second_viewer = new_viewer();
+
+    let first = connect(
+        &first_viewer,
+        request(host.address, ViewerCredentials::Attended),
+    );
+    let second = async {
+        eventually(|| host.consent.codes.lock().unwrap().len() == 1).await;
+        connect(
+            &second_viewer,
+            request(host.address, ViewerCredentials::Attended),
+        )
+        .await
+    };
+    let ((first, _), (second, _)) = tokio::join!(first, second);
+
+    for result in [first, second] {
+        assert!(matches!(
+            result,
+            Err(ConnectError::Rejected {
+                reason: CloseReason::ConsentDenied,
+                ..
+            })
+        ));
+    }
+    assert_eq!(host.consent.codes.lock().unwrap().len(), 1);
 }
