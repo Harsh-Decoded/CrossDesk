@@ -1,41 +1,34 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useBackend } from "../../api";
-import type {
-  ConnectRequest,
-  Permissions,
-  Transfer,
-  ViewerEvent,
-  ViewerSessionInfo,
-} from "../../api/types";
+import type { Permissions, Transfer, ViewerEvent, ViewerSessionInfo } from "../../api/types";
 import { errorMessage } from "../../lib/format";
 import { canDecodeH264 } from "../../lib/renderer";
 import { upsertTransfer } from "../host/useHostSessions";
 
 export type ViewerState =
-  | { phase: "idle" }
-  | { phase: "connecting"; address: string }
-  | { phase: "awaiting"; address: string; code: string }
-  | { phase: "live"; info: ViewerSessionInfo; permissions: Permissions };
+  | { phase: "connecting"; target: string }
+  | { phase: "awaiting"; target: string; code: string }
+  | { phase: "live"; info: ViewerSessionInfo; permissions: Permissions }
+  | { phase: "ended"; reason: string };
 
 type FrameSink = (frame: ArrayBuffer) => void;
 
-/** Owns one outgoing remote session: connect, events, frames, disconnect. */
+/** Owns the one remote session of a session window: connect, events, frames, disconnect. */
 export function useViewerSession() {
   const backend = useBackend();
-  const [state, setState] = useState<ViewerState>({ phase: "idle" });
+  const [state, setState] = useState<ViewerState>({ phase: "connecting", target: "" });
   const [transfers, setTransfers] = useState<Transfer[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
   const frameSink = useRef<FrameSink | null>(null);
   const sessionId = useRef<string | null>(null);
-  const attempt = useRef(0);
+  const started = useRef(false);
 
   const handleEvent = useCallback((event: ViewerEvent) => {
     switch (event.kind) {
       case "awaitingApproval":
         setState((current) =>
           current.phase === "connecting"
-            ? { phase: "awaiting", address: current.address, code: event.shortAuthCode }
+            ? { phase: "awaiting", target: current.target, code: event.shortAuthCode }
             : current,
         );
         break;
@@ -48,8 +41,7 @@ export function useViewerSession() {
         break;
       case "disconnected":
         sessionId.current = null;
-        setState({ phase: "idle" });
-        setMessage(event.reason);
+        setState({ phase: "ended", reason: event.reason });
         break;
       case "transfer":
         setTransfers((list) => upsertTransfer(list, event.transfer));
@@ -57,38 +49,31 @@ export function useViewerSession() {
     }
   }, []);
 
-  const connect = useCallback(
-    async (request: Omit<ConnectRequest, "decodeInCore">) => {
-      const thisAttempt = ++attempt.current;
-      setMessage(null);
-      setTransfers([]);
-      setState({ phase: "connecting", address: request.address });
+  useEffect(() => {
+    // The window's connection request can be used only once.
+    if (started.current) return;
+    started.current = true;
+    const run = async () => {
+      const target = (await backend.sessionTarget()) ?? "";
+      setState({ phase: "connecting", target });
       try {
         const decodeInCore = !(await canDecodeH264());
-        const info = await backend.connect({ ...request, decodeInCore }, handleEvent, (frame) =>
+        const info = await backend.connect(decodeInCore, handleEvent, (frame) =>
           frameSink.current?.(frame),
         );
-        if (thisAttempt !== attempt.current) {
-          // The user cancelled while we were connecting.
-          void backend.disconnect(info.sessionId).catch(() => undefined);
-          return;
-        }
         sessionId.current = info.sessionId;
         setState({ phase: "live", info, permissions: info.permissions });
       } catch (error) {
-        if (thisAttempt !== attempt.current) return;
-        setState({ phase: "idle" });
-        setMessage(errorMessage(error));
+        setState({ phase: "ended", reason: errorMessage(error) });
       }
-    },
-    [backend, handleEvent],
-  );
+    };
+    void run();
+  }, [backend, handleEvent]);
 
   const disconnect = useCallback(() => {
-    attempt.current++;
     const id = sessionId.current;
     sessionId.current = null;
-    setState({ phase: "idle" });
+    setState({ phase: "ended", reason: "You ended the session." });
     if (id) void backend.disconnect(id).catch(() => undefined);
   }, [backend]);
 
@@ -96,5 +81,5 @@ export function useViewerSession() {
     frameSink.current = sink;
   }, []);
 
-  return { state, transfers, message, setMessage, connect, disconnect, attachFrames };
+  return { state, transfers, disconnect, attachFrames };
 }

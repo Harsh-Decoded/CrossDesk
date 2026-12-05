@@ -25,6 +25,7 @@ cdrp-protocol.workspace = true
 cdrp-security.workspace = true
 cdrp-storage.workspace = true
 cdrp-transport.workspace = true
+if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }

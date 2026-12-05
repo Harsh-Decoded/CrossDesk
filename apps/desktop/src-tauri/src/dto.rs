@@ -13,6 +13,7 @@ use cdrp_domain::{
 };
 use cdrp_storage::{AppSettings, AuditRecord, SavedHost};
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::error::CommandError;
 
@@ -178,12 +179,11 @@ impl From<AuthMethod> for AuthMethodDto {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectDto {
+    /// An IP address, a host name or a device ID of a device found on the network.
     pub address: String,
     pub method: AuthMethodDto,
-    pub password: Option<String>,
+    pub password: Option<Zeroizing<String>>,
     pub remember: bool,
-    /// The webview cannot decode H.264 itself; send RGBA frames instead.
-    pub decode_in_core: bool,
 }
 
 impl std::fmt::Debug for ConnectDto {

@@ -1208,6 +1208,7 @@ dependencies = [
  "cdrp-security",
  "cdrp-storage",
  "cdrp-transport",
+ "if-addrs",
  "serde",
  "serde_json",
  "tauri",

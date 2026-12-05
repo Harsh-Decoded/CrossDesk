@@ -1,7 +1,9 @@
+import { Copy } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { useBackend } from "../../api";
 import type { Overview } from "../../api/types";
+import { IconButton } from "../../components/IconButton";
 import { Switch } from "../../components/Switch";
 import { errorMessage, platformName } from "../../lib/format";
 import { PasswordDialog } from "./PasswordDialog";
@@ -30,7 +32,12 @@ function DeviceId({ value }: { value: string }) {
 export function ThisDevicePanel({ overview, onChanged, onMessage }: Props) {
   const backend = useBackend();
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const address = overview.addresses[0];
+
+  const copyId = () =>
+    void navigator.clipboard
+      .writeText(overview.deviceId)
+      .then(() => onMessage("Device ID copied."))
+      .catch(() => onMessage("Could not copy the device ID."));
 
   const run = (action: Promise<void>, done: string) =>
     action
@@ -43,21 +50,35 @@ export function ThisDevicePanel({ overview, onChanged, onMessage }: Props) {
   return (
     <section className="panel plate" aria-labelledby="this-device-title">
       <h2 id="this-device-title" className="panel__title">
-        This computer
+        Allow remote control
       </h2>
-      <DeviceId value={overview.deviceId} />
-      <p className="plate__meta">
-        {overview.deviceName}, {platformName(overview.platform)}
-        {address && (
-          <>
-            <br />
+      <div className="plate__id-row">
+        <div>
+          <span className="field__label">Your ID</span>
+          <DeviceId value={overview.deviceId} />
+        </div>
+        <IconButton icon={Copy} label="Copy device ID" onClick={copyId} />
+      </div>
+      <div className="plate__meta">
+        <span className="field__label">
+          {overview.deviceName}, {platformName(overview.platform)}
+        </span>
+        {overview.addresses.length > 0 ? (
+          <p>
             Reach it at{" "}
-            <span className="plate__address">
-              {address}:{overview.port}
-            </span>
-          </>
+            {overview.addresses.map((address, index) => (
+              <Fragment key={address}>
+                {index > 0 && ", "}
+                <span className="plate__address">
+                  {address.includes(":") ? `[${address}]` : address}:{overview.port}
+                </span>
+              </Fragment>
+            ))}
+          </p>
+        ) : (
+          <p>No network connection.</p>
         )}
-      </p>
+      </div>
       {overview.warning && <p className="notice">{overview.warning}</p>}
 
       <div className="plate__rows">

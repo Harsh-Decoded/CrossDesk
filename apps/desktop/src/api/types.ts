@@ -58,11 +58,11 @@ export interface SavedHost {
 export type AuthMethod = "attended" | "password" | "trustedDevice";
 
 export interface ConnectRequest {
+  /** IP address, host name or device ID. */
   address: string;
   method: AuthMethod;
   password?: string;
   remember: boolean;
-  decodeInCore: boolean;
 }
 
 export interface Monitor {

@@ -21,12 +21,14 @@ export const tauriBackend: Backend = {
   listSavedHosts: () => invoke("list_saved_hosts"),
   forgetSavedHost: (fingerprint) => invoke("forget_saved_host", { fingerprint }),
 
-  connect: (request, onEvent, onFrame) => {
+  openSession: (request) => invoke("open_session", { request }),
+  sessionTarget: () => invoke("session_target"),
+  connect: (decodeInCore, onEvent, onFrame) => {
     const events = new Channel<ViewerEvent>();
     events.onmessage = onEvent;
     const frames = new Channel<ArrayBuffer>();
     frames.onmessage = onFrame;
-    return invoke("connect", { request, events, frames });
+    return invoke("connect", { decodeInCore, events, frames });
   },
   sendInput: (sessionId, input) => invoke("send_input", { sessionId, input }),
   setQuality: (sessionId, quality) => invoke("set_quality", { sessionId, quality }),
@@ -47,6 +49,8 @@ export const tauriBackend: Backend = {
   trustedDevices: () => invoke("trusted_devices"),
   revokeDevice: (fingerprint) => invoke("revoke_device", { fingerprint }),
   auditLog: (limit) => invoke("audit_log", { limit }),
+
+  heartbeat: () => invoke("ui_heartbeat"),
 
   checkForUpdate: () => invoke("check_for_update"),
   installUpdate: () => invoke("install_update"),

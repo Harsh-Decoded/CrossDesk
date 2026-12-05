@@ -3,6 +3,7 @@
 import type { Backend } from "./backend";
 import type {
   AuditRecord,
+  ConnectRequest,
   ConsentRequest,
   HostEvent,
   HostSession,
@@ -66,11 +67,19 @@ function fakeFrame(width: number, height: number, tick: number): ArrayBuffer {
   return buffer;
 }
 
-export function createMockBackend() {
+interface MockOptions {
+  /** What a session window connects to. */
+  pending?: ConnectRequest;
+  /** Called when the main window opens a session window. */
+  onOpenSession?: (request: ConnectRequest) => void;
+}
+
+export function createMockBackend({ pending, onOpenSession }: MockOptions = {}) {
   const hostEvents = new Emitter<HostEvent>();
   const consentRequests = new Emitter<ConsentRequest>();
   const nearbyChanges = new Emitter<NearbyDevice[]>();
   const timers = new Map<string, ReturnType<typeof setInterval>>();
+  let viewerEvents: Listener<ViewerEvent> | null = null;
 
   const overview: Overview = {
     deviceId: "K7QM-2XAD-4FTR",
@@ -175,7 +184,11 @@ export function createMockBackend() {
       saved = saved.filter((host) => host.fingerprint !== fingerprint);
     },
 
-    connect: async (request, onEvent: Listener<ViewerEvent>, onFrame) => {
+    openSession: async (request) => onOpenSession?.(request),
+    sessionTarget: async () => pending?.address ?? null,
+    connect: async (_decodeInCore, onEvent: Listener<ViewerEvent>, onFrame) => {
+      const request = pending;
+      if (!request) throw new Error("This window has nothing to connect to.");
       if (request.method === "attended") {
         onEvent({ kind: "awaitingApproval", shortAuthCode: "418 902" });
         await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -189,6 +202,7 @@ export function createMockBackend() {
         sessionId,
         setInterval(() => onFrame(fakeFrame(640, 360, tick++)), 100),
       );
+      viewerEvents = onEvent;
       return {
         sessionId,
         host: { name: "Front desk PC", deviceId: "M2PL-8QHT-ZX4C", platform: "windows" },
@@ -245,6 +259,7 @@ export function createMockBackend() {
     },
     auditLog: async (limit) => audit.slice(0, limit),
 
+    heartbeat: async () => {},
     checkForUpdate: async () => null,
     installUpdate: async () => {},
 
@@ -258,6 +273,11 @@ export function createMockBackend() {
 
   /** Test and preview helpers. */
   const simulate = {
+    remoteEnded() {
+      timers.forEach((timer) => clearInterval(timer));
+      timers.clear();
+      viewerEvents?.({ kind: "disconnected", reason: "The other computer ended the session." });
+    },
     incomingRequest() {
       consentRequests.emit({
         requestId: crypto.randomUUID(),

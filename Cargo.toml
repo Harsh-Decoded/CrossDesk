@@ -29,6 +29,7 @@ data-encoding = "2"
 directories = "6"
 hex = "0.4"
 hmac = "0.13"
+if-addrs = "0.15"
 mdns-sd = "0.22"
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
 ureq = { version = "3", default-features = false }

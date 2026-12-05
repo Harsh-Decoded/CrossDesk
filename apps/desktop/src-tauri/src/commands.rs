@@ -10,7 +10,7 @@ use cdrp_domain::{DeviceName, InputEvent, PermissionSet, SessionId, VideoSetting
 use cdrp_security::PasswordVerifier;
 use cdrp_storage::{SavedHost, open_outgoing_file};
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use zeroize::Zeroizing;
 
@@ -21,7 +21,10 @@ use crate::dto::{
     SettingsDto, TrustedDeviceDto, ViewerEventDto, ViewerSessionDto, platform_name,
 };
 use crate::error::{CommandError, CommandResult};
-use crate::state::{AppState, primary_address};
+use crate::network::reachable_addresses;
+use crate::state::AppState;
+use crate::tray;
+use crate::watchdog::Watchdog;
 
 const MIN_PORT: u16 = 1024;
 const AUDIT_LIMIT_MAX: usize = 1000;
@@ -42,7 +45,10 @@ pub fn get_overview(state: State<'_, AppState>) -> OverviewDto {
         device_name: settings.device_name.clone(),
         platform: platform_name(),
         port: settings.port,
-        addresses: primary_address().into_iter().collect(),
+        addresses: reachable_addresses()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         hosting: state.is_hosting(),
         unattended_enabled: settings.unattended_password.is_some(),
         warning: state.host_warning.clone(),
@@ -101,6 +107,7 @@ pub fn save_settings(
         state.stop_hosting();
         state.start_hosting()?;
     }
+    tray::refresh(&app);
     Ok(())
 }
 
@@ -129,16 +136,18 @@ pub fn clear_unattended_password(state: State<'_, AppState>) -> CommandResult<()
 }
 
 #[tauri::command]
-pub fn set_hosting(state: State<'_, AppState>, enabled: bool) -> CommandResult<()> {
+pub fn set_hosting(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> CommandResult<()> {
     let mut settings = state.settings();
     settings.hosting_enabled = enabled;
     state.store_settings(settings)?;
-    if enabled {
+    let result = if enabled {
         state.start_hosting()
     } else {
         state.stop_hosting();
         Ok(())
-    }
+    };
+    tray::refresh(&app);
+    result
 }
 
 #[tauri::command]
@@ -181,20 +190,54 @@ fn credentials(request: &ConnectDto) -> CommandResult<ViewerCredentials> {
                 .clone()
                 .filter(|p| !p.is_empty())
                 .ok_or_else(|| CommandError::Invalid("Enter the password.".to_owned()))?;
-            ViewerCredentials::Password(Zeroizing::new(password))
+            ViewerCredentials::Password(password)
         }
     })
 }
 
+/// Opens a new window for a remote session. The window connects by itself.
 #[tauri::command]
-pub async fn connect(
+pub async fn open_session(
+    app: AppHandle,
     state: State<'_, AppState>,
     request: ConnectDto,
+) -> CommandResult<()> {
+    if request.address.trim().is_empty() {
+        return Err(CommandError::Invalid(
+            "Enter an address or a device ID.".to_owned(),
+        ));
+    }
+    credentials(&request)?;
+    state
+        .session_windows
+        .open(&app, request)
+        .map_err(CommandError::failed)
+}
+
+/// The address the calling session window is connecting to.
+#[tauri::command]
+pub fn session_target(window: WebviewWindow, state: State<'_, AppState>) -> Option<String> {
+    state.session_windows.pending_address(window.label())
+}
+
+/// Connects the calling session window to the device it was opened for.
+#[tauri::command]
+pub async fn connect(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    decode_in_core: bool,
     events: Channel<ViewerEventDto>,
     frames: Channel<InvokeResponseBody>,
 ) -> CommandResult<ViewerSessionDto> {
+    let request = state
+        .session_windows
+        .take_pending(window.label())
+        .ok_or_else(|| {
+            CommandError::Invalid("This window has nothing to connect to.".to_owned())
+        })?;
     let default_port = state.settings().port;
-    let address = cdrp_transport::resolve_address(&request.address, default_port)
+    let target = state.resolve_target(request.address.trim());
+    let address = cdrp_transport::resolve_address(&target, default_port)
         .await
         .map_err(|e| CommandError::Invalid(e.to_string()))?;
     let expected_host = state
@@ -209,11 +252,7 @@ pub async fn connect(
             events,
             sessions: Arc::clone(&state.viewer_sessions),
         }),
-        video: Arc::new(UiVideoSink::new(
-            frames,
-            request.decode_in_core,
-            &state.codec,
-        )),
+        video: Arc::new(UiVideoSink::new(frames, decode_in_core, &state.codec)),
     };
     let connect_request = ConnectRequest {
         address,
@@ -250,6 +289,19 @@ pub async fn connect(
     };
     if let Ok(mut sessions) = state.viewer_sessions.lock() {
         sessions.insert(dto.session_id.clone(), session);
+    }
+    state
+        .session_windows
+        .attach(window.label(), dto.session_id.clone());
+    // The window may have been closed while we were connecting.
+    if window
+        .app_handle()
+        .get_webview_window(window.label())
+        .is_none()
+    {
+        state.session_windows.detach(window.label());
+        state.disconnect_viewer(&dto.session_id);
+        return Err(CommandError::NoSession);
     }
     Ok(dto)
 }
@@ -312,14 +364,16 @@ pub fn set_clipboard_sync(
 
 #[tauri::command]
 pub fn disconnect(state: State<'_, AppState>, session_id: String) -> CommandResult<()> {
-    let session = state
-        .viewer_sessions
-        .lock()
-        .ok()
-        .and_then(|mut sessions| sessions.remove(&session_id))
-        .ok_or(CommandError::NoSession)?;
-    session.disconnect();
-    Ok(())
+    state
+        .disconnect_viewer(&session_id)
+        .then_some(())
+        .ok_or(CommandError::NoSession)
+}
+
+/// Pages call this every second; see [`Watchdog`].
+#[tauri::command]
+pub fn ui_heartbeat(window: WebviewWindow, watchdog: State<'_, std::sync::Arc<Watchdog>>) {
+    watchdog.beat(&window);
 }
 
 async fn outgoing(path: &str) -> CommandResult<cdrp_application::ports::OutgoingFile> {
@@ -451,7 +505,7 @@ mod tests {
     #[test]
     fn password_is_required_for_password_login() {
         let request: ConnectDto = serde_json::from_str(
-            r#"{"address":"a","method":"password","password":"","remember":false,"decodeInCore":false}"#,
+            r#"{"address":"a","method":"password","password":"","remember":false}"#,
         )
         .unwrap();
         assert!(credentials(&request).is_err());

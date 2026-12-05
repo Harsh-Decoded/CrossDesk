@@ -28,6 +28,8 @@ use crate::ports::{
 use crate::transfer::{TransferContext, receive_file};
 
 const MAX_INVALID_INPUT: u32 = 100;
+/// Capture threads can be slow to stop; the session is already over for the user by then.
+const CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 enum VideoCommand {
     Keyframe,
@@ -56,13 +58,15 @@ impl HostSession {
             Ok(source) => source,
             Err(error) => {
                 tracing::error!(%error, "cannot start screen capture");
-                return close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+                let reason = close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+                return self.announce_end(reason);
             }
         };
         let monitors = source.monitors().unwrap_or_default();
         let Some(first_monitor) = pick_primary(&monitors) else {
             tracing::error!("no monitor available to share");
-            return close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+            let reason = close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+            return self.announce_end(reason);
         };
 
         let started = pb::SessionStarted {
@@ -72,7 +76,7 @@ impl HostSession {
             permissions: self.permissions.borrow().bits(),
         };
         if writer.send(Body::SessionStarted(started)).await.is_err() {
-            return CloseReason::NetworkLost;
+            return self.announce_end(CloseReason::NetworkLost);
         }
 
         let cancel = CancellationToken::new();
@@ -119,6 +123,8 @@ impl HostSession {
             outgoing_tx: outgoing_tx.clone(),
         };
         let reason = self.wait_for_end(reader, control).await;
+        // Tell the user first: stopping capture can take a while.
+        self.announce_end(reason);
 
         let goodbye = pb::Goodbye {
             reason: close_reason_to_wire(reason).into(),
@@ -126,7 +132,31 @@ impl HostSession {
         let _ = outgoing_tx.send(Body::Goodbye(goodbye)).await;
         drop(outgoing_tx);
         cancel.cancel();
-        while tasks.join_next().await.is_some() {}
+        let all_stopped = async { while tasks.join_next().await.is_some() {} };
+        if tokio::time::timeout(CLEANUP_TIMEOUT, all_stopped)
+            .await
+            .is_err()
+        {
+            tracing::warn!("session tasks did not stop in time");
+            tasks.abort_all();
+        }
+        reason
+    }
+
+    /// Removes the session from the live list, logs it and tells the UI.
+    fn announce_end(&self, reason: CloseReason) -> CloseReason {
+        self.context.registry.remove(&self.session_id);
+        self.context.deps.audit.record(AuditEvent::SessionEnded {
+            viewer: self.viewer.fingerprint,
+            reason,
+        });
+        self.context
+            .deps
+            .observer
+            .on_host_event(HostEvent::SessionEnded {
+                session_id: self.session_id,
+                reason,
+            });
         reason
     }
 

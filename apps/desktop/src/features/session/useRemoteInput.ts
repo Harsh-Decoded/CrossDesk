@@ -95,10 +95,3 @@ export function useRemoteInput(
     };
   }, [backend, canvasRef, sessionId, enabled]);
 }
-
-const CTRL_ALT_DELETE = ["ControlLeft", "AltLeft", "Delete"];
-
-export function sendCtrlAltDelete(send: (input: InputMessage) => void) {
-  CTRL_ALT_DELETE.forEach((code) => send({ kind: "key", code, pressed: true }));
-  [...CTRL_ALT_DELETE].reverse().forEach((code) => send({ kind: "key", code, pressed: false }));
-}

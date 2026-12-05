@@ -2,12 +2,14 @@
 //!
 //! Release builds use Cisco's prebuilt OpenH264 library. Cisco pays the H.264 patent
 //! royalties for that binary, but only when it is downloaded from Cisco, so CrossDesk
-//! fetches it on first use instead of shipping it. The `openh264` crate refuses to load any
+//! never ships it. The installer fetches it from Cisco into an installed folder; the app
+//! fetches it on first use when that did not work. The `openh264` crate refuses to load any
 //! file whose SHA-256 is not a known Cisco release.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use bzip2::read::BzDecoder;
 use cdrp_application::ports::MediaError;
@@ -15,10 +17,16 @@ use openh264::OpenH264API;
 
 const DOWNLOAD_BASE: &str = "http://ciscobinary.openh264.org/";
 const MAX_LIBRARY_BYTES: u64 = 32 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone)]
 enum Source {
-    Cisco(PathBuf),
+    Cisco {
+        /// Fetched by the installer. Read-only for the app.
+        installed: Option<PathBuf>,
+        /// Fetched by the app itself when the installed copy is missing.
+        own: PathBuf,
+    },
     #[cfg(any(test, feature = "test-codec"))]
     BuiltIn,
 }
@@ -30,11 +38,15 @@ pub struct CodecLibrary {
 }
 
 impl CodecLibrary {
-    /// Cisco's OpenH264 kept in `folder`. Nothing is downloaded until [`Self::ensure_ready`].
-    pub fn cisco(folder: &Path) -> Self {
+    /// Cisco's OpenH264, looked up in `installed_folder` first, then in `own_folder`.
+    /// Nothing is downloaded until [`Self::ensure_ready`].
+    pub fn cisco(own_folder: &Path, installed_folder: Option<&Path>) -> Self {
         let file_name = library_file_name().unwrap_or("openh264-unsupported-platform");
         Self {
-            source: Source::Cisco(folder.join(file_name)),
+            source: Source::Cisco {
+                installed: installed_folder.map(|folder| folder.join(file_name)),
+                own: own_folder.join(file_name),
+            },
         }
     }
 
@@ -50,18 +62,18 @@ impl CodecLibrary {
     /// so call it from a background thread.
     pub fn ensure_ready(&self) -> Result<(), MediaError> {
         match &self.source {
-            Source::Cisco(path) if OpenH264API::from_blob_path(path).is_ok() => Ok(()),
-            Source::Cisco(path) => download(path),
-            #[cfg(any(test, feature = "test-codec"))]
-            Source::BuiltIn => Ok(()),
+            Source::Cisco { own, .. } if self.api().is_err() => download(own),
+            _ => Ok(()),
         }
     }
 
     pub(crate) fn api(&self) -> Result<OpenH264API, MediaError> {
         match &self.source {
-            Source::Cisco(path) => OpenH264API::from_blob_path(path).map_err(|error| {
-                MediaError::Encoder(format!("The video codec is not ready: {error}"))
-            }),
+            Source::Cisco { installed, own } => installed
+                .iter()
+                .chain(std::iter::once(own))
+                .find_map(|path| OpenH264API::from_blob_path(path).ok())
+                .ok_or_else(|| MediaError::Encoder("The video codec is not ready.".to_owned())),
             #[cfg(any(test, feature = "test-codec"))]
             Source::BuiltIn => Ok(OpenH264API::from_source()),
         }
@@ -97,7 +109,12 @@ fn download(destination: &Path) -> Result<(), MediaError> {
 
     tracing::info!(file_name, "downloading Cisco OpenH264");
     let url = format!("{DOWNLOAD_BASE}{file_name}.bz2");
-    let response = ureq::get(&url)
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(DOWNLOAD_TIMEOUT))
+        .build()
+        .into();
+    let response = agent
+        .get(&url)
         .call()
         .map_err(|e| unavailable(e.to_string()))?;
     let compressed = response.into_body().into_reader();
@@ -128,7 +145,7 @@ mod tests {
     #[test]
     fn cisco_library_is_not_ready_before_download() {
         let folder = std::env::temp_dir().join("crossdesk-codec-test-missing");
-        let codec = CodecLibrary::cisco(&folder);
+        let codec = CodecLibrary::cisco(&folder, Some(&folder.join("installed")));
         assert!(codec.api().is_err());
     }
 
@@ -146,7 +163,7 @@ mod tests {
     #[ignore = "downloads from ciscobinary.openh264.org"]
     fn downloads_and_loads_cisco_library() {
         let folder = std::env::temp_dir().join(format!("crossdesk-codec-{}", std::process::id()));
-        let codec = CodecLibrary::cisco(&folder);
+        let codec = CodecLibrary::cisco(&folder, None);
         codec.ensure_ready().unwrap();
         assert!(codec.api().is_ok());
         let mut encoder =

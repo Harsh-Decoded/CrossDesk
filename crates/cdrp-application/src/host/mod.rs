@@ -296,13 +296,4 @@ async fn handle_connection(
 
     let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
     connection.close(reason);
-    context.registry.remove(&session_id);
-    context.deps.audit.record(AuditEvent::SessionEnded {
-        viewer: admission.viewer.fingerprint,
-        reason,
-    });
-    context
-        .deps
-        .observer
-        .on_host_event(HostEvent::SessionEnded { session_id, reason });
 }

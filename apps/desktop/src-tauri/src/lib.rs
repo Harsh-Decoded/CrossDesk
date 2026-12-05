@@ -4,41 +4,62 @@ mod bridge;
 mod commands;
 mod dto;
 mod error;
+mod network;
 mod state;
+mod tray;
 mod updates;
+mod watchdog;
+mod windows;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, WindowEvent};
+use std::path::Path;
 
-use crate::bridge::reveal_main_window;
+use cdrp_media::CodecLibrary;
+use tauri::{AppHandle, Manager, Window, WindowEvent};
+
 use crate::state::AppState;
+use crate::watchdog::Watchdog;
+use crate::windows::{MAIN_WINDOW, is_session_window, reveal_main_window};
 
 /// Set to `1` to share a synthetic test pattern instead of the real screen.
 const TEST_PATTERN_ENV: &str = "CROSSDESK_TEST_PATTERN";
+/// `crossdesk-desktop --fetch-codec <folder>`: run by the installers.
+const FETCH_CODEC_ARG: &str = "--fetch-codec";
 
-fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open CrossDesk", true, None::<&str>)?;
-    let end = MenuItem::with_id(app, "end", "End all remote sessions", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &end, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("CrossDesk")
-        .menu(&menu)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => reveal_main_window(app),
-            "end" => app.state::<AppState>().host.end_all_sessions(),
-            "quit" => {
-                app.state::<AppState>().stop_hosting();
-                app.exit(0);
-            }
-            _ => {}
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
+/// Downloads Cisco's H.264 library into `folder` and exits. Never starts the app.
+fn fetch_codec(folder: &Path) -> ! {
+    match CodecLibrary::cisco(folder, None).ensure_ready() {
+        Ok(()) => std::process::exit(0),
+        Err(error) => {
+            tracing::error!(%error, "could not fetch the video codec");
+            std::process::exit(1)
+        }
     }
-    tray.build(app)?;
-    Ok(())
+}
+
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    match event {
+        // Closing the main window keeps CrossDesk reachable from the tray.
+        WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
+            api.prevent_close();
+            let _ = window.hide();
+        }
+        WindowEvent::Destroyed => {
+            let app = window.app_handle();
+            app.state::<std::sync::Arc<Watchdog>>()
+                .forget(window.label());
+            if is_session_window(window.label()) {
+                end_window_session(app, window.label());
+            }
+        }
+        _ => {}
+    }
+}
+
+fn end_window_session(app: &AppHandle, label: &str) {
+    let state = app.state::<AppState>();
+    if let Some(session_id) = state.session_windows.detach(label) {
+        state.disconnect_viewer(&session_id);
+    }
 }
 
 /// WebKitGTK's DMA-BUF renderer shows a blank window on Wayland with NVIDIA drivers.
@@ -66,6 +87,12 @@ pub fn run() {
         )
         .init();
 
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(position) = args.iter().position(|arg| arg == FETCH_CODEC_ARG) {
+        let folder = args.get(position + 1).map(Path::new);
+        fetch_codec(folder.unwrap_or_else(|| Path::new("codecs")));
+    }
+
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             reveal_main_window(app);
@@ -86,21 +113,16 @@ pub fn run() {
                 tracing::warn!(%error, "hosting did not start");
             }
             app.manage(state);
-            setup_tray(app.handle())?;
+            app.manage(Watchdog::start(app.handle().clone()));
+            tray::setup(app.handle())?;
             if std::env::args().any(|arg| arg == "--minimized")
-                && let Some(window) = app.get_webview_window("main")
+                && let Some(window) = app.get_webview_window(MAIN_WINDOW)
             {
                 window.hide()?;
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // Closing the window keeps CrossDesk reachable from the tray.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        })
+        .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::get_overview,
             commands::get_settings,
@@ -111,6 +133,8 @@ pub fn run() {
             commands::list_nearby,
             commands::list_saved_hosts,
             commands::forget_saved_host,
+            commands::open_session,
+            commands::session_target,
             commands::connect,
             commands::send_input,
             commands::set_quality,
@@ -128,6 +152,7 @@ pub fn run() {
             commands::trusted_devices,
             commands::revoke_device,
             commands::audit_log,
+            commands::ui_heartbeat,
             updates::check_for_update,
             updates::install_update,
         ])

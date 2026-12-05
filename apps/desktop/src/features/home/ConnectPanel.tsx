@@ -4,8 +4,6 @@ import { useBackend } from "../../api";
 import type { AuthMethod, ConnectRequest, NearbyDevice, SavedHost } from "../../api/types";
 import { platformName, timeAgo } from "../../lib/format";
 
-type Request = Omit<ConnectRequest, "decodeInCore">;
-
 const METHODS: { value: AuthMethod; label: string }[] = [
   { value: "attended", label: "Ask to join" },
   { value: "password", label: "Password" },
@@ -13,11 +11,11 @@ const METHODS: { value: AuthMethod; label: string }[] = [
 ];
 
 interface Props {
-  busy: boolean;
-  onConnect: (request: Request) => void;
+  onConnect: (request: ConnectRequest) => void;
 }
 
-export function ConnectPanel({ busy, onConnect }: Props) {
+/** Connect to another device by device ID or address. Each session opens its own window. */
+export function ConnectPanel({ onConnect }: Props) {
   const backend = useBackend();
   const [address, setAddress] = useState("");
   const [method, setMethod] = useState<AuthMethod>("attended");
@@ -35,7 +33,7 @@ export function ConnectPanel({ busy, onConnect }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const request: Request = { address: address.trim(), method, remember };
+    const request: ConnectRequest = { address: address.trim(), method, remember };
     onConnect(method === "password" ? { ...request, password } : request);
   };
 
@@ -47,25 +45,21 @@ export function ConnectPanel({ busy, onConnect }: Props) {
   return (
     <section className="panel" aria-labelledby="connect-title">
       <h2 id="connect-title" className="panel__title">
-        Connect to another device
+        Control a remote device
       </h2>
       <form className="connect-form" onSubmit={submit}>
         <div className="connect-form__row">
           <label className="field">
-            <span className="field__label">Address</span>
+            <span className="field__label">Device ID or address</span>
             <input
-              className="input"
-              placeholder="192.168.1.31 or office-pc.local"
+              className="input input--large"
+              placeholder="K7QM-2XAD-4FTR or 192.168.1.31"
               value={address}
               required
               onChange={(e) => setAddress(e.target.value)}
             />
           </label>
-          <button
-            type="submit"
-            className="button button--primary"
-            disabled={busy || !address.trim()}
-          >
+          <button type="submit" className="button button--primary" disabled={!address.trim()}>
             Connect
           </button>
         </div>
@@ -124,7 +118,7 @@ export function ConnectPanel({ busy, onConnect }: Props) {
               <button
                 type="button"
                 className="device-row"
-                onClick={() => setAddress(device.addresses[0] ?? "")}
+                onClick={() => setAddress(device.deviceId ?? device.addresses[0] ?? "")}
               >
                 <span className="device-row__name">
                   {device.name}

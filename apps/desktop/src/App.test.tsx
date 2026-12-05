@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { BackendContext } from "./api";
 import { createMockBackend } from "./api/mockBackend";
+import type { ConnectRequest } from "./api/types";
 
 // jsdom has no <dialog> modal support.
 HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -13,8 +14,8 @@ HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
   this.removeAttribute("open");
 };
 
-function renderApp() {
-  const mock = createMockBackend();
+function renderApp(options: Parameters<typeof createMockBackend>[0] = {}) {
+  const mock = createMockBackend(options);
   render(
     <BackendContext.Provider value={mock.backend}>
       <App />
@@ -33,7 +34,7 @@ describe("App", () => {
   it("asks for consent and shows the live banner after allowing", async () => {
     const user = userEvent.setup();
     const mock = renderApp();
-    await screen.findByText("This computer");
+    await screen.findByText("Allow remote control");
     act(() => mock.simulate.incomingRequest());
 
     const dialog = await screen.findByRole("dialog");
@@ -49,16 +50,13 @@ describe("App", () => {
     );
   });
 
-  it("reports a wrong password", async () => {
+  it("opens a session window for a device ID", async () => {
     const user = userEvent.setup();
-    renderApp();
-    await user.type(await screen.findByLabelText("Address"), "192.168.1.31");
-    await user.click(screen.getByRole("radio", { name: "Password" }));
-    await user.type(screen.getByLabelText("Password of the other device"), "nope-nope");
+    const opened: ConnectRequest[] = [];
+    renderApp({ onOpenSession: (request) => opened.push(request) });
+    await user.type(await screen.findByLabelText("Device ID or address"), "M2PL-8QHT-ZX4C");
     await user.click(screen.getByRole("button", { name: "Connect" }));
-    expect(
-      await screen.findByText("Wrong password or the device is not trusted."),
-    ).toBeInTheDocument();
+    expect(opened).toEqual([{ address: "M2PL-8QHT-ZX4C", method: "attended", remember: true }]);
   });
 
   it("removes a trusted device", async () => {

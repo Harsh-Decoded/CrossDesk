@@ -1,7 +1,7 @@
 //! Composition root: builds every adapter once and wires them into the use cases.
 
 use std::collections::HashMap;
-use std::net::{SocketAddr, UdpSocket};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use cdrp_application::host::{HostDependencies, HostService};
@@ -23,6 +23,7 @@ use crate::bridge::{
 };
 use crate::dto::NearbyDto;
 use crate::error::{CommandError, CommandResult};
+use crate::windows::SessionWindows;
 
 /// A running listener for incoming viewers.
 struct Hosting {
@@ -40,6 +41,7 @@ pub struct AppState {
     hosting: Mutex<Option<Hosting>>,
     pub viewer: ViewerService,
     pub viewer_sessions: ViewerSessions,
+    pub session_windows: SessionWindows,
     pub saved_hosts: SavedHostStore,
     pub audit: Arc<JsonlAuditLog>,
     pub consent: Arc<UiConsentPrompt>,
@@ -56,7 +58,17 @@ impl std::fmt::Debug for AppState {
     }
 }
 
-/// Fetches Cisco's H.264 library in the background so the first session starts quickly.
+/// Where the installer puts Cisco's H.264 library (see the NSIS, MSI and deb scripts).
+pub fn installed_codec_folder() -> Option<PathBuf> {
+    if cfg!(target_os = "windows") {
+        let exe = std::env::current_exe().ok()?;
+        Some(exe.parent()?.join("codecs"))
+    } else {
+        Some(PathBuf::from("/var/lib/crossdesk/codecs"))
+    }
+}
+
+/// Makes sure Cisco's H.264 library is there, in the background, if the installer could not.
 fn prepare_codec(codec: CodecLibrary) {
     std::thread::spawn(move || {
         if let Err(error) = codec.ensure_ready() {
@@ -85,7 +97,10 @@ impl AppState {
         let downloads = Arc::new(ChangeableDownloads::new(download_folder));
         let consent = Arc::new(UiConsentPrompt::new(app.clone()));
 
-        let codec = CodecLibrary::cisco(&paths.data_dir.join("codecs"));
+        let codec = CodecLibrary::cisco(
+            &paths.data_dir.join("codecs"),
+            installed_codec_folder().as_deref(),
+        );
         prepare_codec(codec.clone());
         let platform = cdrp_platform::host_adapters(&PlatformConfig {
             data_dir: paths.data_dir.clone(),
@@ -131,6 +146,7 @@ impl AppState {
             hosting: Mutex::new(None),
             viewer,
             viewer_sessions: Arc::new(Mutex::new(HashMap::new())),
+            session_windows: SessionWindows::default(),
             saved_hosts,
             audit,
             consent,
@@ -206,6 +222,43 @@ impl AppState {
         }
     }
 
+    /// Ends an outgoing session. Returns `false` if it was already over.
+    pub fn disconnect_viewer(&self, session_id: &str) -> bool {
+        let session = self
+            .viewer_sessions
+            .lock()
+            .ok()
+            .and_then(|mut sessions| sessions.remove(session_id));
+        session.map(|session| session.disconnect()).is_some()
+    }
+
+    /// Turns a device ID of a known device into its address. Anything else is returned as is.
+    pub fn resolve_target(&self, target: &str) -> String {
+        let wanted = normalize_device_id(target);
+        let nearby = self.nearby.lock().ok().and_then(|devices| {
+            devices
+                .values()
+                .filter(|device| {
+                    device
+                        .fingerprint
+                        .is_some_and(|f| normalize_device_id(&f.device_id().to_string()) == wanted)
+                })
+                .flat_map(|device| device.addresses.iter())
+                .min_by_key(|address| address.is_ipv6())
+                .map(ToString::to_string)
+        });
+        let saved = || {
+            self.saved_hosts
+                .list()
+                .into_iter()
+                .find(|host| {
+                    normalize_device_id(&host.fingerprint.device_id().to_string()) == wanted
+                })
+                .map(|host| host.address)
+        };
+        nearby.or_else(saved).unwrap_or_else(|| target.to_owned())
+    }
+
     fn start_browsing(&self, app: AppHandle) {
         let Some(discovery) = &self.discovery else {
             return;
@@ -233,11 +286,24 @@ impl AppState {
     }
 }
 
-/// The LAN address other devices can use to reach this one (best guess).
-pub fn primary_address() -> Option<String> {
-    // Connecting a UDP socket sends nothing; it only asks the OS which interface it would use.
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.connect("192.0.2.1:9").ok()?;
-    let address: SocketAddr = socket.local_addr().ok()?;
-    (!address.ip().is_unspecified()).then(|| address.ip().to_string())
+/// "k7qm 2xad-4ftr" and "K7QM-2XAD-4FTR" are the same device ID.
+fn normalize_device_id(text: &str) -> String {
+    text.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_ids_compare_without_spaces_dashes_or_case() {
+        assert_eq!(normalize_device_id("k7qm 2xad-4ftr"), "K7QM2XAD4FTR");
+        assert_eq!(
+            normalize_device_id("K7QM-2XAD-4FTR"),
+            normalize_device_id("k7qm2xad4ftr")
+        );
+    }
 }

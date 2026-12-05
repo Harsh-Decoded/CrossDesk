@@ -15,7 +15,7 @@ use cdrp_domain::transfer::SafeFileName;
 use cdrp_media::{CodecLibrary, H264Decoder};
 use cdrp_storage::FolderDownloadStore;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
@@ -23,19 +23,11 @@ use crate::dto::{
     ConsentAnswerDto, ConsentRequestDto, HostEventDto, HostSessionDto, PeerDto, TransferDto,
     ViewerEventDto, describe_close,
 };
+use crate::windows::reveal_main_window;
 
 pub const EVENT_HOST: &str = "host-event";
 pub const EVENT_CONSENT: &str = "consent-request";
 pub const EVENT_NEARBY: &str = "nearby-changed";
-
-/// Brings the main window to the front, e.g. when someone asks to connect.
-pub fn reveal_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
 
 /// Forwards host events to the UI and makes live sessions impossible to miss.
 pub struct UiHostObserver {

@@ -32,8 +32,13 @@ export interface Backend {
   listSavedHosts(): Promise<SavedHost[]>;
   forgetSavedHost(fingerprint: string): Promise<void>;
 
+  /** Opens a new session window that connects to `request.address`. */
+  openSession(request: ConnectRequest): Promise<void>;
+  /** In a session window: where it is about to connect. */
+  sessionTarget(): Promise<string | null>;
+  /** In a session window: connects to the device the window was opened for. */
   connect(
-    request: ConnectRequest,
+    decodeInCore: boolean,
     onEvent: (event: ViewerEvent) => void,
     onFrame: (frame: ArrayBuffer) => void,
   ): Promise<ViewerSessionInfo>;
@@ -55,6 +60,9 @@ export interface Backend {
   trustedDevices(): Promise<TrustedDevice[]>;
   revokeDevice(fingerprint: string): Promise<void>;
   auditLog(limit: number): Promise<AuditRecord[]>;
+
+  /** Tells the app this page still responds; see src-tauri/src/watchdog.rs. */
+  heartbeat(): Promise<void>;
 
   checkForUpdate(): Promise<UpdateInfo | null>;
   installUpdate(): Promise<void>;
