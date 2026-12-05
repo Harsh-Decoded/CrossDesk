@@ -15,6 +15,7 @@ use std::path::Path;
 
 use cdrp_media::CodecLibrary;
 use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::state::AppState;
 use crate::watchdog::Watchdog;
@@ -22,6 +23,8 @@ use crate::windows::{MAIN_WINDOW, is_session_window, reveal_main_window};
 
 /// Set to `1` to share a synthetic test pattern instead of the real screen.
 const TEST_PATTERN_ENV: &str = "CROSSDESK_TEST_PATTERN";
+/// Added by the system when CrossDesk starts at sign-in.
+const STARTED_AT_SIGN_IN_ARG: &str = "--minimized";
 /// `crossdesk-desktop --fetch-codec <folder>`: run by the installers.
 const FETCH_CODEC_ARG: &str = "--fetch-codec";
 
@@ -34,6 +37,23 @@ fn fetch_codec(folder: &Path) -> ! {
             std::process::exit(1)
         }
     }
+}
+
+/// Started at sign-in: stay in the tray, but say so, or it looks like nothing happened.
+fn start_in_background(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        window.hide()?;
+    }
+    let shown = app
+        .notification()
+        .builder()
+        .title("CrossDesk is running")
+        .body("It started when you signed in. Open it from the tray icon.")
+        .show();
+    if let Err(error) = shown {
+        tracing::warn!(%error, "could not show the startup notice");
+    }
+    Ok(())
 }
 
 fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -99,7 +119,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--minimized"]),
+            Some(vec![STARTED_AT_SIGN_IN_ARG]),
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -115,10 +135,8 @@ pub fn run() {
             app.manage(state);
             app.manage(Watchdog::start(app.handle().clone()));
             tray::setup(app.handle())?;
-            if std::env::args().any(|arg| arg == "--minimized")
-                && let Some(window) = app.get_webview_window(MAIN_WINDOW)
-            {
-                window.hide()?;
+            if std::env::args().any(|arg| arg == STARTED_AT_SIGN_IN_ARG) {
+                start_in_background(app.handle())?;
             }
             Ok(())
         })

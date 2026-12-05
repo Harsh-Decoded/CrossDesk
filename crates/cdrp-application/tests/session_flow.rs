@@ -65,6 +65,34 @@ async fn password_login_streams_video_and_applies_input() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn broken_screen_capture_ends_the_session_instead_of_showing_black() {
+    let broken = FakeVideo {
+        broken_capture: true,
+    };
+    let mut host = start_host_with_video(broken, |_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    session.expect("login itself works");
+
+    let ended = wait_for(&mut host.events, |e| {
+        matches!(e, HostEvent::SessionEnded { .. })
+    })
+    .await;
+    assert!(matches!(
+        ended,
+        HostEvent::SessionEnded {
+            reason: CloseReason::HostDisconnected,
+            ..
+        }
+    ));
+    wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::Disconnected { .. })
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn wrong_password_is_rejected_then_throttled() {
     let host = start_host(|_| {}, ConsentDecision::Deny);
     let viewer = new_viewer();
@@ -238,6 +266,25 @@ async fn clipboard_is_not_shared_when_disabled_by_host() {
     viewer.clipboard.write_text_for_test("secret");
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     assert!(host.clipboard.text.lock().unwrap().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn text_copied_while_viewer_sharing_is_off_is_never_sent() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+
+    session.set_clipboard_sync(false);
+    viewer.clipboard.write_text_for_test("copied while off");
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    session.set_clipboard_sync(true);
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert!(host.clipboard.text.lock().unwrap().is_none());
+
+    viewer.clipboard.write_text_for_test("copied while on");
+    eventually(|| host.clipboard.text.lock().unwrap().as_deref() == Some("copied while on")).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

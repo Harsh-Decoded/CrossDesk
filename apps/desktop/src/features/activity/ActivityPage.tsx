@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 
 import { useBackend } from "../../api";
 import type { AuditRecord } from "../../api/types";
-import { describeAuditKind } from "../../lib/labels";
 
 const LIMIT = 200;
 
@@ -39,7 +38,7 @@ export function ActivityPage() {
             {records.map((record, index) => (
               <tr key={`${record.unixTime}-${index}`}>
                 <td className="numeric">{dateFormat.format(new Date(record.unixTime * 1000))}</td>
-                <td>{describeAuditKind(record.kind)}</td>
+                <td>{record.title}</td>
                 <td className="numeric">{record.device ?? ""}</td>
                 <td>{record.detail}</td>
               </tr>

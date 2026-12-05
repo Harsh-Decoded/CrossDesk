@@ -27,10 +27,12 @@ use crate::callbacks::{
 };
 use crate::error::FfiError;
 use crate::types::{
-    FfiAuthMethod, FfiDevice, FfiHostConfig, FfiHostSession, FfiNearbyDevice, FfiPeer,
-    FfiPermissions, FfiSavedHost, FfiTrustedDevice,
+    FfiAuditRecord, FfiAuthMethod, FfiDevice, FfiHostConfig, FfiHostSession, FfiNearbyDevice,
+    FfiPeer, FfiPermissions, FfiSavedHost, FfiTrustedDevice,
 };
 use crate::viewer::RemoteSession;
+
+const MAX_AUDIT_RECORDS: usize = 1000;
 
 #[uniffi::export(with_foreign)]
 pub trait DiscoveryListener: Send + Sync {
@@ -443,6 +445,45 @@ impl CrossDeskCore {
                 permissions: trusted.permissions.into(),
                 added_at_unix: trusted.added_at_unix,
                 last_seen_unix: trusted.last_seen_unix,
+            })
+            .collect()
+    }
+
+    /// The saved sharing choices; `start_hosting` should be called with these.
+    pub fn host_config(&self) -> FfiHostConfig {
+        let settings = self.settings();
+        FfiHostConfig {
+            port: settings.port,
+            allow_attended: settings.allow_attended,
+            clipboard_enabled: settings.clipboard_enabled,
+            file_transfer_enabled: settings.file_transfer_enabled,
+        }
+    }
+
+    /// Saves sharing choices. Running sessions lose what is switched off at once;
+    /// a new port is used the next time sharing starts.
+    pub fn save_host_config(&self, config: FfiHostConfig) -> Result<(), FfiError> {
+        let mut settings = self.settings();
+        settings.port = config.port;
+        settings.allow_attended = config.allow_attended;
+        settings.clipboard_enabled = config.clipboard_enabled;
+        settings.file_transfer_enabled = config.file_transfer_enabled;
+        self.store_settings(settings)
+    }
+
+    /// Newest first: who connected, failed sign-ins, trust changes.
+    pub fn audit_log(&self, limit: u32) -> Vec<FfiAuditRecord> {
+        let limit = usize::try_from(limit)
+            .unwrap_or(usize::MAX)
+            .min(MAX_AUDIT_RECORDS);
+        self.audit
+            .recent(limit)
+            .into_iter()
+            .map(|record| FfiAuditRecord {
+                unix_time: record.unix_time,
+                title: record.title().to_owned(),
+                device_id: record.device,
+                detail: record.detail,
             })
             .collect()
     }

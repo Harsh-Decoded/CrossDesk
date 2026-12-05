@@ -17,6 +17,17 @@ pub enum AuthMethod {
     Attended,
 }
 
+impl AuthMethod {
+    /// How the viewer got in, written for the person reading the activity list.
+    pub const fn describe(self) -> &'static str {
+        match self {
+            Self::TrustedDevice => "trusted device",
+            Self::Password => "with the password",
+            Self::Attended => "approved on screen",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Failures {
     count: u32,

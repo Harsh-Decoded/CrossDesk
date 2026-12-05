@@ -1,4 +1,6 @@
 import {
+  ArrowLeft,
+  Circle,
   ClipboardCheck,
   ClipboardX,
   Eye,
@@ -10,12 +12,21 @@ import {
   Pin,
   PinOff,
   Power,
+  Smartphone,
+  Square,
 } from "lucide-react";
 
 import type { Permissions, Quality, ViewerSessionInfo } from "../../api/types";
 import { IconButton } from "../../components/IconButton";
 import { MenuButton, type MenuSection } from "../../components/MenuButton";
-import { KEY_COMBOS } from "../../lib/keyCombos";
+import {
+  KEY_COMBOS,
+  PHONE_ACTIONS,
+  PHONE_BACK,
+  PHONE_HOME,
+  PHONE_RECENT_APPS,
+  type KeyCombo,
+} from "../../lib/keyCombos";
 import type { SessionControls } from "./useSessionControls";
 
 const QUALITIES: { value: Quality; label: string }[] = [
@@ -80,9 +91,10 @@ export function SessionToolbar({
   onDisconnect,
   pin,
 }: SessionToolbarProps) {
-  const keySections: MenuSection[] = [
+  const phone = info.host.platform === "android" || info.host.platform === "ios";
+  const send = (combos: KeyCombo[]): MenuSection[] => [
     {
-      items: KEY_COMBOS.map((combo) => ({
+      items: combos.map((combo) => ({
         label: combo.label,
         onSelect: () => controls.sendKeys(combo.codes),
       })),
@@ -91,13 +103,26 @@ export function SessionToolbar({
 
   return (
     <div className="session-toolbar" role="toolbar" aria-label="Session tools">
-      {permissions.controlInput ? (
-        <MenuButton icon={Keyboard} label="Send keys" sections={keySections} />
-      ) : (
+      {!permissions.controlInput && (
         <span className="session-toolbar__badge" title="The other person has not allowed control">
           <Eye size={16} aria-hidden="true" />
           View only
         </span>
+      )}
+      {permissions.controlInput && phone && (
+        <>
+          <IconButton icon={ArrowLeft} label="Back" onClick={() => controls.sendKeys(PHONE_BACK)} />
+          <IconButton icon={Circle} label="Home" onClick={() => controls.sendKeys(PHONE_HOME)} />
+          <IconButton
+            icon={Square}
+            label="Recent apps"
+            onClick={() => controls.sendKeys(PHONE_RECENT_APPS)}
+          />
+          <MenuButton icon={Smartphone} label="Phone actions" sections={send(PHONE_ACTIONS)} />
+        </>
+      )}
+      {permissions.controlInput && !phone && (
+        <MenuButton icon={Keyboard} label="Send keys" sections={send(KEY_COMBOS)} />
       )}
       <MenuButton icon={Monitor} label="View" sections={viewSections(info, controls)} />
       {permissions.clipboard && (

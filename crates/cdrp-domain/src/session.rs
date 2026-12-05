@@ -20,6 +20,24 @@ pub enum CloseReason {
     TooManyAttempts,
 }
 
+impl CloseReason {
+    /// Why a session ended, written for the person using the app.
+    pub const fn describe(self) -> &'static str {
+        match self {
+            Self::ViewerDisconnected => "The viewer ended the session.",
+            Self::HostDisconnected => "The other device ended the session.",
+            Self::AuthenticationFailed => "Wrong password or the device is not trusted.",
+            Self::ConsentDenied => "The person at the other device declined.",
+            Self::ConsentTimedOut => "Nobody answered the request in time.",
+            Self::DeviceRevoked => "This device's access was removed.",
+            Self::ProtocolViolation => "The other side sent unexpected data.",
+            Self::VersionMismatch => "The two apps are on incompatible versions. Update both.",
+            Self::NetworkLost => "The network connection was lost.",
+            Self::TooManyAttempts => "Too many failed attempts. Wait and try again.",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SessionState {
     Connecting,

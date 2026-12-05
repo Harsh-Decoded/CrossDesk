@@ -61,18 +61,17 @@ impl ClipboardSync {
                 () = cancel.cancelled() => return,
                 () = tokio::time::sleep(POLL_INTERVAL) => {}
             }
-            if !is_allowed() {
-                continue;
-            }
             let Some(text) = self.read_local().await else {
                 continue;
             };
-            let should_send = self
+            // Always remember the latest text, also while sharing is off, so text copied
+            // during that time is not sent later when sharing is switched back on.
+            let changed = self
                 .guard
                 .lock()
                 .map(|mut guard| guard.should_send(&text))
                 .unwrap_or(false);
-            if should_send {
+            if changed && is_allowed() {
                 let body = Body::Clipboard(pb::ClipboardUpdate {
                     text: text.into_string(),
                 });

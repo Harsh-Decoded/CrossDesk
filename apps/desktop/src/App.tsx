@@ -1,8 +1,8 @@
 import {
   Activity,
   House,
+  MonitorSmartphone,
   Settings as SettingsIcon,
-  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -12,21 +12,24 @@ import type { ConnectRequest, Overview } from "./api/types";
 import { TitleBar } from "./components/TitleBar";
 import { Toast } from "./components/Toast";
 import { ActivityPage } from "./features/activity/ActivityPage";
+import { DevicesPage } from "./features/devices/DevicesPage";
+import { useDeviceLists } from "./features/devices/useDeviceLists";
 import { ConnectPanel } from "./features/home/ConnectPanel";
+import { RecentPanel } from "./features/home/RecentPanel";
 import { ThisDevicePanel } from "./features/home/ThisDevicePanel";
+import { ConnectedDevicesDialog } from "./features/host/ConnectedDevicesDialog";
 import { ConsentDialog } from "./features/host/ConsentDialog";
-import { HostSessionsList } from "./features/host/HostSessionsList";
 import { LiveBanner } from "./features/host/LiveBanner";
 import { useHostSessions } from "./features/host/useHostSessions";
 import { SettingsPage } from "./features/settings/SettingsPage";
-import { TrustedDevicesPage } from "./features/trusted/TrustedDevicesPage";
 import { errorMessage } from "./lib/format";
 
-type Page = "home" | "trusted" | "activity" | "settings";
+type Page = "home" | "devices" | "activity" | "settings";
 
+/** Same four places, with the same names, on every platform. */
 const PAGES: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "home", label: "Home", icon: House },
-  { id: "trusted", label: "Trusted devices", icon: ShieldCheck },
+  { id: "devices", label: "Devices", icon: MonitorSmartphone },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
@@ -37,6 +40,7 @@ export function App() {
   const [page, setPage] = useState<Page>("home");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [localToast, setToast] = useState<string | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
   const host = useHostSessions();
 
   const refreshOverview = useCallback(
@@ -58,7 +62,7 @@ export function App() {
   return (
     <div className="shell">
       <TitleBar title={<span className="wordmark">CrossDesk</span>} />
-      <LiveBanner sessions={host.sessions} />
+      <LiveBanner sessions={host.sessions} onManage={() => setManageOpen(true)} />
       <div className="shell__body">
         <nav className="sidebar" aria-label="Main">
           {PAGES.map(({ id, label, icon: Icon }) => (
@@ -79,29 +83,48 @@ export function App() {
         </nav>
 
         <main className="content">
-          {page === "home" && (
-            <div className="page">
-              <HostSessionsList sessions={host.sessions} onMessage={setToast} />
-              {overview && (
-                <div className="home">
-                  <ThisDevicePanel
-                    overview={overview}
-                    onChanged={refreshOverview}
-                    onMessage={setToast}
-                  />
-                  <ConnectPanel onConnect={openSession} />
-                </div>
-              )}
-            </div>
+          {page === "home" && overview && (
+            <HomePage
+              overview={overview}
+              onChanged={refreshOverview}
+              onConnect={openSession}
+              onMessage={setToast}
+            />
           )}
-          {page === "trusted" && <TrustedDevicesPage onMessage={setToast} />}
+          {page === "devices" && <DevicesPage onConnect={openSession} onMessage={setToast} />}
           {page === "activity" && <ActivityPage />}
-          {page === "settings" && <SettingsPage onMessage={setToast} />}
+          {page === "settings" && <SettingsPage />}
         </main>
       </div>
 
+      <ConnectedDevicesDialog
+        open={manageOpen}
+        sessions={host.sessions}
+        onClose={() => setManageOpen(false)}
+        onMessage={setToast}
+      />
       <ConsentDialog />
       <Toast message={toast} onDone={clearToast} />
+    </div>
+  );
+}
+
+interface HomeProps {
+  overview: Overview;
+  onChanged: () => void;
+  onConnect: (request: ConnectRequest) => void;
+  onMessage: (message: string) => void;
+}
+
+function HomePage({ overview, onChanged, onConnect, onMessage }: HomeProps) {
+  const { saved } = useDeviceLists();
+  return (
+    <div className="page home">
+      <ThisDevicePanel overview={overview} onChanged={onChanged} onMessage={onMessage} />
+      <div className="home__side">
+        <ConnectPanel onConnect={onConnect} />
+        <RecentPanel saved={saved} onConnect={onConnect} />
+      </div>
     </div>
   );
 }

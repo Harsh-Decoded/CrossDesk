@@ -46,7 +46,7 @@ impl ViewerObserver for ViewerBridge {
             },
             ViewerEvent::ClipboardReceived => FfiViewerEvent::ClipboardReceived,
             ViewerEvent::Disconnected { reason } => FfiViewerEvent::Disconnected {
-                reason: format!("{reason:?}"),
+                reason: reason.describe().to_owned(),
             },
             ViewerEvent::Transfer(update) => FfiViewerEvent::Transfer {
                 transfer: FfiTransfer::from(&update),
@@ -215,7 +215,7 @@ impl HostObserver for ForeignHostObserver {
             },
             HostEvent::SessionEnded { session_id, reason } => FfiHostEvent::SessionEnded {
                 session_id: session_id.to_string(),
-                reason: format!("{reason:?}"),
+                reason: reason.describe().to_owned(),
             },
             HostEvent::PermissionsChanged {
                 session_id,

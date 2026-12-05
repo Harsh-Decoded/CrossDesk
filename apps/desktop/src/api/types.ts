@@ -140,7 +140,7 @@ export interface TrustedDevice {
 
 export interface AuditRecord {
   unixTime: number;
-  kind: string;
+  title: string;
   device: string | null;
   detail: string;
 }

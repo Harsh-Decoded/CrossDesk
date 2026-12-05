@@ -18,6 +18,18 @@ export const KEY_COMBOS: KeyCombo[] = [
   { label: "Print Screen", codes: ["PrintScreen"] },
 ];
 
+/** Buttons of a remote phone or tablet. Their codes are understood by the Android host. */
+export const PHONE_ACTIONS: KeyCombo[] = [
+  { label: "Notifications", codes: ["NotificationCenter"] },
+  { label: "Lock screen", codes: ["ScreenLock"] },
+  { label: "Take a screenshot", codes: ["PrintScreen"] },
+  { label: "Power menu", codes: ["Power"] },
+];
+
+export const PHONE_BACK = ["BrowserBack"];
+export const PHONE_HOME = ["BrowserHome"];
+export const PHONE_RECENT_APPS = ["AppSwitch"];
+
 export function pressCombo(codes: string[], send: (input: InputMessage) => void): void {
   codes.forEach((code) => send({ kind: "key", code, pressed: true }));
   [...codes].reverse().forEach((code) => send({ kind: "key", code, pressed: false }));

@@ -18,8 +18,9 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::HSTRING;
 
 use super::desktop::DesktopFollower;
-use super::{gdi_capture, pipe_name, token};
+use super::{pipe_name, token};
 use crate::agent_protocol::{AgentReply, AgentRequest, read_message, write_message};
+use crate::windows::gdi_capture;
 use crate::windows::input::WindowsInput;
 
 const PIPE_BUFFER_BYTES: u32 = 1024 * 1024;

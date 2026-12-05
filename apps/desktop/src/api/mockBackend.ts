@@ -143,21 +143,21 @@ export function createMockBackend({ pending, onOpenSession }: MockOptions = {}) 
   const audit: AuditRecord[] = [
     {
       unixTime: now() - 86400,
-      kind: "session_started",
+      title: "Session started",
       device: "J3NB-6YFA-9QPS",
-      detail: "Ana's laptop from 192.168.1.40 via TrustedDevice",
+      detail: "Ana's laptop from 192.168.1.40, trusted device. Allowed: see the screen, control",
     },
     {
       unixTime: now() - 86000,
-      kind: "session_ended",
+      title: "Session ended",
       device: "J3NB-6YFA-9QPS",
-      detail: "ViewerDisconnected",
+      detail: "The viewer ended the session.",
     },
     {
       unixTime: now() - 7200,
-      kind: "authentication_failed",
+      title: "Failed sign-in",
       device: null,
-      detail: "192.168.1.77 via Password",
+      detail: "192.168.1.77, with the password",
     },
   ];
 

@@ -338,6 +338,15 @@ pub struct FfiTrustedDevice {
     pub last_seen_unix: Option<u64>,
 }
 
+/// One line of the activity list.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiAuditRecord {
+    pub unix_time: u64,
+    pub title: String,
+    pub device_id: Option<String>,
+    pub detail: String,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiHostConfig {
     pub port: u16,

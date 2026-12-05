@@ -56,8 +56,28 @@ pub fn get_overview(state: State<'_, AppState>) -> OverviewDto {
 }
 
 #[tauri::command]
-pub fn get_settings(state: State<'_, AppState>) -> SettingsDto {
-    SettingsDto::from_settings(&state.settings(), &state.downloads.get())
+pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> SettingsDto {
+    let mut settings = SettingsDto::from_settings(&state.settings(), &state.downloads.get());
+    // Show what the system will really do at sign-in, not only what was saved.
+    if let Ok(enabled) = app.autolaunch().is_enabled() {
+        settings.launch_at_startup = enabled;
+    }
+    settings
+}
+
+fn apply_launch_at_startup(app: &AppHandle, enabled: bool) -> CommandResult<()> {
+    let autostart = app.autolaunch();
+    if autostart.is_enabled().ok() == Some(enabled) {
+        return Ok(());
+    }
+    let result = if enabled {
+        autostart.enable()
+    } else {
+        autostart.disable()
+    };
+    result.map_err(|error| {
+        CommandError::Failed(format!("Could not change starting at sign-in: {error}"))
+    })
 }
 
 #[tauri::command]
@@ -80,6 +100,8 @@ pub fn save_settings(
         ));
     }
 
+    apply_launch_at_startup(&app, settings.launch_at_startup)?;
+
     let mut updated = state.settings();
     let port_changed = updated.port != settings.port;
     updated.device_name = name.as_str().to_owned();
@@ -92,16 +114,6 @@ pub fn save_settings(
     updated.launch_at_startup = settings.launch_at_startup;
     state.store_settings(updated)?;
     state.downloads.set(folder);
-
-    let autostart = app.autolaunch();
-    let result = if settings.launch_at_startup {
-        autostart.enable()
-    } else {
-        autostart.disable()
-    };
-    if let Err(error) = result {
-        tracing::warn!(%error, "could not change launch-at-startup");
-    }
 
     if port_changed && state.is_hosting() {
         state.stop_hosting();

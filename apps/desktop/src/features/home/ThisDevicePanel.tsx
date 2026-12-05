@@ -97,30 +97,29 @@ export function ThisDevicePanel({ overview, onChanged, onMessage }: Props) {
             )
           }
         />
-        <div className="field">
-          <span className="field__label">Unattended access</span>
-          <span className="field__hint">
-            {overview.unattendedEnabled
-              ? "On. Devices that know the password can connect without approval."
-              : "Off. Someone at this computer must approve each connection."}
-          </span>
-          <div className="inline-actions">
-            <button type="button" className="button" onClick={() => setPasswordOpen(true)}>
-              {overview.unattendedEnabled ? "Change password" : "Set a password"}
-            </button>
-            {overview.unattendedEnabled && (
-              <button
-                type="button"
-                className="button button--quiet"
-                onClick={() =>
-                  void run(backend.clearUnattendedPassword(), "Unattended access is off.")
-                }
-              >
-                Turn off
-              </button>
-            )}
-          </div>
-        </div>
+        <Switch
+          label="Unattended access"
+          hint={
+            overview.unattendedEnabled
+              ? "Devices that know the password connect without approval."
+              : "Someone at this computer approves each connection."
+          }
+          checked={overview.unattendedEnabled}
+          onChange={(enabled) =>
+            enabled
+              ? setPasswordOpen(true)
+              : void run(backend.clearUnattendedPassword(), "Unattended access is off.")
+          }
+        />
+        {overview.unattendedEnabled && (
+          <button
+            type="button"
+            className="button button--quiet plate__change"
+            onClick={() => setPasswordOpen(true)}
+          >
+            Change password
+          </button>
+        )}
       </div>
 
       <PasswordDialog

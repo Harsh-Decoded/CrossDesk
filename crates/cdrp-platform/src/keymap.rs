@@ -85,6 +85,13 @@ pub fn dom_code_to_evdev(code: &str) -> Option<u16> {
         "MediaPlayPause" => 164,
         "MediaTrackPrevious" => 165,
         "MediaStop" => 166,
+        "Power" => 116,
+        "BrowserBack" => 158,
+        "BrowserHome" => 172,
+        // Phone buttons have no keyboard key, so these names are CrossDesk's own.
+        "ScreenLock" => 152,
+        "NotificationCenter" => 444,
+        "AppSwitch" => 580,
         _ => return None,
     };
     Some(evdev)
@@ -231,6 +238,14 @@ mod tests {
         assert_eq!(dom_code_to_evdev("ArrowUp"), Some(103));
         assert_eq!(dom_code_to_evdev("ControlRight"), Some(97));
         assert_eq!(dom_code_to_evdev("MetaLeft"), Some(125));
+    }
+
+    #[test]
+    fn maps_phone_buttons() {
+        assert_eq!(dom_code_to_evdev("BrowserBack"), Some(158));
+        assert_eq!(dom_code_to_evdev("BrowserHome"), Some(172));
+        assert_eq!(dom_code_to_evdev("AppSwitch"), Some(580));
+        assert_eq!(dom_code_to_evdev("NotificationCenter"), Some(444));
     }
 
     #[test]

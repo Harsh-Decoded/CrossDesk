@@ -8,7 +8,7 @@ use cdrp_domain::MonitorInfo;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
 use windows_capture::capture::{CaptureControl, Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
-use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::graphics_capture_api::{GraphicsCaptureApi, InternalCaptureControl};
 use windows_capture::monitor::Monitor;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
@@ -101,6 +101,22 @@ pub(crate) fn list_monitors() -> Result<Vec<(MonitorInfo, Monitor)>, MediaError>
         .collect())
 }
 
+/// Optional capture features, only where this Windows has them: asking for a missing one
+/// makes the whole capture fail. Windows 10 cannot hide the yellow capture border, for example.
+fn supported_options() -> (CursorCaptureSettings, DrawBorderSettings) {
+    let cursor = if GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
+        CursorCaptureSettings::WithCursor
+    } else {
+        CursorCaptureSettings::Default
+    };
+    let border = if GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false) {
+        DrawBorderSettings::WithoutBorder
+    } else {
+        DrawBorderSettings::Default
+    };
+    (cursor, border)
+}
+
 pub(crate) struct WindowsCapture {
     frames: Arc<LatestFrame>,
     control: Option<CaptureControl<FrameHandler, HandlerError>>,
@@ -133,10 +149,11 @@ impl ScreenCapture for WindowsCapture {
             .find(|(info, _)| info.id == monitor_id)
             .map(|(_, monitor)| monitor)
             .ok_or(MediaError::UnknownMonitor(monitor_id))?;
+        let (cursor, border) = supported_options();
         let settings = Settings::new(
             monitor,
-            CursorCaptureSettings::WithCursor,
-            DrawBorderSettings::WithoutBorder,
+            cursor,
+            border,
             SecondaryWindowSettings::Default,
             MinimumUpdateIntervalSettings::Default,
             DirtyRegionSettings::Default,

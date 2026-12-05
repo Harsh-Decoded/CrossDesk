@@ -8,7 +8,6 @@
 mod agent;
 mod client;
 mod desktop;
-mod gdi_capture;
 mod service;
 mod token;
 

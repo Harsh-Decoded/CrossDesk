@@ -1,5 +1,5 @@
 import { errorMessage, formatBytes, platformName, timeAgo } from "./format";
-import { describeAuditKind, permissionSummary } from "./labels";
+import { permissionSummary } from "./labels";
 
 describe("format helpers", () => {
   it("formats bytes", () => {
@@ -24,7 +24,7 @@ describe("format helpers", () => {
     expect(errorMessage(42)).toBe("Something went wrong.");
   });
 
-  it("labels permissions and audit kinds", () => {
+  it("labels permissions", () => {
     expect(
       permissionSummary({
         viewScreen: true,
@@ -33,7 +33,5 @@ describe("format helpers", () => {
         fileTransfer: false,
       }),
     ).toEqual(["See the screen", "Share the clipboard"]);
-    expect(describeAuditKind("device_revoked")).toBe("Access removed");
-    expect(describeAuditKind("new_kind")).toBe("new_kind");
   });
 });

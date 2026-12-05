@@ -21,7 +21,7 @@ use tokio::sync::oneshot;
 
 use crate::dto::{
     ConsentAnswerDto, ConsentRequestDto, HostEventDto, HostSessionDto, PeerDto, TransferDto,
-    ViewerEventDto, describe_close,
+    ViewerEventDto,
 };
 use crate::windows::reveal_main_window;
 
@@ -63,7 +63,7 @@ impl HostObserver for UiHostObserver {
             }
             HostEvent::SessionEnded { session_id, reason } => HostEventDto::SessionEnded {
                 session_id: session_id.to_string(),
-                reason: describe_close(reason),
+                reason: reason.describe(),
             },
             HostEvent::PermissionsChanged {
                 session_id,
@@ -163,7 +163,7 @@ impl ViewerObserver for UiViewerObserver {
                     sessions.retain(|_, session| session.is_active());
                 }
                 ViewerEventDto::Disconnected {
-                    reason: describe_close(reason),
+                    reason: reason.describe(),
                 }
             }
             ViewerEvent::Transfer(update) => ViewerEventDto::Transfer {

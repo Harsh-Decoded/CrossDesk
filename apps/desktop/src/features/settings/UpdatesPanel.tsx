@@ -42,7 +42,7 @@ export function UpdatesPanel() {
         Updates
       </h2>
       <p role="status">{describe(status)}</p>
-      <div className="connect-form__row">
+      <div className="inline-actions">
         {status.kind === "available" ? (
           <button type="button" className="button button--primary" onClick={() => void install()}>
             Install {status.update.version} and restart

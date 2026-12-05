@@ -77,7 +77,7 @@ class ViewerViewModel(
                     is FfiViewerEvent.Disconnected -> {
                         session = null
                         _state.value = ViewerState.Idle
-                        _message.value = "Disconnected: ${event.reason}"
+                        _message.value = event.reason
                     }
                     is FfiViewerEvent.Transfer, FfiViewerEvent.ClipboardReceived -> Unit
                 }

@@ -84,6 +84,7 @@ impl HostSession {
         let (video_tx, video_rx) = std_mpsc::channel::<VideoCommand>();
         let (monitor_tx, monitor_rx) = watch::channel(first_monitor.clone());
 
+        let video_failed = CancellationToken::new();
         let mut tasks = JoinSet::new();
         tasks.spawn(run_writer(writer, outgoing_rx, cancel.clone()));
         tasks.spawn(stream_video(
@@ -91,7 +92,10 @@ impl HostSession {
             source,
             first_monitor,
             video_rx,
-            cancel.clone(),
+            VideoStop {
+                session_over: cancel.clone(),
+                failed: video_failed.clone(),
+            },
         ));
         tasks.spawn(
             self.clone_parts()
@@ -122,7 +126,7 @@ impl HostSession {
             video_tx,
             outgoing_tx: outgoing_tx.clone(),
         };
-        let reason = self.wait_for_end(reader, control).await;
+        let reason = self.wait_for_end(reader, control, &video_failed).await;
         // Tell the user first: stopping capture can take a while.
         self.announce_end(reason);
 
@@ -164,10 +168,13 @@ impl HostSession {
         &self,
         mut reader: ControlReader,
         mut control: ControlLoop,
+        video_failed: &CancellationToken,
     ) -> CloseReason {
         let mut close_requests = self.close_requests.clone();
         loop {
             tokio::select! {
+                // A session without a picture is useless; the viewer must not wait on a black screen.
+                () = video_failed.cancelled() => return CloseReason::HostDisconnected,
                 message = reader.next() => match message {
                     Ok(Some(body)) => {
                         if let Some(reason) = control.handle(body).await {
@@ -266,17 +273,24 @@ impl ControlLoop {
     }
 }
 
+/// How the video task learns that the session is over, and tells that capture failed.
+struct VideoStop {
+    session_over: CancellationToken,
+    failed: CancellationToken,
+}
+
 async fn stream_video(
     connection: Arc<dyn PeerConnection>,
     source: Box<dyn VideoSource>,
     monitor: MonitorInfo,
     commands: std_mpsc::Receiver<VideoCommand>,
-    cancel: CancellationToken,
+    stop: VideoStop,
 ) {
     let mut send = match connection.open_unidirectional(StreamKind::Video).await {
         Ok(send) => send,
         Err(error) => {
             tracing::warn!(%error, "cannot open video stream");
+            stop.failed.cancel();
             return;
         }
     };
@@ -287,7 +301,7 @@ async fn stream_video(
     let mut sequence: u64 = 0;
     loop {
         let frame = tokio::select! {
-            () = cancel.cancelled() => break,
+            () = stop.session_over.cancelled() => break,
             frame = frame_rx.recv() => frame,
         };
         let Some(frame) = frame else { break };
@@ -301,8 +315,14 @@ async fn stream_video(
     drop(frame_rx);
     let _ = send.shutdown().await;
     match worker.await {
-        Ok(Err(error)) => tracing::warn!(%error, "screen capture stopped"),
-        Err(error) => tracing::warn!(%error, "screen capture thread failed"),
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "screen capture stopped");
+            stop.failed.cancel();
+        }
+        Err(error) => {
+            tracing::warn!(%error, "screen capture thread failed");
+            stop.failed.cancel();
+        }
         Ok(Ok(())) => {}
     }
 }

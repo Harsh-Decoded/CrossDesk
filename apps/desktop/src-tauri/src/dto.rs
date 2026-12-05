@@ -8,8 +8,8 @@ use cdrp_application::ports::{ConsentRequest, TransferState, TransferUpdate};
 use cdrp_discovery::DiscoveredDevice;
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
-    AuthMethod, CloseReason, DeviceInfo, InputEvent, KeyCode, MonitorInfo, MouseButton,
-    NormalizedPoint, Permission, PermissionSet, Platform, TrustedDevice, VideoSettings,
+    AuthMethod, DeviceInfo, InputEvent, KeyCode, MonitorInfo, MouseButton, NormalizedPoint,
+    Permission, PermissionSet, Platform, TrustedDevice, VideoSettings,
 };
 use cdrp_storage::{AppSettings, AuditRecord, SavedHost};
 use serde::{Deserialize, Serialize};
@@ -262,24 +262,13 @@ impl From<&TransferUpdate> for TransferDto {
     }
 }
 
-/// Human-readable reason, phrased for the person reading it.
-pub fn describe_close(reason: CloseReason) -> &'static str {
-    match reason {
-        CloseReason::ViewerDisconnected => "The viewer ended the session.",
-        CloseReason::HostDisconnected => "The other computer ended the session.",
-        CloseReason::AuthenticationFailed => "Wrong password or the device is not trusted.",
-        CloseReason::ConsentDenied => "The person at the other computer declined.",
-        CloseReason::ConsentTimedOut => "Nobody answered the request in time.",
-        CloseReason::DeviceRevoked => "This device's access was removed.",
-        CloseReason::ProtocolViolation => "The other side sent unexpected data.",
-        CloseReason::VersionMismatch => "The two apps are on incompatible versions. Update both.",
-        CloseReason::NetworkLost => "The network connection was lost.",
-        CloseReason::TooManyAttempts => "Too many failed attempts. Wait and try again.",
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+/// `rename_all_fields`: the UI reads `sessionId`, not `session_id`, inside each variant.
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum ViewerEventDto {
     AwaitingApproval { short_auth_code: String },
     PermissionsChanged { permissions: PermissionsDto },
@@ -311,7 +300,11 @@ impl From<&ActiveSessionInfo> for HostSessionDto {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum HostEventDto {
     SessionStarted {
         session: HostSessionDto,
@@ -392,7 +385,7 @@ impl From<&TrustedDevice> for TrustedDeviceDto {
 #[serde(rename_all = "camelCase")]
 pub struct AuditRecordDto {
     pub unix_time: u64,
-    pub kind: String,
+    pub title: &'static str,
     pub device: Option<String>,
     pub detail: String,
 }
@@ -401,7 +394,7 @@ impl From<AuditRecord> for AuditRecordDto {
     fn from(record: AuditRecord) -> Self {
         Self {
             unix_time: record.unix_time,
-            kind: record.kind,
+            title: record.title(),
             device: record.device,
             detail: record.detail,
         }
@@ -419,7 +412,11 @@ pub enum MouseButtonDto {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum InputDto {
     Move {
         x: f32,
@@ -500,6 +497,23 @@ pub fn platform_name() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn event_fields_use_the_names_the_ui_reads() {
+        let ended = HostEventDto::SessionEnded {
+            session_id: "abc".to_owned(),
+            reason: "done",
+        };
+        let json = serde_json::to_value(&ended).unwrap();
+        assert_eq!(json["kind"], "sessionEnded");
+        assert_eq!(json["sessionId"], "abc");
+
+        let awaiting = ViewerEventDto::AwaitingApproval {
+            short_auth_code: "418 902".to_owned(),
+        };
+        let json = serde_json::to_value(&awaiting).unwrap();
+        assert_eq!(json["shortAuthCode"], "418 902");
+    }
 
     #[test]
     fn permissions_round_trip() {

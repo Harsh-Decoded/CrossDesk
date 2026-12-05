@@ -3,7 +3,13 @@ use windows::Win32::Graphics::Gdi::{
     DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
 };
 
+use std::time::Duration;
+
+use cdrp_application::ports::{MediaError, RawFrame, ScreenCapture};
+use cdrp_domain::MonitorInfo;
+
 use crate::agent_protocol::ScreenRect;
+use crate::windows::capture::list_monitors;
 
 /// Copies one area of the current thread's desktop as tightly packed BGRA.
 /// GDI is slower than Windows Graphics Capture but also works on the secure desktop.
@@ -70,5 +76,53 @@ pub(crate) fn capture(screen: ScreenRect) -> Result<Vec<u8>, String> {
         let _ = DeleteDC(memory_dc);
         ReleaseDC(None, screen_dc);
         result
+    }
+}
+
+/// Screen capture with plain GDI copies. Slower than Windows Graphics Capture, but it
+/// works on every Windows version, so it is the fallback when that API fails.
+#[derive(Debug, Default)]
+pub(crate) struct GdiScreenCapture {
+    screen: Option<ScreenRect>,
+    last: Option<Vec<u8>>,
+}
+
+impl ScreenCapture for GdiScreenCapture {
+    fn monitors(&self) -> Result<Vec<MonitorInfo>, MediaError> {
+        Ok(list_monitors()?.into_iter().map(|(info, _)| info).collect())
+    }
+
+    fn start(&mut self, monitor_id: u32) -> Result<(), MediaError> {
+        let monitor = self
+            .monitors()?
+            .into_iter()
+            .find(|monitor| monitor.id == monitor_id)
+            .ok_or(MediaError::UnknownMonitor(monitor_id))?;
+        self.screen = Some(ScreenRect::from(&monitor));
+        self.last = None;
+        Ok(())
+    }
+
+    /// Returns `None` when nothing changed since the last picture.
+    fn next_frame(&mut self, _timeout: Duration) -> Result<Option<RawFrame>, MediaError> {
+        let screen = self
+            .screen
+            .ok_or_else(|| MediaError::Other("capture not started".to_owned()))?;
+        let bgra = capture(screen).map_err(MediaError::CaptureUnavailable)?;
+        if self.last.as_ref() == Some(&bgra) {
+            return Ok(None);
+        }
+        self.last = Some(bgra.clone());
+        Ok(Some(RawFrame {
+            width: screen.width,
+            height: screen.height,
+            stride: screen.width as usize * 4,
+            bgra,
+        }))
+    }
+
+    fn stop(&mut self) {
+        self.screen = None;
+        self.last = None;
     }
 }

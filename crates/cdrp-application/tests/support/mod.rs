@@ -29,11 +29,16 @@ pub const WAIT: Duration = Duration::from_secs(10);
 
 // ---------- fakes ----------
 
-pub struct FakeVideo;
+/// Streams tiny fake frames, or fails to start like a broken screen capture.
+#[derive(Default)]
+pub struct FakeVideo {
+    pub broken_capture: bool,
+}
 
 struct FakeSource {
     keyframe: bool,
     counter: u64,
+    broken_capture: bool,
 }
 
 impl VideoSource for FakeSource {
@@ -49,6 +54,9 @@ impl VideoSource for FakeSource {
         }])
     }
     fn start(&mut self, _monitor_id: u32, _settings: VideoSettings) -> Result<(), MediaError> {
+        if self.broken_capture {
+            return Err(MediaError::CaptureUnavailable("broken".into()));
+        }
         self.keyframe = true;
         Ok(())
     }
@@ -78,6 +86,7 @@ impl VideoSourceFactory for FakeVideo {
         Ok(Box::new(FakeSource {
             keyframe: true,
             counter: 0,
+            broken_capture: self.broken_capture,
         }))
     }
 }
@@ -230,6 +239,14 @@ pub struct Host {
 }
 
 pub fn start_host(policy_change: impl FnOnce(&mut HostPolicy), consent: ConsentDecision) -> Host {
+    start_host_with_video(FakeVideo::default(), policy_change, consent)
+}
+
+pub fn start_host_with_video(
+    video: FakeVideo,
+    policy_change: impl FnOnce(&mut HostPolicy),
+    consent: ConsentDecision,
+) -> Host {
     let identity = DeviceIdentity::generate().unwrap();
     let listener =
         Arc::new(QuicListener::bind_to(&identity, "127.0.0.1:0".parse().unwrap()).unwrap());
@@ -249,7 +266,7 @@ pub fn start_host(policy_change: impl FnOnce(&mut HostPolicy), consent: ConsentD
 
     let service = HostService::new(
         HostDependencies {
-            video: Arc::new(FakeVideo),
+            video: Arc::new(video),
             input: input.clone(),
             clipboard: Some(clipboard.clone()),
             consent: consent.clone(),
