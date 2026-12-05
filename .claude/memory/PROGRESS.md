@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-05 (session 2)
+Last updated: 2026-12-05 (session 3)
 
 ## State
 v1.0.0 released (user confirmed; GitHub API still showed the release as draft on 2026-12-05). Signing secrets are in GitHub (updater key, Android keystore).
@@ -11,6 +11,15 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 - Desktop: one window per session, own title bar + heartbeat watchdog (system title bar returns if the page hangs), icon toolbar (lucide-react) floating in full screen, light/dark/system theme, sidebar, connect by device ID, tray tooltip/menu with ID and all IPs, picture no longer overflows for tall screens.
 - Installers fetch Cisco OpenH264 (`crossdesk-desktop --fetch-codec <dir>`; NSIS, MSI, deb postinst); app falls back to first-use download.
 - iOS: same input modes, keys bar, toolbar, dark mode, Settings tab, device ID from Bonjour TXT `fp` (new FFI `device_id_for_fingerprint`). Only CI can build iOS.
+- Round 3 (after testing 1.1.0), root causes fixed:
+  - Black picture on a Windows 10 PC: WGC refused the border option. Only supported options are used now, GDI takes over if WGC fails (`FallbackCapture`), and a session whose video fails ends with a reason instead of staying black.
+  - Stale desktop switch/banner: fields inside tagged serde enums were snake_case (`rename_all_fields`).
+  - Clipboard sent while sharing was off (guard now remembers text copied while off); Android host hardcoded clipboard on (now `hostConfig()`).
+  - Autostart: settings auto-save and show the real OS state and errors; a notification says CrossDesk started at sign-in.
+  - Same pages everywhere: Home (this device + connect + recent 5), Devices (network, remembered, trusted), Activity (desktop + Android), Settings. Connect = optional password (password → password sign-in, else ask; trusted devices get in at once). Unattended access is a switch. One amber banner + Manage (per-person control/clipboard switches).
+  - Phone hosts: viewers show Back/Home/Recent apps and phone actions (evdev 158/172/580/444/152/116/99); the Android host maps them to global actions.
+  - Android session: safe-drawing insets (status bar shows while the keyboard is open; camera cutout), keyboard button follows the IME, clipboard switch, day/night window theme.
+  - Readable reasons and activity records from the core (`CloseReason::describe`, `AuditRecord::title`); FFI `host_config`, `save_host_config`, `audit_log`.
 
 ## Done
 - Rust workspace: domain, protocol, security, transport, application, storage, discovery, media, platform, ffi + desktop backend. 166 tests, clippy clean (Linux + `x86_64-pc-windows-gnu`), `cargo deny check` green.
@@ -25,7 +34,7 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
 
 ## Next
-1. User runs Release (Actions, branch ccr-bd8d6ff8-74hs3e, version 1.1.0) and tests the build on Windows + Android (session windows, input modes, codec at install), then merges and releases (bump versions).
+1. User runs Release (Actions, branch ccr-bd8d6ff8-74hs3e, next version) and tests round 3 on Windows 10 + Android: picture from the PC on the phone, phone buttons from the PC, clipboard off, autostart, keyboard/status bar in the Android session. Then merge and release.
 2. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
 3. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
 4. iOS: archive in Xcode → TestFlight (needs Apple Developer account).

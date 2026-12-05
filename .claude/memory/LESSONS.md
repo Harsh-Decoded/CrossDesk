@@ -33,3 +33,8 @@
 - Report state changes (session ended) to the UI before slow cleanup, never after it.
 - Tauri: create windows from async commands; a window label can be used to bind per-window state (pending connect requests) so secrets never go through URLs.
 - Maven Central may answer 429 to the container; retry the Gradle build after a short wait.
+- serde `rename_all` on a tagged enum renames only the variant names; fields inside struct variants need `rename_all_fields`. Test the JSON the UI reads.
+- Windows Graphics Capture on Windows 10 rejects border/cursor options it does not support: check `is_*_supported()` first and keep a GDI fallback. A failed video stream must end the session, not leave a black picture.
+- Settings that say "applied right away" must save on change; show the real OS state (autostart) and any error.
+- Android: hiding the system bars does not keep them hidden while the keyboard is open. Pad full-screen content with safe-drawing insets (also covers camera cutouts) and keep UI state such as "keyboard open" in sync with the real IME insets.
+- Look for a reported bug on every platform and fix the cause in the shared code where it lives (hardcoded host config on Android was the same clipboard bug).
