@@ -70,6 +70,22 @@ enum KeyMap {
         Shortcut(label: "Paste (Ctrl+V)", evdevs: [29, 47])
     ]
 
+    /// Buttons of a remote phone. The Android host turns these codes into system actions.
+    static let phoneBack = Shortcut(label: "Back", evdevs: [158])
+    static let phoneHome = Shortcut(label: "Home", evdevs: [172])
+    static let phoneRecentApps = Shortcut(label: "Recent apps", evdevs: [580])
+    static let phoneActions: [Shortcut] = [
+        Shortcut(label: "Notifications", evdevs: [444]),
+        Shortcut(label: "Lock screen", evdevs: [152]),
+        Shortcut(label: "Take a screenshot", evdevs: [99]),
+        Shortcut(label: "Power menu", evdevs: [116])
+    ]
+
+    /// Phones and tablets get phone buttons instead of computer shortcuts.
+    static func isPhone(_ platform: String) -> Bool {
+        platform == "android" || platform == "ios"
+    }
+
     private static func functionKey(_ number: Int) -> UInt32 {
         switch number {
         case 11: return 87

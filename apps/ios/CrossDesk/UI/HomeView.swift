@@ -1,22 +1,25 @@
 import SwiftUI
+import UIKit
 
+/// Same layout as the desktop home page: this device, connect to another, recent devices.
 struct HomeView: View {
     @ObservedObject var model: AppModel
     @State private var address = ""
-    @State private var method = FfiAuthMethod.attended
     @State private var password = ""
 
     private var busy: Bool { model.state != .idle }
+    private var canConnect: Bool { !busy && !address.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 deviceCard
                 connectCard
-                nearbyCard
                 recentCard
             }
             .padding(16)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .background(Palette.paper.ignoresSafeArea())
         .overlay { if busy { ConnectingOverlay(state: model.state, onCancel: model.disconnect) } }
@@ -24,12 +27,23 @@ struct HomeView: View {
 
     private var deviceCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your ID").font(.headline)
-            Text(model.device.deviceId)
-                .font(.system(size: 40, weight: .black))
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                .accessibilityLabel("Device ID \(model.device.deviceId.replacingOccurrences(of: "-", with: " "))")
+            Text("Allow remote control").font(.headline)
+            Text("Your ID").foregroundStyle(Palette.inkSoft)
+            HStack {
+                Text(model.device.deviceId)
+                    .font(.system(size: 34, weight: .black))
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(1)
+                    .accessibilityLabel("Device ID \(model.device.deviceId.replacingOccurrences(of: "-", with: " "))")
+                Spacer()
+                Button {
+                    UIPasteboard.general.string = model.device.deviceId
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .accessibilityLabel("Copy device ID")
+            }
+            Text("\(model.device.name), \(platformName(model.device.platform))").fontWeight(.semibold)
             Text("iPhone and iPad can view and control other devices. Sharing this screen is not possible on iOS.")
                 .foregroundStyle(Palette.inkSoft)
         }
@@ -45,38 +59,18 @@ struct HomeView: View {
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Picker("How to sign in", selection: $method) {
-                Text("Ask").tag(FfiAuthMethod.attended)
-                Text("Password").tag(FfiAuthMethod.password)
-                Text("Trusted").tag(FfiAuthMethod.trustedDevice)
-            }
-            .pickerStyle(.segmented)
-            if method == .password {
-                SecureField("Password of the other device", text: $password)
-                    .textFieldStyle(.roundedBorder)
-            }
-            Button("Connect") {
-                let trimmed = address.trimmingCharacters(in: .whitespaces)
-                model.connect(address: trimmed, method: method, password: method == .password ? password : nil)
+            SecureField("Password (optional)", text: $password)
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.go)
+                .onSubmit { if canConnect { connect() } }
+            Text("Without a password, the other person is asked to allow it. Devices they trust connect at once.")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSoft)
+            Button(action: connect) {
+                Text("Connect").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .frame(maxWidth: .infinity)
-            .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-        .panel()
-    }
-
-    private var nearbyCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("On your network").font(.headline)
-            if model.nearby.isEmpty {
-                Text("No other CrossDesk devices found yet.").foregroundStyle(Palette.inkSoft)
-            }
-            ForEach(model.nearby) { host in
-                DeviceRow(name: host.name, detail: host.deviceId ?? host.address) {
-                    address = host.deviceId ?? host.address
-                }
-            }
+            .disabled(!canConnect)
         }
         .panel()
     }
@@ -87,39 +81,27 @@ struct HomeView: View {
             if model.saved.isEmpty {
                 Text("Devices you connect to appear here.").foregroundStyle(Palette.inkSoft)
             }
-            ForEach(model.saved, id: \.fingerprint) { host in
-                HStack {
-                    DeviceRow(name: host.name, detail: host.deviceId) {
-                        address = host.deviceId
-                        method = .trustedDevice
-                    }
-                    Button("Forget") { model.forget(host) }
+            ForEach(model.saved.prefix(Self.recentShown), id: \.fingerprint) { host in
+                let detail = "\(platformName(host.platform)) · \(timeAgo(host.lastConnectedUnix))"
+                DeviceRow(name: host.name, detail: detail) {
+                    Button("Connect") { model.connect(address: host.address) }
+                        .buttonStyle(.bordered)
+                        .disabled(busy)
                 }
             }
         }
         .panel()
     }
-}
 
-private struct DeviceRow: View {
-    let name: String
-    let detail: String
-    let onSelect: () -> Void
-
-    var body: some View {
-        Button(action: onSelect) {
-            VStack(alignment: .leading) {
-                Text(name).fontWeight(.semibold).foregroundStyle(Palette.ink)
-                Text(detail).foregroundStyle(Palette.inkSoft)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
-        }
-        .buttonStyle(.plain)
+    private func connect() {
+        model.connect(address: address.trimmingCharacters(in: .whitespaces), password: password)
+        password = ""
     }
+
+    private static let recentShown = 5
 }
 
-private struct ConnectingOverlay: View {
+struct ConnectingOverlay: View {
     let state: ViewerState
     let onCancel: () -> Void
 

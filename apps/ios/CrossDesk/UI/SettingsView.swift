@@ -30,8 +30,6 @@ struct SettingsView: View {
                 }
                 Section("About") {
                     Text("CrossDesk \(version)")
-                    Text("iPhone and iPad can view and control other devices. Sharing this screen is not possible.")
-                        .foregroundStyle(Palette.inkSoft)
                 }
             }
             .navigationTitle("Settings")

@@ -77,4 +77,15 @@ final class RemoteControlTests: XCTestCase {
         XCTAssertEqual(DeviceTarget.resolve("k7qm 2xad 4ftr", nearby: nearby, saved: []), "192.168.1.5:46464")
         XCTAssertEqual(DeviceTarget.resolve("192.168.1.9", nearby: nearby, saved: []), "192.168.1.9")
     }
+
+    func testPasswordDecidesHowToSignIn() {
+        XCTAssertEqual(authMethod(forPassword: ""), .attended)
+        XCTAssertEqual(authMethod(forPassword: "correct horse"), .password)
+    }
+
+    func testPhonesGetPhoneButtons() {
+        XCTAssertTrue(KeyMap.isPhone("android"))
+        XCTAssertFalse(KeyMap.isPhone("windows"))
+        XCTAssertEqual(KeyMap.phoneBack.evdevs, [158])
+    }
 }

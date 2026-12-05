@@ -9,9 +9,12 @@ struct RootView: View {
             if case .live(let info, let permissions) = model.state {
                 SessionView(model: model, info: info, permissions: permissions)
             } else {
+                // Same tabs as the other apps; Activity is left out because iOS cannot share its screen.
                 TabView {
                     HomeView(model: model)
-                        .tabItem { Label("Connect", systemImage: "display") }
+                        .tabItem { Label("Home", systemImage: "house") }
+                    DevicesView(model: model)
+                        .tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
                     SettingsView()
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                 }

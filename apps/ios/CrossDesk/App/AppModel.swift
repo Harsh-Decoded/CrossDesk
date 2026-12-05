@@ -8,12 +8,18 @@ enum ViewerState: Equatable {
     case live(info: FfiSessionInfo, permissions: FfiPermissions)
 }
 
+/// A password means signing in with it. Without one the other person is asked; devices they trust get in at once.
+func authMethod(forPassword password: String) -> FfiAuthMethod {
+    password.isEmpty ? .attended : .password
+}
+
 /// Connects to other devices and keeps the state the screens show.
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var state: ViewerState = .idle
     @Published private(set) var nearby: [NearbyHost] = []
     @Published private(set) var saved: [FfiSavedHost] = []
+    @Published private(set) var clipboardSync = true
     @Published var message: String?
 
     let device: FfiDevice
@@ -29,22 +35,25 @@ final class AppModel: ObservableObject {
             clipboard: PasteboardBridge()
         )
         device = core.device()
-        saved = core.savedHosts()
+        saved = savedByRecency()
         browser.onChange = { [weak self] hosts in self?.nearby = hosts }
         browser.start()
     }
 
     /// `address` may also be the device ID of a device found nearby or connected to before.
-    func connect(address typed: String, method: FfiAuthMethod, password: String?) {
+    func connect(address typed: String, password: String = "") {
         message = nil
+        clipboardSync = true
         state = .connecting(address: typed)
+        let method = authMethod(forPassword: password)
+        let secret: String? = password.isEmpty ? nil : password
         let address = DeviceTarget.resolve(typed, nearby: nearby, saved: saved)
         let listener = SessionListener(model: self, renderer: renderer)
         let core = core
         Task.detached {
             do {
                 let session = try core.connect(
-                    address: address, method: method, password: password, remember: true, listener: listener
+                    address: address, method: method, password: secret, remember: true, listener: listener
                 )
                 await self.didConnect(session)
             } catch {
@@ -62,6 +71,11 @@ final class AppModel: ObservableObject {
         session?.selectMonitor(monitorId: id)
     }
 
+    func setClipboardSync(_ enabled: Bool) {
+        session?.setClipboardSync(enabled: enabled)
+        clipboardSync = enabled
+    }
+
     func requestKeyframe() {
         session?.requestKeyframe()
     }
@@ -74,7 +88,7 @@ final class AppModel: ObservableObject {
 
     func forget(_ host: FfiSavedHost) {
         try? core.forgetSavedHost(fingerprint: host.fingerprint)
-        saved = core.savedHosts()
+        saved = savedByRecency()
     }
 
     fileprivate func handle(_ event: FfiViewerEvent) {
@@ -90,7 +104,7 @@ final class AppModel: ObservableObject {
         case .disconnected(let reason):
             session = nil
             state = .idle
-            message = "Disconnected: \(reason)"
+            message = reason
         case .clipboardReceived, .transfer:
             break
         }
@@ -105,12 +119,16 @@ final class AppModel: ObservableObject {
         session = connected
         let info = connected.info()
         state = .live(info: info, permissions: info.permissions)
-        saved = core.savedHosts()
+        saved = savedByRecency()
     }
 
     private func didFail(_ text: String) {
         state = .idle
         message = text
+    }
+
+    private func savedByRecency() -> [FfiSavedHost] {
+        core.savedHosts().sorted { $0.lastConnectedUnix > $1.lastConnectedUnix }
     }
 
     private static func dataFolder() throws -> URL {
