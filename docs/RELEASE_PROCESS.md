@@ -26,6 +26,24 @@ keytool -genkeypair -v -keystore crossdesk-release.jks -keyalg EC -groupname sec
 
 Add `ANDROID_KEYSTORE_BASE64` (the file, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as secrets. Enrol in Play App Signing.
 
+### Google Play review
+
+The host uses an AccessibilityService (`RemoteControlService`) for remote input and MediaProjection for capture, so Play reviews it more strictly.
+
+Already in place:
+- `ScreenShareService` declares `foregroundServiceType="mediaProjection"` with `FOREGROUND_SERVICE_MEDIA_PROJECTION`.
+- The accessibility service has a description of what it does; a notification shows during sessions; every session needs consent.
+- Backups exclude device keys (`data_extraction_rules.xml`).
+
+Needed before the first submission:
+- **Prominent disclosure in the app.** Before opening Accessibility settings, show a dialog that says what the service does, what it accesses and that no data is collected, with Accept and Decline. A hint and a button are not enough (`HomeScreen.kt`).
+- **Accessibility API declaration** in Play Console (App content), with a short video of the disclosure, enabling the service and a remote session. Remote control is not an accessibility tool: do not set `isAccessibilityTool`.
+- **Justify `canRetrieveWindowContent`.** It is used only to find the focused text field for typed text.
+- **Foreground service declaration** for `mediaProjection`, with a video of starting screen sharing.
+- **Data safety form** and a **privacy policy URL**.
+
+Restricted settings (Android 13+): when the APK is installed from a browser or file manager, Android blocks turning on the accessibility service until the user allows it in App info → ⋮ → Allow restricted settings. Installs from Google Play are not restricted. An app cannot lift this itself; for sideloaded installs, explain the steps and open App info for the user.
+
 ### Windows code signing
 
 SmartScreen warns about unsigned installers. Buy an OV/EV certificate or use Azure Trusted Signing and configure `bundle.windows.signCommand` in `tauri.conf.json`.
