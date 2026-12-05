@@ -42,6 +42,7 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 6. External penetration test before general availability; lawyer reviews LICENSE.
 
 ## Known gaps
+- 2026-12-05: user asked to reset `main` to one empty commit (2f13152, no shared history); its old commits live on in the work branches. GitHub cannot open a PR from the work branch into it, so code reaches main by pushing (ask first). Default branch is `claude/quirky-planck-0896kr`. Repo made public temporarily for free CI minutes.
 - iOS round-3 changes (tabs, phone buttons, clipboard toggle) are not compiled yet: CI jobs did not start on 2026-12-05 because of a GitHub billing/spending-limit block.
 - Windows secure-desktop agent never run on real Windows.
 - Wayland portal path untested (no portal in container).
