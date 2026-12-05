@@ -25,7 +25,7 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
 
 ## Next
-1. User tests the branch build on Windows + Android (session windows, input modes, codec at install), then merges and releases (bump versions).
+1. User runs Release (Actions, branch ccr-bd8d6ff8-74hs3e, version 1.1.0) and tests the build on Windows + Android (session windows, input modes, codec at install), then merges and releases (bump versions).
 2. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
 3. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
 4. iOS: archive in Xcode → TestFlight (needs Apple Developer account).
