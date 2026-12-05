@@ -34,7 +34,7 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
 
 ## Next
-1. User runs Release (Actions, branch ccr-bd8d6ff8-74hs3e, next version) and tests round 3 on Windows 10 + Android: picture from the PC on the phone, phone buttons from the PC, clipboard off, autostart, keyboard/status bar in the Android session. Then merge and release.
+1. User runs Release (Actions, branch ccr-bd8d6ff8-74hs3e, version 1.2.0) and tests round 3 on Windows 10 + Android: picture from the PC on the phone, phone buttons from the PC, clipboard off, autostart, keyboard/status bar in the Android session. Then merge and release.
 2. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
 3. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
 4. iOS: archive in Xcode → TestFlight (needs Apple Developer account).
