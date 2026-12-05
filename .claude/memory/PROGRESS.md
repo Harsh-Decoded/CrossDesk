@@ -47,6 +47,7 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 7. External penetration test before general availability; lawyer reviews LICENSE.
 
 ## Known gaps
+- Internet use: no rendezvous/relay yet (YAGNI in blueprint). Device ID only resolves LAN-discovered or saved devices. ADR-012 (uncommitted, 2026-12-05): keep native UIs, move text/logic/tokens into the core.
 - Windows secure-desktop agent never run on real Windows.
 - Wayland portal path untested (no portal in container).
 - Auto-update and attestations do not work while the repo is private (make it public or host releases elsewhere).
