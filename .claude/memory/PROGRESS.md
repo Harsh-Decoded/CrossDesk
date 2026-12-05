@@ -3,11 +3,12 @@
 Last updated: 2026-12-05 (session 3)
 
 ## State
-v1.0.0 released (user confirmed; GitHub API still showed the release as draft on 2026-12-05). Signing secrets are in GitHub (updater key, Android keystore).
+- v1.0.0 released (user confirmed). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.2.0. Signing secrets are in GitHub (updater key, Android keystore).
+- Repository (2026-12-05): made **public** temporarily because Actions jobs were blocked by a GitHub billing/spending limit; the user may make it private again. `main` is one empty commit (2f13152, no shared history, user's request); all code is on `ccr-bd8d6ff8-74hs3e` (and the older `claude/quirky-planck-0896kr`). Default branch is `main`, so Release is hidden in Actions until the default is switched to the work branch.
 
-Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test (Windows 10 PC + Android phone), not released yet:
+Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's first real test, Windows 10 PC + Android phone):
 - Host announces session end before capture cleanup (live banner stayed after disconnect).
-- Android viewer: MediaCodec callback mode (black screen when the Windows screen was still), TextureView, Mouse/Touch input modes, pinch zoom, cursor follow, extra keys bar (sticky Ctrl/Alt/Shift/Win, F1–F12...), shortcuts menu, Backspace fix, bottom tabs (Connect/Share/Settings), dark mode, connect by device ID, versionCode = GITHUB_RUN_NUMBER.
+- Android viewer: MediaCodec callback mode (black screen when the Windows screen was still), TextureView, Mouse/Touch input modes, pinch zoom, cursor follow, extra keys bar (sticky Ctrl/Alt/Shift/Win, F1–F12...), shortcuts menu, Backspace fix, bottom tabs (replaced in round 3), dark mode, connect by device ID, versionCode = GITHUB_RUN_NUMBER.
 - Desktop: one window per session, own title bar + heartbeat watchdog (system title bar returns if the page hangs), icon toolbar (lucide-react) floating in full screen, light/dark/system theme, sidebar, connect by device ID, tray tooltip/menu with ID and all IPs, picture no longer overflows for tall screens.
 - Installers fetch Cisco OpenH264 (`crossdesk-desktop --fetch-codec <dir>`; NSIS, MSI, deb postinst); app falls back to first-use download.
 - iOS: same input modes, keys bar, toolbar, dark mode, Settings tab, device ID from Bonjour TXT `fp` (new FFI `device_id_for_fingerprint`). Only CI can build iOS.
@@ -20,6 +21,9 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
   - Phone hosts: viewers show Back/Home/Recent apps and phone actions (evdev 158/172/580/444/152/116/99); the Android host maps them to global actions.
   - Android session: safe-drawing insets (status bar shows while the keyboard is open; camera cutout), keyboard button follows the IME, clipboard switch, day/night window theme.
   - Readable reasons and activity records from the core (`CloseReason::describe`, `AuditRecord::title`); FFI `host_config`, `save_host_config`, `audit_log`.
+  - Android code: `HostViewModel` (host settings, password, trusted, sessions, activity), screens `HomeScreen`, `DevicesScreen`, `ActivityScreen`, `SettingsScreen`, `PasswordDialog`, `HostUi` (banner, Manage sheet, consent), `session/PhoneNavBar`. iOS: `DevicesView`, `DeviceRow.swift`, phone nav bar in `SessionView`.
+  - Manage list closes when everyone has left (desktop + Android), so it does not reopen for the next person.
+  - Mobile apps do not ship OpenH264, so their About has no Cisco line (desktop keeps it).
 
 ## Done
 - Rust workspace: domain, protocol, security, transport, application, storage, discovery, media, platform, ffi + desktop backend. 166 tests, clippy clean (Linux + `x86_64-pc-windows-gnu`), `cargo deny check` green.
@@ -34,15 +38,15 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
 
 ## Next
-1. Release 1.2.0 is built (draft, 2026-12-05). User tests round 3 on Windows 10 + Android: picture from the PC on the phone, phone buttons from the PC, clipboard off, autostart, keyboard/status bar in the Android session. Then merge and release.
-2. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
-3. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
-4. iOS: archive in Xcode → TestFlight (needs Apple Developer account).
-5. SonarQube Cloud account + SONAR_TOKEN.
-6. External penetration test before general availability; lawyer reviews LICENSE.
+1. User tests the 1.2.0 draft on Windows 10 + Android: picture from the PC on the phone, phone buttons from the PC, clipboard off, autostart, keyboard/status bar in the Android session. Then publish, and bring the code into `main` (push, after asking).
+2. User fixes GitHub billing (CI will not run while the repo is private otherwise).
+3. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
+4. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
+5. iOS: archive in Xcode → TestFlight (needs Apple Developer account).
+6. SonarQube Cloud account + SONAR_TOKEN.
+7. External penetration test before general availability; lawyer reviews LICENSE.
 
 ## Known gaps
-- 2026-12-05: user asked to reset `main` to one empty commit (2f13152, no shared history); its old commits live on in the work branches. GitHub cannot open a PR from the work branch into it, so code reaches main by pushing (ask first). Default branch is `claude/quirky-planck-0896kr`. Repo made public temporarily for free CI minutes.
 - Windows secure-desktop agent never run on real Windows.
 - Wayland portal path untested (no portal in container).
 - Auto-update and attestations do not work while the repo is private (make it public or host releases elsewhere).

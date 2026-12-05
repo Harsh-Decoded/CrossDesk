@@ -38,3 +38,11 @@
 - Settings that say "applied right away" must save on change; show the real OS state (autostart) and any error.
 - Android: hiding the system bars does not keep them hidden while the keyboard is open. Pad full-screen content with safe-drawing insets (also covers camera cutouts) and keep UI state such as "keyboard open" in sync with the real IME insets.
 - Look for a reported bug on every platform and fix the cause in the shared code where it lives (hardcoded host config on Android was the same clipboard bug).
+- CI jobs that fail in a few seconds with "recent account payments have failed" were never started: a billing block, not a code failure. Do not debug the code; tell the user.
+- A cloud session gets 403 on re-running jobs and on workflow_dispatch. Only a push starts CI; the user re-runs or starts Release in the Actions tab.
+- The Actions tab lists only workflows present on the default branch. An empty default branch hides Release.
+- Gradle "plugin was not found" on CI with unchanged build files is a download hiccup: re-run the failed job before changing anything.
+- Compose: in a `LaunchedEffect` keyed on a message, clear the message only after `showSnackbar` returns; clearing first restarts the effect and cancels the snackbar.
+- React lint forbids setState inside an effect; to reset state when data changes (e.g. close a dialog when its list empties), adjust it during render.
+- An "open" flag for a dialog or sheet whose content can vanish must be reset when the content goes, or it reappears by itself later.
+

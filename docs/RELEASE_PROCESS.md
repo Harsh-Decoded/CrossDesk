@@ -39,13 +39,14 @@ Apple Developer Program membership, App Store Connect record `com.crossdesk.ios`
 While the repository is private:
 - **Auto-update does not work.** Installed apps fetch `latest.json` from GitHub without signing in, which a private repository refuses. Make the repository public, or host the release files on a public server and change `plugins.updater.endpoints`.
 - **Build attestations are skipped.** GitHub stores them only for public repositories or organization plans. The workflow turns them on automatically once the repository is public.
+- **Actions minutes are billed.** If a payment fails or the spending limit is reached, every job fails within seconds with "recent account payments have failed or your spending limit needs to be increased". That is not a code failure: fix billing, or make the repository public (standard runners are free there), then re-run.
 
 ## Cutting a release
 
 1. Set the same version in the five files above.
 2. Run the manual checklist in [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 3. Start the Release workflow, either way:
-   - GitHub → **Actions** → **Release** → **Run workflow**, enter the version (for example `1.2.3`). The workflow creates the tag.
+   - GitHub → **Actions** → **Release** → **Run workflow**, choose the branch, enter the version (for example `1.2.3`). The workflow creates the tag. GitHub lists only workflows that exist on the **default branch**: if Release is missing (for example while `main` is empty), make the branch that has `release.yml` the default (Settings → General → Default branch), run it, then switch back.
    - Or push a tag from your computer: `git tag v1.2.3 && git push origin v1.2.3`.
 
    The workflow stops at once if the version does not match the app.
@@ -60,6 +61,8 @@ If a run fails after the draft was created, delete the draft before running agai
 | Version | Date | Notes |
 | --- | --- | --- |
 | 1.0.0 | 2026-12-04 | First release (draft built; Windows, Linux, Android). |
+| 1.1.0 | 2026-12-05 | Session windows, input modes for phones, codec fetched at install (draft built). |
+| 1.2.0 | 2026-12-05 | Picture on Windows 10, clipboard off really off, autostart, same pages on every app, phone buttons (draft built). |
 
 ## Verifying a download
 
