@@ -17,6 +17,10 @@ See and control your own Windows, Linux and Android devices from any of them, or
 
 Download the installer for your system from the repository's **Releases** page: `.msi` or `-setup.exe` for Windows, `.deb` or `.AppImage` for Ubuntu, `.apk` for Android. iPhone and iPad builds go through TestFlight. Releases are built by the Release workflow ([docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)).
 
+The Windows and Ubuntu installers also fetch the video codec from Cisco (see below), so CrossDesk works offline afterwards.
+
+**Android says "App not installed"**: an older CrossDesk signed with a different key (for example a debug build) is still installed. Uninstall it, then install the new `.apk`. If Google Play Protect warns about an unknown app, choose **More details → Install anyway**: CrossDesk asks for Accessibility access to let you control the phone, which Play Protect flags for apps from outside the Play Store.
+
 ## Repository
 
 ```
@@ -42,7 +46,7 @@ cargo test --workspace
 cd apps/desktop && pnpm install && pnpm tauri dev
 ```
 
-CrossDesk uses the OpenH264 Video Codec provided by Cisco Systems, Inc., downloaded from Cisco on first use.
+CrossDesk uses the OpenH264 Video Codec provided by Cisco Systems, Inc. Cisco's licence only covers copies downloaded from Cisco, so the installers fetch it during installation; the app fetches it on first use if that did not work (AppImage, no internet while installing).
 
 Android, iOS and release builds: see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) and [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md).
 

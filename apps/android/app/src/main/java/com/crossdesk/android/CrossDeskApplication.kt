@@ -13,6 +13,8 @@ class CrossDeskApplication : Application() {
         CrossDeskCore(filesDir.absolutePath, deviceName(), AndroidClipboard(this))
     }
 
+    val preferences: AppPreferences by lazy { AppPreferences(this) }
+
     private var multicastLock: WifiManager.MulticastLock? = null
 
     override fun onCreate() {
@@ -31,3 +33,6 @@ class CrossDeskApplication : Application() {
 
 val Context.crossDesk: CrossDeskCore
     get() = (applicationContext as CrossDeskApplication).core
+
+val Context.appPreferences: AppPreferences
+    get() = (applicationContext as CrossDeskApplication).preferences

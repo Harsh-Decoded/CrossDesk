@@ -30,7 +30,8 @@ android {
         applicationId = "com.crossdesk.android"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
+        // Every release build needs a higher number than the last, or Android refuses to update.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

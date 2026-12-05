@@ -2,8 +2,82 @@ package com.crossdesk.android.viewer
 
 import android.view.KeyEvent
 
+/** A key the phone keyboard does not have, sent from the extra keys bar. */
+data class RemoteKey(
+    val label: String,
+    val evdev: Int,
+)
+
+/** A shortcut the remote computer understands, e.g. Ctrl+Alt+Del. */
+data class Shortcut(
+    val label: String,
+    val evdevs: List<Int>,
+)
+
+/** Keys that stay held for the next key press, like Ctrl on the extra keys bar. */
+enum class ModifierKey(
+    val label: String,
+    val evdev: Int,
+) {
+    CTRL("Ctrl", 29),
+    ALT("Alt", 56),
+    SHIFT("Shift", 42),
+    WIN("Win", 125),
+}
+
 /** Hardware keyboard keys to Linux evdev codes, the key format CDRP uses. */
 object KeyMap {
+    const val BACKSPACE = 14
+    const val ENTER = 28
+
+    val extraKeys =
+        listOf(
+            RemoteKey("Esc", 1),
+            RemoteKey("Tab", 15),
+            RemoteKey("↑", 103),
+            RemoteKey("↓", 108),
+            RemoteKey("←", 105),
+            RemoteKey("→", 106),
+            RemoteKey("Home", 102),
+            RemoteKey("End", 107),
+            RemoteKey("PgUp", 104),
+            RemoteKey("PgDn", 109),
+            RemoteKey("Ins", 110),
+            RemoteKey("Del", 111),
+            RemoteKey("PrtSc", 99),
+        ) + (1..12).map { number -> RemoteKey("F$number", functionKey(number)) }
+
+    val shortcuts =
+        listOf(
+            Shortcut("Ctrl+Alt+Del", listOf(29, 56, 111)),
+            Shortcut("Task Manager (Ctrl+Shift+Esc)", listOf(29, 42, 1)),
+            Shortcut("Switch windows (Alt+Tab)", listOf(56, 15)),
+            Shortcut("Close window (Alt+F4)", listOf(56, 62)),
+            Shortcut("Start menu (Win)", listOf(125)),
+            Shortcut("Show desktop (Win+D)", listOf(125, 32)),
+            Shortcut("Lock (Win+L)", listOf(125, 38)),
+            Shortcut("Copy (Ctrl+C)", listOf(29, 46)),
+            Shortcut("Paste (Ctrl+V)", listOf(29, 47)),
+        )
+
+    private fun functionKey(number: Int): Int =
+        when (number) {
+            11 -> 87
+            12 -> 88
+            else -> 58 + number
+        }
+
+    /** Letters and digits typed while Ctrl or Alt is held must be sent as keys, not text. */
+    fun charToEvdev(char: Char): Int? =
+        when (char) {
+            in 'a'..'z' -> letterCodes[LETTERS.indexOf(char.uppercaseChar())]
+            in 'A'..'Z' -> letterCodes[LETTERS.indexOf(char)]
+            '0' -> 11
+            in '1'..'9' -> char - '1' + 2
+            ' ' -> 57
+            else -> null
+        }
+
     private const val LETTERS = "QWERTYUIOPASDFGHJKLZXCVBNM"
     private val letterCodes = listOf(16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 50)
 
@@ -44,7 +118,14 @@ object KeyMap {
             KeyEvent.KEYCODE_FORWARD_DEL to 111,
             KeyEvent.KEYCODE_META_LEFT to 125,
             KeyEvent.KEYCODE_META_RIGHT to 126,
+            KeyEvent.KEYCODE_SYSRQ to 99,
         )
+
+    /** Letters, digits and space arrive through the text field; other keys go as key presses. */
+    fun isText(keyCode: Int): Boolean =
+        keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ||
+            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
+            keyCode == KeyEvent.KEYCODE_SPACE
 
     fun toEvdev(keyCode: Int): Int? =
         when (keyCode) {

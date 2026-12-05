@@ -107,8 +107,9 @@ class ViewerViewModel(
     ) {
         _message.value = null
         _state.value = ViewerState.Connecting(address)
+        val target = DeviceTarget.resolve(address, _nearby.value, _saved.value)
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { core.connect(address, method, password, true, listener) }
+            runCatching { core.connect(target, method, password, true, listener) }
                 .onSuccess { connected ->
                     if (_state.value == ViewerState.Idle) {
                         // The person cancelled while we were waiting.
@@ -129,6 +130,10 @@ class ViewerViewModel(
     /** Never blocks: the core queues the event. Called in order so clicks are not reordered. */
     fun send(event: FfiInputEvent) {
         runCatching { session?.sendInput(event) }
+    }
+
+    fun selectMonitor(id: UInt) {
+        session?.selectMonitor(id)
     }
 
     fun requestKeyframe() {

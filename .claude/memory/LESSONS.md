@@ -27,3 +27,9 @@
 
 - Windows IPv6 sockets are IPv6-only by default: bind QUIC with socket2 and set_only_v6(false), or IPv4 peers cannot connect.
 - This session cannot push tags or write GitHub API refs: releases start from the Actions tab (workflow_dispatch) and the workflow creates the tag.
+- Android MediaCodec in sync mode with `dequeueOutputBuffer(info, 0)` right after queueing never shows the last frame; hosts send nothing while the screen is still, so the viewer stays black. Use callback mode.
+- CSS grid `1fr` rows are `minmax(auto, 1fr)`: a large canvas grows the row past the window. Use `minmax(0, 1fr)`.
+- Compose `graphicsLayer` transforms do not move a SurfaceView's content; use TextureView (or size the view itself) for zoom.
+- Report state changes (session ended) to the UI before slow cleanup, never after it.
+- Tauri: create windows from async commands; a window label can be used to bind per-window state (pending connect requests) so secrets never go through URLs.
+- Maven Central may answer 429 to the container; retry the Gradle build after a short wait.

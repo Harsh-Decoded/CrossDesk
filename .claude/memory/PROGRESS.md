@@ -1,9 +1,16 @@
 # Progress
 
-Last updated: 2026-12-05
+Last updated: 2026-12-05 (session 2)
 
 ## State
-v1.0.0 draft release exists on GitHub (Windows MSI + NSIS with `crossdesk-service.exe`, Linux deb + AppImage, signed Android APK + AAB, SBOM, `latest.json`). All CI jobs green on Linux, Windows, Android, iOS. Signing secrets are in GitHub (updater key, Android keystore).
+v1.0.0 released (user confirmed; GitHub API still showed the release as draft on 2026-12-05). Signing secrets are in GitHub (updater key, Android keystore).
+
+Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test (Windows 10 PC + Android phone), not released yet:
+- Host announces session end before capture cleanup (live banner stayed after disconnect).
+- Android viewer: MediaCodec callback mode (black screen when the Windows screen was still), TextureView, Mouse/Touch input modes, pinch zoom, cursor follow, extra keys bar (sticky Ctrl/Alt/Shift/Win, F1–F12...), shortcuts menu, Backspace fix, bottom tabs (Connect/Share/Settings), dark mode, connect by device ID, versionCode = GITHUB_RUN_NUMBER.
+- Desktop: one window per session, own title bar + heartbeat watchdog (system title bar returns if the page hangs), icon toolbar (lucide-react) floating in full screen, light/dark/system theme, sidebar, connect by device ID, tray tooltip/menu with ID and all IPs, picture no longer overflows for tall screens.
+- Installers fetch Cisco OpenH264 (`crossdesk-desktop --fetch-codec <dir>`; NSIS, MSI, deb postinst); app falls back to first-use download.
+- iOS: same input modes, keys bar, toolbar, dark mode, Settings tab, device ID from Bonjour TXT `fp` (new FFI `device_id_for_fingerprint`). Only CI can build iOS.
 
 ## Done
 - Rust workspace: domain, protocol, security, transport, application, storage, discovery, media, platform, ffi + desktop backend. 166 tests, clippy clean (Linux + `x86_64-pc-windows-gnu`), `cargo deny check` green.
@@ -18,7 +25,7 @@ v1.0.0 draft release exists on GitHub (Windows MSI + NSIS with `crossdesk-servic
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
 
 ## Next
-1. User publishes draft v1.0.0.
+1. User tests the branch build on Windows + Android (session windows, input modes, codec at install), then merges and releases (bump versions).
 2. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
 3. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
 4. iOS: archive in Xcode → TestFlight (needs Apple Developer account).

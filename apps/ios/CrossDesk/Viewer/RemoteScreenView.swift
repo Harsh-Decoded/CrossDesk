@@ -3,25 +3,32 @@ import SwiftUI
 import UIKit
 
 /// Shows the remote screen and turns touches and keys into remote mouse and keyboard input.
-/// Tap = left click, long press = right click, one-finger drag = left drag,
-/// two-finger vertical drag = scroll.
-final class RemoteScreenView: UIView, UIKeyInput {
+/// What each gesture means is decided by `RemoteInputController`.
+final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     var send: (FfiInputEvent) -> Void = { _ in }
-    var remoteSize = CGSize(width: 16, height: 9)
+    var keys: SpecialKeys?
     var canControl = false
+    var remoteSize = CGSize(width: 16, height: 9) {
+        didSet { if remoteSize != oldValue { setNeedsLayout() } }
+    }
+    let controller: RemoteInputController
 
     private let videoLayer: AVSampleBufferDisplayLayer
-    private var scrollCarry: CGFloat = 0
-    private static let scrollStep: CGFloat = 40
+    private let cursorLayer = CAShapeLayer()
+    private var pinching = false
 
-    init(videoLayer: AVSampleBufferDisplayLayer) {
+    init(videoLayer: AVSampleBufferDisplayLayer, controller: RemoteInputController) {
         self.videoLayer = videoLayer
+        self.controller = controller
         super.init(frame: .zero)
         backgroundColor = .black
+        clipsToBounds = true
         layer.addSublayer(videoLayer)
+        setUpCursor()
         addGestures()
         isAccessibilityElement = true
         accessibilityLabel = "Remote screen"
+        controller.onChange = { [weak self] in self?.redraw() }
     }
 
     @available(*, unavailable)
@@ -31,74 +38,115 @@ final class RemoteScreenView: UIView, UIKeyInput {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        videoLayer.frame = bounds
+        controller.layout(view: bounds.size, remote: remoteSize)
     }
 
-    private var picture: CGRect {
-        RemoteGeometry.fit(view: bounds.size, picture: remoteSize)
+    /// Places the zoomed picture and the cursor without animation.
+    private func redraw() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        videoLayer.frame = controller.viewport.shownPicture
+        let showCursor = canControl && controller.mode == .mouse
+        cursorLayer.isHidden = !showCursor
+        cursorLayer.position = controller.viewport.remoteToView(controller.cursor)
+        CATransaction.commit()
     }
 
-    private func move(to point: CGPoint) {
-        let remote = RemoteGeometry.toRemote(point, in: picture)
-        send(.pointer(x: remote.x, y: remote.y))
-    }
-
-    private func click(_ button: FfiMouseButton) {
-        send(.button(button: button, pressed: true))
-        send(.button(button: button, pressed: false))
+    private func setUpCursor() {
+        let arrow = UIBezierPath()
+        let points: [(CGFloat, CGFloat)] = [(0, 0), (0, 17), (4.5, 13), (7.5, 19.5), (10, 18.5), (7, 12), (12.5, 12)]
+        for (index, point) in points.enumerated() {
+            let location = CGPoint(x: point.0, y: point.1)
+            if index == 0 { arrow.move(to: location) } else { arrow.addLine(to: location) }
+        }
+        arrow.close()
+        cursorLayer.path = arrow.cgPath
+        cursorLayer.fillColor = UIColor.white.cgColor
+        cursorLayer.strokeColor = UIColor.black.cgColor
+        cursorLayer.lineWidth = 1.5
+        cursorLayer.anchorPoint = .zero
+        cursorLayer.bounds = CGRect(x: 0, y: 0, width: 13, height: 20)
+        layer.addSublayer(cursorLayer)
     }
 
     // MARK: Touch
 
     private func addGestures() {
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPressed)))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        let twoFingerTap = UITapGestureRecognizer(target: self, action: #selector(twoFingerTapped))
+        twoFingerTap.numberOfTouchesRequired = 2
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(longPressed))
+        longPress.delegate = self
 
         let drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
         drag.maximumNumberOfTouches = 1
-        addGestureRecognizer(drag)
-
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
         scroll.minimumNumberOfTouches = 2
         scroll.maximumNumberOfTouches = 2
-        addGestureRecognizer(scroll)
+        scroll.delegate = self
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        pinch.delegate = self
+
+        [tap, twoFingerTap, longPress, drag, scroll, pinch].forEach(addGestureRecognizer)
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        // A long press may turn into a drag; pinching may also move the picture.
+        true
     }
 
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
         guard canControl else { return }
-        move(to: gesture.location(in: self))
-        click(.left)
+        controller.tap(at: gesture.location(in: self))
+    }
+
+    @objc private func twoFingerTapped(_ gesture: UITapGestureRecognizer) {
+        guard canControl else { return }
+        controller.twoFingerTap()
     }
 
     @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard canControl, gesture.state == .began else { return }
-        move(to: gesture.location(in: self))
-        click(.right)
+        guard canControl else { return }
+        switch gesture.state {
+        case .began:
+            controller.longPress(at: gesture.location(in: self))
+        case .ended, .cancelled:
+            controller.dragEnd()
+        default:
+            break
+        }
     }
 
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
         guard canControl else { return }
-        move(to: gesture.location(in: self))
+        let point = gesture.location(in: self)
         switch gesture.state {
         case .began:
-            send(.button(button: .left, pressed: true))
+            controller.dragStart(at: point)
+        case .changed:
+            controller.drag(to: point, by: gesture.translation(in: self))
+            gesture.setTranslation(.zero, in: self)
         case .ended, .cancelled, .failed:
-            send(.button(button: .left, pressed: false))
+            controller.dragEnd()
         default:
             break
         }
     }
 
     @objc private func scrolled(_ gesture: UIPanGestureRecognizer) {
-        guard canControl else { return }
-        if gesture.state == .began { scrollCarry = 0 }
-        scrollCarry += gesture.translation(in: self).y
+        guard canControl, !pinching else { return }
+        controller.scroll(by: gesture.translation(in: self).y)
         gesture.setTranslation(.zero, in: self)
-        while abs(scrollCarry) >= Self.scrollStep {
-            // Fingers moving up scroll the page down, like on a touchpad.
-            send(.wheel(dx: 0, dy: scrollCarry < 0 ? 1 : -1))
-            scrollCarry += scrollCarry < 0 ? Self.scrollStep : -Self.scrollStep
-        }
+    }
+
+    @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
+        pinching = gesture.state == .began || gesture.state == .changed
+        guard gesture.state == .changed else { return }
+        controller.pinch(by: gesture.scale, around: gesture.location(in: self), pan: .zero)
+        gesture.scale = 1
     }
 
     // MARK: Keyboard
@@ -115,20 +163,30 @@ final class RemoteScreenView: UIView, UIKeyInput {
     var spellCheckingType: UITextSpellCheckingType = .no
 
     func insertText(_ text: String) {
-        if text == "\n" {
-            pressKey(28)
-        } else {
-            send(.text(text: text))
+        for character in text {
+            let evdev = KeyMap.evdev(forCharacter: character)
+            if character == "\n" {
+                press(KeyMap.enter)
+            } else if let keys, keys.hasHeldModifiers, let evdev {
+                // Ctrl or Alt is held on the extra keys bar: send a real key press.
+                keys.press(evdev)
+            } else {
+                send(.text(text: String(character)))
+            }
         }
     }
 
     func deleteBackward() {
-        pressKey(14)
+        press(KeyMap.backspace)
     }
 
-    private func pressKey(_ evdev: UInt32) {
-        send(.key(evdev: evdev, pressed: true))
-        send(.key(evdev: evdev, pressed: false))
+    private func press(_ evdev: UInt32) {
+        if let keys {
+            keys.press(evdev)
+        } else {
+            send(.key(evdev: evdev, pressed: true))
+            send(.key(evdev: evdev, pressed: false))
+        }
     }
 
     /// Hardware keys go as real key presses so shortcuts like Ctrl+C work on the remote side.
@@ -161,19 +219,23 @@ final class RemoteScreenView: UIView, UIKeyInput {
 
 struct RemoteScreen: UIViewRepresentable {
     let model: AppModel
+    let controller: RemoteInputController
+    let keys: SpecialKeys
     let remoteSize: CGSize
     let canControl: Bool
     let keyboardVisible: Bool
 
     func makeUIView(context: Context) -> RemoteScreenView {
-        let view = RemoteScreenView(videoLayer: model.renderer.layer)
+        let view = RemoteScreenView(videoLayer: model.renderer.layer, controller: controller)
         view.send = { [weak model] event in model?.send(event) }
+        view.keys = keys
         return view
     }
 
     func updateUIView(_ view: RemoteScreenView, context: Context) {
         view.remoteSize = remoteSize
         view.canControl = canControl
+        view.setNeedsLayout()
         if keyboardVisible && canControl {
             if !view.isFirstResponder { view.becomeFirstResponder() }
         } else if view.isFirstResponder {

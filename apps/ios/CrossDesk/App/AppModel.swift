@@ -34,9 +34,11 @@ final class AppModel: ObservableObject {
         browser.start()
     }
 
-    func connect(address: String, method: FfiAuthMethod, password: String?) {
+    /// `address` may also be the device ID of a device found nearby or connected to before.
+    func connect(address typed: String, method: FfiAuthMethod, password: String?) {
         message = nil
-        state = .connecting(address: address)
+        state = .connecting(address: typed)
+        let address = DeviceTarget.resolve(typed, nearby: nearby, saved: saved)
         let listener = SessionListener(model: self, renderer: renderer)
         let core = core
         Task.detached {
@@ -54,6 +56,10 @@ final class AppModel: ObservableObject {
     func send(_ event: FfiInputEvent) {
         // Never blocks: the core queues the event, so calling in order keeps clicks in order.
         _ = try? session?.sendInput(event: event)
+    }
+
+    func selectMonitor(_ id: UInt32) {
+        session?.selectMonitor(monitorId: id)
     }
 
     func requestKeyframe() {

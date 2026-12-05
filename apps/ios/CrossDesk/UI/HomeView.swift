@@ -24,7 +24,7 @@ struct HomeView: View {
 
     private var deviceCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("This device").font(.headline)
+            Text("Your ID").font(.headline)
             Text(model.device.deviceId)
                 .font(.system(size: 40, weight: .black))
                 .minimumScaleFactor(0.5)
@@ -38,8 +38,9 @@ struct HomeView: View {
 
     private var connectCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Connect to another device").font(.headline)
-            TextField("Address, for example 192.168.1.31", text: $address)
+            Text("Control a remote device").font(.headline)
+            TextField("Device ID or address", text: $address)
+                .font(.title3.weight(.semibold))
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -59,6 +60,7 @@ struct HomeView: View {
                 model.connect(address: trimmed, method: method, password: method == .password ? password : nil)
             }
             .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
             .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .panel()
@@ -71,8 +73,8 @@ struct HomeView: View {
                 Text("No other CrossDesk devices found yet.").foregroundStyle(Palette.inkSoft)
             }
             ForEach(model.nearby) { host in
-                DeviceRow(name: host.name, detail: host.address) {
-                    address = host.address
+                DeviceRow(name: host.name, detail: host.deviceId ?? host.address) {
+                    address = host.deviceId ?? host.address
                 }
             }
         }
@@ -87,8 +89,8 @@ struct HomeView: View {
             }
             ForEach(model.saved, id: \.fingerprint) { host in
                 HStack {
-                    DeviceRow(name: host.name, detail: host.address) {
-                        address = host.address
+                    DeviceRow(name: host.name, detail: host.deviceId) {
+                        address = host.deviceId
                         method = .trustedDevice
                     }
                     Button("Forget") { model.forget(host) }
@@ -134,7 +136,7 @@ private struct ConnectingOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea()
+            Color.black.opacity(0.45).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
                 Text("Connecting").font(.headline)
                 Text(text)

@@ -5,6 +5,8 @@ struct NearbyHost: Identifiable, Hashable {
     let id: String
     let name: String
     let address: String
+    /// The short ID people type, when the device announced its fingerprint.
+    let deviceId: String?
 }
 
 /// Finds CrossDesk devices on the local network with Bonjour (`_cdrp._udp`).
@@ -36,13 +38,15 @@ final class NearbyBrowser {
             guard let service = serviceName(result.endpoint), hosts[service] == nil, resolving[service] == nil else {
                 continue
             }
-            resolve(service: service, displayName: displayName(result) ?? service, endpoint: result.endpoint)
+            resolve(service: service, record: record(result), endpoint: result.endpoint)
         }
         publish()
     }
 
     /// Opening a UDP "connection" resolves the service to an IPv4 address without sending anything.
-    private func resolve(service: String, displayName: String, endpoint: NWEndpoint) {
+    private func resolve(service: String, record: NWTXTRecord?, endpoint: NWEndpoint) {
+        let displayName = record?["name"] ?? service
+        let deviceId = record?["fp"].flatMap { deviceIdForFingerprint(fingerprint: $0) }
         let parameters = NWParameters.udp
         if let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
             ip.version = .v4
@@ -54,7 +58,9 @@ final class NearbyBrowser {
             case .ready:
                 if case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint,
                    case .ipv4(let address) = host {
-                    hosts[service] = NearbyHost(id: service, name: displayName, address: "\(address):\(port.rawValue)")
+                    hosts[service] = NearbyHost(
+                        id: service, name: displayName, address: "\(address):\(port.rawValue)", deviceId: deviceId
+                    )
                     publish()
                 }
                 finish(service)
@@ -81,8 +87,8 @@ final class NearbyBrowser {
         return nil
     }
 
-    private func displayName(_ result: NWBrowser.Result) -> String? {
-        if case .bonjour(let record) = result.metadata { return record["name"] }
+    private func record(_ result: NWBrowser.Result) -> NWTXTRecord? {
+        if case .bonjour(let record) = result.metadata { return record }
         return nil
     }
 }

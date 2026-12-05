@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,8 +52,11 @@ fun LiveBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = CrossDeskColors.Ink)
-        Button(onClick = onEndAll) { Text(if (sessions.size > 1) "End all" else "End session") }
+        Text(text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = CrossDeskColors.OnLive)
+        Button(
+            onClick = onEndAll,
+            colors = ButtonDefaults.buttonColors(containerColor = CrossDeskColors.OnLive, contentColor = CrossDeskColors.Live),
+        ) { Text(if (sessions.size > 1) "End all" else "End session") }
     }
 }
 
@@ -75,7 +79,7 @@ fun ConsentDialog(
                 Text("Device ${request.viewer.deviceId}, from ${request.address}")
                 Text("The other person should see the same code:")
                 Text(request.shortAuthCode, fontSize = 40.sp, fontWeight = FontWeight.Black)
-                Text("If the codes differ, decline.", color = CrossDeskColors.InkSoft)
+                Hint("If the codes differ, decline.")
                 CheckRow("Let them tap and type", allowControl) { allowControl = it }
                 CheckRow("Let this device connect later without asking", trust) { trust = it }
             }

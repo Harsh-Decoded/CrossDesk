@@ -34,7 +34,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | Port | Purpose | Adapters |
 | --- | --- | --- |
 | `Dialer`, `Listener`, `PeerConnection` | QUIC connections with a verified peer key | `cdrp-transport` |
-| `VideoSourceFactory`, `VideoSource` | Encoded frames of one monitor | Capture + Cisco OpenH264, downloaded on first use (desktop), MediaProjection + MediaCodec (Android) |
+| `VideoSourceFactory`, `VideoSource` | Encoded frames of one monitor | Capture + Cisco OpenH264, fetched by the installer or on first use (desktop), MediaProjection + MediaCodec (Android) |
 | `InputInjector` | Inject mouse, keys and text | SendInput, XTEST, RemoteDesktop portal, Android accessibility |
 | `ClipboardPort` | Read and write clipboard text | arboard, Android and iOS bridges |
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |

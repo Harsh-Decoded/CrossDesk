@@ -19,11 +19,11 @@ Newer codecs are not universally hardware-accelerated on our minimum OS versions
 
 ## Decision
 
-H.264 Constrained Baseline, Annex-B, no B-frames. Desktop encodes with Cisco's prebuilt OpenH264, downloaded from Cisco on first use and hash-checked before loading; Android uses MediaCodec; viewers decode with WebCodecs, MediaCodec or VideoToolbox.
+H.264 Constrained Baseline, Annex-B, no B-frames. Desktop encodes with Cisco's prebuilt OpenH264, downloaded from Cisco by the installer (fallback: on first use) and hash-checked before loading; Android uses MediaCodec; viewers decode with WebCodecs, MediaCodec or VideoToolbox.
 
 ## Consequences
 
-Universal hardware support. Cisco covers H.264 royalties for its binary; the first desktop session needs internet access once (see DEPENDENCY_POLICY).
+Universal hardware support. Cisco covers H.264 royalties for its binary; installing (or, failing that, the first desktop session) needs internet access once (see DEPENDENCY_POLICY).
 
 ## Security implications
 

@@ -1,3 +1,32 @@
+/// A key the phone keyboard does not have, sent from the extra keys bar.
+struct RemoteKey: Hashable {
+    let label: String
+    let evdev: UInt32
+}
+
+/// A shortcut the remote computer understands, e.g. Ctrl+Alt+Del.
+struct Shortcut: Hashable {
+    let label: String
+    let evdevs: [UInt32]
+}
+
+/// Keys that stay held for the next key press, like Ctrl on the extra keys bar.
+enum ModifierKey: String, CaseIterable {
+    case ctrl = "Ctrl"
+    case alt = "Alt"
+    case shift = "Shift"
+    case win = "Win"
+
+    var evdev: UInt32 {
+        switch self {
+        case .ctrl: return 29
+        case .alt: return 56
+        case .shift: return 42
+        case .win: return 125
+        }
+    }
+}
+
 /// USB HID keyboard usages (what iPadOS reports for hardware keys) to Linux evdev codes,
 /// the key format CDRP uses.
 enum KeyMap {
@@ -15,6 +44,56 @@ enum KeyMap {
         0x4F: 106, 0x50: 105, 0x51: 108, 0x52: 103,
         0xE0: 29, 0xE1: 42, 0xE2: 56, 0xE3: 125, 0xE4: 97, 0xE5: 54, 0xE6: 100, 0xE7: 126
     ]
+
+    static let backspace: UInt32 = 14
+    static let enter: UInt32 = 28
+
+    static let extraKeys: [RemoteKey] = [
+        RemoteKey(label: "Esc", evdev: 1), RemoteKey(label: "Tab", evdev: 15),
+        RemoteKey(label: "↑", evdev: 103), RemoteKey(label: "↓", evdev: 108),
+        RemoteKey(label: "←", evdev: 105), RemoteKey(label: "→", evdev: 106),
+        RemoteKey(label: "Home", evdev: 102), RemoteKey(label: "End", evdev: 107),
+        RemoteKey(label: "PgUp", evdev: 104), RemoteKey(label: "PgDn", evdev: 109),
+        RemoteKey(label: "Ins", evdev: 110), RemoteKey(label: "Del", evdev: 111),
+        RemoteKey(label: "PrtSc", evdev: 99)
+    ] + (1...12).map { RemoteKey(label: "F\($0)", evdev: functionKey($0)) }
+
+    static let shortcuts: [Shortcut] = [
+        Shortcut(label: "Ctrl+Alt+Del", evdevs: [29, 56, 111]),
+        Shortcut(label: "Task Manager (Ctrl+Shift+Esc)", evdevs: [29, 42, 1]),
+        Shortcut(label: "Switch windows (Alt+Tab)", evdevs: [56, 15]),
+        Shortcut(label: "Close window (Alt+F4)", evdevs: [56, 62]),
+        Shortcut(label: "Start menu (Win)", evdevs: [125]),
+        Shortcut(label: "Show desktop (Win+D)", evdevs: [125, 32]),
+        Shortcut(label: "Lock (Win+L)", evdevs: [125, 38]),
+        Shortcut(label: "Copy (Ctrl+C)", evdevs: [29, 46]),
+        Shortcut(label: "Paste (Ctrl+V)", evdevs: [29, 47])
+    ]
+
+    private static func functionKey(_ number: Int) -> UInt32 {
+        switch number {
+        case 11: return 87
+        case 12: return 88
+        default: return UInt32(58 + number)
+        }
+    }
+
+    /// HID usages of letters a...z in alphabetical order (0x04...0x1D).
+    static func evdev(forCharacter character: Character) -> UInt32? {
+        guard let ascii = character.lowercased().first?.asciiValue else { return nil }
+        switch ascii {
+        case UInt8(ascii: "a")...UInt8(ascii: "z"):
+            return letters[Int(ascii - UInt8(ascii: "a")) + 0x04]
+        case UInt8(ascii: "1")...UInt8(ascii: "9"):
+            return UInt32(ascii - UInt8(ascii: "1")) + 2
+        case UInt8(ascii: "0"):
+            return 11
+        case UInt8(ascii: " "):
+            return 57
+        default:
+            return nil
+        }
+    }
 
     static func evdev(forHIDUsage usage: Int) -> UInt32? {
         switch usage {
