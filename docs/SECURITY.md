@@ -16,7 +16,7 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 | 6 | Clipboard access is configurable | `Clipboard` permission bit, a host-wide switch and a per-session switch in the viewer. Text only, max 1 MiB. |
 | 7 | Device revocation invalidates future sessions | Revoking removes the device from the trust store and closes its live sessions with `DEVICE_REVOKED`. |
 | 8 | Remote sessions are visible to the host user | Amber live banner, tray icon and notification on desktop; foreground notification and banner on Android. Every session can be ended from there. |
-| 9 | Updates are cryptographically signed | Tauri updater verifies a minisign signature against the public key compiled into the app; Android builds are signed with the release key; release artifacts carry build provenance. |
+| 9 | Updates are cryptographically signed | Tauri updater verifies a minisign signature against the public key compiled into the app; Android builds are signed with the release key; release artifacts carry build provenance once the repository is public. The downloaded Cisco codec is loaded only if its SHA-256 matches a known Cisco release. |
 | 10 | No sensitive information in logs | Passwords, keys, PAKE material, clipboard text and file contents are never logged. Secret types use `Zeroizing` and redact `Debug`. The audit log records only events, device IDs and addresses. |
 
 ## Other controls

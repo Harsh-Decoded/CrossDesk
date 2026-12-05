@@ -8,7 +8,7 @@
 - Closing a QUIC connection right after writing drops unsent data: finish the stream and wait briefly for the peer to close.
 - Test support modules are not `#[test]` code: add `#![allow(clippy::unwrap_used, ...)]` at the top.
 - Adding a field to a domain struct: grep every `Struct {` literal, including test helpers.
-- Accepting the Android SDK licence is the user's decision; the auto-mode classifier blocks `sdkmanager --licenses`. Rely on CI for Android builds.
+- Accepting the Android SDK licence is the user's decision: ask first (the user approved it on 2026-12-04). The environment setup script now installs the SDK.
 - UniFFI Swift: flat errors become `case Invalid(message:)`; callback protocols are `AnyObject, Sendable` — use `@unchecked Sendable` classes in Swift 5 mode.
 - UniFFI library mode works from a static `.a` too, so iOS bindings can be generated from the device build.
 - iOS blocks raw multicast without a special entitlement: browse Bonjour with NWBrowser instead of the core's mdns-sd.

@@ -22,4 +22,11 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cd apps/desktop && pnpm install && pnpm lint && pnpm typecheck && pnpm test
+cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media --all-targets -- -D warnings
+cd apps/android && ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug   # needs ANDROID_HOME, ANDROID_NDK_HOME
+cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60
 ```
+
+## CI and releases
+- CI logs are not readable from a cloud session. Failures appear as check annotations: `gh api repos/Harsh-Decoded/CrossDesk/check-runs/<id>/annotations`.
+- This session cannot push tags. Releases start from GitHub → Actions → Release → Run workflow (it creates the tag). See docs/RELEASE_PROCESS.md.

@@ -8,6 +8,8 @@
 | Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored tests (`xvfb-run cargo test -- --ignored`) | Yes |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
+| Network (opt-in) | Real download and use of Cisco's OpenH264 | `cargo test -p cdrp-media -- --ignored` | No (needs internet) |
+| Agent protocol | Messages between the app and the Windows SYSTEM agent | `cdrp-platform` unit tests | Yes |
 | UI | React screens against the mock backend | `apps/desktop/src/**/*.test.tsx` | Yes |
 | End-to-end manual | Real devices, see checklist below | — | Before each release |
 
@@ -28,6 +30,10 @@ Run on real machines with the release build.
 - [ ] Mouse, keyboard (including Ctrl+Alt+arrow keys), clipboard both ways, file both ways
 - [ ] Multiple monitors, switch monitor, DPI 150 %
 - [ ] Revoke a trusted device during a session: session ends, next attempt refused
+- [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
+- [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
+- [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
+- [ ] First host start downloads the Cisco codec; Settings → About credits Cisco
 
 **Ubuntu 24.04 — GNOME Wayland and KDE Plasma Wayland**
 - [ ] First host start shows the portal dialog for screen and input; choosing "remember" skips it on the next start

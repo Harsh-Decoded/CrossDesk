@@ -13,6 +13,10 @@ See and control your own Windows, Linux and Android devices from any of them, or
 | Android 10+ | Yes | Yes |
 | iOS / iPadOS 16+ | — | Yes |
 
+## Install
+
+Download the installer for your system from the repository's **Releases** page: `.msi` or `-setup.exe` for Windows, `.deb` or `.AppImage` for Ubuntu, `.apk` for Android. iPhone and iPad builds go through TestFlight. Releases are built by the Release workflow ([docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)).
+
 ## Repository
 
 ```
@@ -37,6 +41,8 @@ cargo test --workspace
 ```bash
 cd apps/desktop && pnpm install && pnpm tauri dev
 ```
+
+CrossDesk uses the OpenH264 Video Codec provided by Cisco Systems, Inc., downloaded from Cisco on first use.
 
 Android, iOS and release builds: see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) and [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md).
 

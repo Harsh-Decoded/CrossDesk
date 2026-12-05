@@ -15,7 +15,8 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
           ▲ implemented by adapters
  cdrp-transport (QUIC/mTLS)  cdrp-security (identity, Argon2id, SPAKE2, SAS)
  cdrp-protocol (protobuf + framing)  cdrp-storage (JSON files, audit log)
- cdrp-discovery (mDNS)  cdrp-media (OpenH264)  cdrp-platform (capture, input, clipboard)
+ cdrp-discovery (mDNS)  cdrp-media (Cisco OpenH264)  cdrp-platform (capture, input, clipboard,
+                                                   Windows SYSTEM service + agent)
 ```
 
 ## Layers
@@ -33,7 +34,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | Port | Purpose | Adapters |
 | --- | --- | --- |
 | `Dialer`, `Listener`, `PeerConnection` | QUIC connections with a verified peer key | `cdrp-transport` |
-| `VideoSourceFactory`, `VideoSource` | Encoded frames of one monitor | Capture + OpenH264 (desktop), MediaProjection + MediaCodec (Android) |
+| `VideoSourceFactory`, `VideoSource` | Encoded frames of one monitor | Capture + Cisco OpenH264, downloaded on first use (desktop), MediaProjection + MediaCodec (Android) |
 | `InputInjector` | Inject mouse, keys and text | SendInput, XTEST, RemoteDesktop portal, Android accessibility |
 | `ClipboardPort` | Read and write clipboard text | arboard, Android and iOS bridges |
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |

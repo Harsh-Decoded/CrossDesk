@@ -13,7 +13,7 @@ Mention the new dependency and why in the pull request.
 
 ## Licences
 
-Allowed (permissive, compatible with closed-source distribution and with open-sourcing later): MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0, BSL-1.0, 0BSD, MIT-0, CDLA-Permissive-2.0.
+Allowed (permissive, compatible with closed-source distribution and with open-sourcing later): MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0, BSL-1.0, 0BSD, MIT-0, CDLA-Permissive-2.0, bzip2-1.0.6 (BSD-style; used to unpack Cisco's codec download).
 Allowed with care: MPL-2.0 (file-level copyleft; do not modify those files without publishing the changes).
 Not allowed: GPL, LGPL, AGPL, SSPL and any licence without a clear grant.
 

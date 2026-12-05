@@ -32,18 +32,38 @@ SmartScreen warns about unsigned installers. Buy an OV/EV certificate or use Azu
 
 ### iOS
 
-Apple Developer Program membership, App Store Connect record `com.crossdesk.ios`, signing via Xcode automatic signing or Fastlane match.
+Apple Developer Program membership, App Store Connect record `com.crossdesk.ios`, signing via Xcode automatic signing or Fastlane match. The Release workflow does not build iOS: archive in Xcode (`cd apps/ios && ./scripts/build-core.sh && xcodegen generate`, then Product → Archive) and send it to TestFlight.
+
+### Private repository limits
+
+While the repository is private:
+- **Auto-update does not work.** Installed apps fetch `latest.json` from GitHub without signing in, which a private repository refuses. Make the repository public, or host the release files on a public server and change `plugins.updater.endpoints`.
+- **Build attestations are skipped.** GitHub stores them only for public repositories or organization plans. The workflow turns them on automatically once the repository is public.
 
 ## Cutting a release
 
-1. Update versions and the changelog in the GitHub release notes draft.
+1. Set the same version in the five files above.
 2. Run the manual checklist in [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
-3. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`.
-4. The Release workflow builds Windows (MSI, NSIS) and Linux (deb, AppImage) packages, signs updater bundles, writes `latest.json`, builds a signed Android APK and AAB, generates an SPDX SBOM and attaches build-provenance attestations, all into a **draft** release.
-5. Check the draft, then publish it. Installed desktop apps find the update through `latest.json`.
-6. Upload the AAB to Google Play and the iOS archive (built in Xcode) to App Store Connect.
+3. Start the Release workflow, either way:
+   - GitHub → **Actions** → **Release** → **Run workflow**, enter the version (for example `1.2.3`). The workflow creates the tag.
+   - Or push a tag from your computer: `git tag v1.2.3 && git push origin v1.2.3`.
+
+   The workflow stops at once if the version does not match the app.
+4. It builds Windows (MSI and NSIS, both with `crossdesk-service.exe`) and Linux (deb, AppImage) packages, signs the updater bundles, writes `latest.json`, builds a signed Android APK and AAB, and attaches an SPDX SBOM (plus build-provenance attestations on a public repository), all into a **draft** release.
+5. Check the draft, then **Publish**. Publishing creates the tag if the workflow was started from the Actions tab. Installed desktop apps find the update through `latest.json`.
+6. Upload the AAB to Google Play and the iOS archive to App Store Connect.
+
+If a run fails after the draft was created, delete the draft before running again so files are not mixed.
+
+## Release history
+
+| Version | Date | Notes |
+| --- | --- | --- |
+| 1.0.0 | 2026-12-04 | First release (draft built; Windows, Linux, Android). |
 
 ## Verifying a download
+
+Public repository only (see above):
 
 ```bash
 gh attestation verify CrossDesk_1.2.3_x64_en-US.msi --repo Harsh-Decoded/CrossDesk

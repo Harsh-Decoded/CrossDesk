@@ -10,6 +10,7 @@ A pull request merges only when every gate is green.
 | Tests | cargo test, Vitest, Gradle unit tests, XCTest | All pass on Linux, Windows, Android and iOS |
 | Supply chain | cargo-deny, pnpm audit | No known vulnerability (high or above), only approved licences, crates.io only |
 | Secrets | gitleaks | No findings |
+| Fuzzing | cargo-fuzz (weekly workflow) | No crashes; a crash input is uploaded as an artifact and must get a regression test |
 | Static analysis | SonarQube Cloud | Quality gate "Sonar way": no new bugs or vulnerabilities, security hotspots reviewed, ≥ 80 % coverage and ≤ 3 % duplication on new code, maintainability rating A |
 | Review | GitHub | One approval; two for security-sensitive crates |
 

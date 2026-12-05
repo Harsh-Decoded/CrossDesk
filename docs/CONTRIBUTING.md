@@ -7,7 +7,8 @@
 | Rust core | Rust stable (`rustup show` reads `rust-toolchain.toml`), CMake, NASM on Windows |
 | Linux desktop | `sudo ./scripts/install-linux-deps.sh` (Ubuntu 24.04) |
 | Desktop UI | Node 22 and pnpm 10 |
-| Android | JDK 21, Android SDK 36, NDK 28.2, `cargo install cargo-ndk` |
+| Android | JDK 21, Android SDK platform 37.2, NDK 28.2.13676358, `cargo install cargo-ndk` |
+| Fuzzing | `rustup toolchain install nightly`, `cargo install cargo-fuzz` |
 | iOS | macOS, Xcode 16+, `brew install xcodegen swiftlint` |
 
 ## Everyday commands
@@ -32,7 +33,19 @@ cd apps/desktop && pnpm install && pnpm lint && pnpm typecheck && pnpm test
 cd apps/desktop && pnpm tauri dev
 ```
 
-Set `CROSSDESK_TEST_PATTERN=1` to share a moving test picture instead of the real screen.
+Set `CROSSDESK_TEST_PATTERN=1` to share a moving test picture instead of the real screen. The first host start downloads Cisco's H.264 codec, so it needs internet access once.
+
+Check the Windows code from Linux (needs `rustup target add x86_64-pc-windows-gnu` and MinGW):
+
+```bash
+cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media --all-targets -- -D warnings
+```
+
+Fuzz the network parsers:
+
+```bash
+cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60
+```
 
 Android: open `apps/android` in Android Studio, or run `./gradlew assembleDebug`. Gradle builds the Rust core and Kotlin bindings for you.
 
