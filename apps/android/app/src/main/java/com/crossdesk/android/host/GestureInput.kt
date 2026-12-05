@@ -9,7 +9,8 @@ import uniffi.crossdesk_ffi.InputSink
 
 /**
  * Turns remote mouse and keyboard events into touch gestures:
- * left button = touch, right button = long press, wheel = swipe, Esc = Back.
+ * left button = touch, right button = long press, wheel = swipe.
+ * Phone buttons (Back, Home, Recent apps...) arrive as key codes, see [PHONE_BUTTONS].
  */
 class GestureInput : InputSink {
     private var pointer = 0.5f to 0.5f
@@ -70,11 +71,11 @@ class GestureInput : InputSink {
         service: RemoteControlService,
         evdev: Int,
     ) {
-        when (evdev) {
-            EVDEV_ESC -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            EVDEV_HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-            EVDEV_BACKSPACE -> service.editFocusedText { it.dropLast(1) }
-            EVDEV_ENTER -> service.pressEnter()
+        val globalAction = PHONE_BUTTONS[evdev]
+        when {
+            globalAction != null -> service.performGlobalAction(globalAction)
+            evdev == EVDEV_BACKSPACE -> service.editFocusedText { it.dropLast(1) }
+            evdev == EVDEV_ENTER -> service.pressEnter()
         }
     }
 
@@ -82,9 +83,20 @@ class GestureInput : InputSink {
         const val SCROLL_STEP_PX = 120f
         const val SCROLL_MS = 150L
         const val LONG_PRESS_MS = 700L
-        const val EVDEV_ESC = 1
         const val EVDEV_BACKSPACE = 14
         const val EVDEV_ENTER = 28
-        const val EVDEV_HOME = 102
+
+        /** Linux key codes the viewers send for phone buttons, and the Android action for each. */
+        val PHONE_BUTTONS =
+            mapOf(
+                1 to AccessibilityService.GLOBAL_ACTION_BACK, // Esc on a computer keyboard
+                158 to AccessibilityService.GLOBAL_ACTION_BACK,
+                172 to AccessibilityService.GLOBAL_ACTION_HOME,
+                580 to AccessibilityService.GLOBAL_ACTION_RECENTS,
+                444 to AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS,
+                152 to AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN,
+                116 to AccessibilityService.GLOBAL_ACTION_POWER_DIALOG,
+                99 to AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT,
+            )
     }
 }

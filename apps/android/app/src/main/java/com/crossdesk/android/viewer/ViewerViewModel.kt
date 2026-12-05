@@ -36,8 +36,12 @@ sealed interface ViewerState {
     data class Live(
         val info: FfiSessionInfo,
         val permissions: FfiPermissions,
+        val clipboardSync: Boolean = true,
     ) : ViewerState
 }
+
+/** A password means signing in with it. Without one the other person is asked; devices they trust get in at once. */
+fun authMethodFor(password: String): FfiAuthMethod = if (password.isEmpty()) FfiAuthMethod.ATTENDED else FfiAuthMethod.PASSWORD
 
 /** Connects to other devices and keeps the session state for the UI. */
 class ViewerViewModel(
@@ -50,7 +54,7 @@ class ViewerViewModel(
     val message: StateFlow<String?> = _message.asStateFlow()
     private val _nearby = MutableStateFlow<List<FfiNearbyDevice>>(emptyList())
     val nearby: StateFlow<List<FfiNearbyDevice>> = _nearby.asStateFlow()
-    private val _saved = MutableStateFlow(core.savedHosts())
+    private val _saved = MutableStateFlow(savedByRecency())
     val saved: StateFlow<List<FfiSavedHost>> = _saved.asStateFlow()
 
     @Volatile var frameSink: ((FfiFrame) -> Unit)? = null
@@ -102,14 +106,13 @@ class ViewerViewModel(
 
     fun connect(
         address: String,
-        method: FfiAuthMethod,
-        password: String?,
+        password: String = "",
     ) {
         _message.value = null
         _state.value = ViewerState.Connecting(address)
         val target = DeviceTarget.resolve(address, _nearby.value, _saved.value)
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { core.connect(target, method, password, true, listener) }
+            runCatching { core.connect(target, authMethodFor(password), password.ifEmpty { null }, true, listener) }
                 .onSuccess { connected ->
                     if (_state.value == ViewerState.Idle) {
                         // The person cancelled while we were waiting.
@@ -119,7 +122,7 @@ class ViewerViewModel(
                     session = connected
                     val info = connected.info()
                     _state.value = ViewerState.Live(info, info.permissions)
-                    _saved.value = core.savedHosts()
+                    _saved.value = savedByRecency()
                 }.onFailure { error ->
                     _state.value = ViewerState.Idle
                     _message.value = error.message ?: "Could not connect."
@@ -136,6 +139,12 @@ class ViewerViewModel(
         session?.selectMonitor(id)
     }
 
+    fun setClipboardSync(enabled: Boolean) {
+        session?.setClipboardSync(enabled)
+        val current = _state.value
+        if (current is ViewerState.Live) _state.value = current.copy(clipboardSync = enabled)
+    }
+
     fun requestKeyframe() {
         session?.requestKeyframe()
     }
@@ -148,8 +157,10 @@ class ViewerViewModel(
 
     fun forget(host: FfiSavedHost) {
         runCatching { core.forgetSavedHost(host.fingerprint) }
-        _saved.value = core.savedHosts()
+        _saved.value = savedByRecency()
     }
+
+    private fun savedByRecency() = core.savedHosts().sortedByDescending { it.lastConnectedUnix }
 
     fun clearMessage() {
         _message.value = null

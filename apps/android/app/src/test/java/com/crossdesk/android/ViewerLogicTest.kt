@@ -3,9 +3,13 @@ package com.crossdesk.android
 import android.view.KeyEvent
 import com.crossdesk.android.viewer.KeyMap
 import com.crossdesk.android.viewer.RemoteGeometry
+import com.crossdesk.android.viewer.authMethodFor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.crossdesk_ffi.FfiAuthMethod
 
 class ViewerLogicTest {
     @Test
@@ -31,5 +35,19 @@ class ViewerLogicTest {
         assertEquals(88, KeyMap.toEvdev(KeyEvent.KEYCODE_F12))
         assertEquals(28, KeyMap.toEvdev(KeyEvent.KEYCODE_ENTER))
         assertNull(KeyMap.toEvdev(KeyEvent.KEYCODE_VOLUME_UP))
+    }
+
+    @Test
+    fun passwordDecidesHowToSignIn() {
+        assertEquals(FfiAuthMethod.ATTENDED, authMethodFor(""))
+        assertEquals(FfiAuthMethod.PASSWORD, authMethodFor("correct horse"))
+    }
+
+    @Test
+    fun phonesGetPhoneButtons() {
+        assertTrue(KeyMap.isPhone("android"))
+        assertTrue(KeyMap.isPhone("ios"))
+        assertFalse(KeyMap.isPhone("windows"))
+        assertEquals(listOf(158), KeyMap.phoneBack.evdevs)
     }
 }

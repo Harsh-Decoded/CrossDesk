@@ -17,7 +17,6 @@ import com.crossdesk.android.MainActivity
 import com.crossdesk.android.R
 import com.crossdesk.android.crossDesk
 import uniffi.crossdesk_ffi.FfiException
-import uniffi.crossdesk_ffi.FfiHostConfig
 import uniffi.crossdesk_ffi.FfiHostSession
 import uniffi.crossdesk_ffi.FrameSource
 import uniffi.crossdesk_ffi.FrameSourceFactory
@@ -65,10 +64,10 @@ class ScreenShareService : Service() {
         )
         projection = mediaProjection
         encoder = ScreenEncoder(mediaProjection, streamingSize())
-        startHosting(intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT))
+        startHosting()
     }
 
-    private fun startHosting(port: Int) {
+    private fun startHosting() {
         val core = crossDesk
         val broker = ConsentBroker { request -> notifyRequest(request.viewer.name) }
         HostState.consent = broker
@@ -83,7 +82,7 @@ class ScreenShareService : Service() {
         val listener = HostState.listener(core) { sessions -> updateNotification(sessions) }
         thread(name = "crossdesk-start-hosting") {
             runCatching {
-                core.startHosting(FfiHostConfig(port.toUShort(), true, true, true), factory, GestureInput(), broker, listener)
+                core.startHosting(core.hostConfig(), factory, GestureInput(), broker, listener)
                 HostState.setSharing(true)
             }.onFailure { stopSelf() }
         }
@@ -169,8 +168,6 @@ class ScreenShareService : Service() {
     companion object {
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_DATA = "data"
-        const val EXTRA_PORT = "port"
-        const val DEFAULT_PORT = 46464
         private const val ACTION_STOP = "com.crossdesk.android.STOP_SHARING"
         private const val CHANNEL_SHARING = "sharing"
         private const val CHANNEL_REQUESTS = "requests"

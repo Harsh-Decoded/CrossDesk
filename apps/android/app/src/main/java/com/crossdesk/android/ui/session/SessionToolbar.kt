@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ class ToolbarActions(
     val onToggleMode: () -> Unit,
     val onToggleKeyboard: () -> Unit,
     val onToggleExtraKeys: () -> Unit,
+    val onToggleClipboard: () -> Unit,
     val onShortcut: (List<Int>) -> Unit,
     val onFit: () -> Unit,
     val onSelectMonitor: (UInt) -> Unit,
@@ -47,6 +50,9 @@ data class ToolbarState(
     val hostName: String,
     val code: String,
     val canControl: Boolean,
+    val phone: Boolean,
+    val canShareClipboard: Boolean,
+    val clipboardSync: Boolean,
     val mode: InputMode,
     val keyboardOpen: Boolean,
     val extraKeysOpen: Boolean,
@@ -72,9 +78,11 @@ fun SessionToolbar(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (state.canControl) "Code ${state.code}" else "View only · code ${state.code}",
+                if (state.canControl) state.code else "View only · ${state.code}",
                 color = CrossDeskColors.OnToolbarSoft,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (state.canControl) {
@@ -85,7 +93,8 @@ fun SessionToolbar(
                 onClick = actions.onToggleMode,
             )
             ToolbarToggle(R.drawable.ic_keyboard, "Keyboard", state.keyboardOpen, actions.onToggleKeyboard)
-            ToolbarToggle(R.drawable.ic_special_keys, "Extra keys", state.extraKeysOpen, actions.onToggleExtraKeys)
+            // Ctrl, Alt, F-keys... mean nothing to a phone; it gets its own buttons instead.
+            if (!state.phone) ToolbarToggle(R.drawable.ic_special_keys, "Extra keys", state.extraKeysOpen, actions.onToggleExtraKeys)
         }
         ToolbarIcon(R.drawable.ic_fit, "Fit to screen", onClick = actions.onFit)
         MoreMenu(state, actions)
@@ -103,7 +112,8 @@ private fun MoreMenu(
         ToolbarIcon(R.drawable.ic_more, "More") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (state.canControl) {
-                KeyMap.shortcuts.forEach { shortcut ->
+                val shortcuts = if (state.phone) KeyMap.phoneActions else KeyMap.shortcuts
+                shortcuts.forEach { shortcut ->
                     DropdownMenuItem(
                         text = { Text(shortcut.label) },
                         onClick = {
@@ -112,6 +122,17 @@ private fun MoreMenu(
                         },
                     )
                 }
+            }
+            if (state.canShareClipboard) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Share the clipboard") },
+                    trailingIcon = { Checkbox(checked = state.clipboardSync, onCheckedChange = null) },
+                    onClick = {
+                        open = false
+                        actions.onToggleClipboard()
+                    },
+                )
             }
             if (state.monitors.size > 1) {
                 HorizontalDivider()

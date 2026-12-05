@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -42,50 +41,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import com.crossdesk.android.core.NetworkAddresses
 import com.crossdesk.android.host.HostState
+import com.crossdesk.android.host.HostViewModel
 import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.ScreenShareService
-import com.crossdesk.android.ui.ConnectActions
-import com.crossdesk.android.ui.ConnectScreen
+import com.crossdesk.android.ui.ActivityScreen
+import com.crossdesk.android.ui.ConnectedDevicesSheet
 import com.crossdesk.android.ui.ConsentDialog
 import com.crossdesk.android.ui.CrossDeskTheme
+import com.crossdesk.android.ui.DeviceLists
+import com.crossdesk.android.ui.DevicesActions
+import com.crossdesk.android.ui.DevicesScreen
+import com.crossdesk.android.ui.HomeActions
+import com.crossdesk.android.ui.HomeScreen
+import com.crossdesk.android.ui.HostSessionActions
 import com.crossdesk.android.ui.LiveBanner
+import com.crossdesk.android.ui.PasswordDialog
 import com.crossdesk.android.ui.SettingsActions
 import com.crossdesk.android.ui.SettingsScreen
-import com.crossdesk.android.ui.ShareActions
-import com.crossdesk.android.ui.ShareScreen
-import com.crossdesk.android.ui.SharingStatus
+import com.crossdesk.android.ui.SettingsState
 import com.crossdesk.android.ui.ThemeChoice
+import com.crossdesk.android.ui.ThisDevice
 import com.crossdesk.android.ui.session.SessionScreen
 import com.crossdesk.android.viewer.InputMode
 import com.crossdesk.android.viewer.ViewerState
 import com.crossdesk.android.viewer.ViewerViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import uniffi.crossdesk_ffi.FfiHostSession
-import uniffi.crossdesk_ffi.FfiTrustedDevice
 
 private enum class Tab(
     val label: String,
     @param:DrawableRes val icon: Int,
 ) {
-    CONNECT("Connect", R.drawable.ic_connect),
-    SHARE("Share", R.drawable.ic_share),
+    HOME("Home", R.drawable.ic_home),
+    DEVICES("Devices", R.drawable.ic_devices),
+    ACTIVITY("Activity", R.drawable.ic_activity),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
 
 class MainActivity : ComponentActivity() {
     private val viewer: ViewerViewModel by viewModels()
+    private val host: HostViewModel by viewModels()
     private val preferences by lazy { appPreferences }
     private var remoteControlOn by mutableStateOf(false)
-    private var unattended by mutableStateOf(false)
     private var notice by mutableStateOf<String?>(null)
     private var theme by mutableStateOf(ThemeChoice.SYSTEM)
     private var inputMode by mutableStateOf(InputMode.MOUSE)
-    private var trusted by mutableStateOf(emptyList<FfiTrustedDevice>())
 
     private val askToShare =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -110,49 +110,61 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         remoteControlOn = RemoteControlService.instance != null
-        unattended = crossDesk.hasUnattendedPassword()
-        trusted = crossDesk.trustedDevices()
+        host.refresh()
     }
 
     @Composable
     private fun App() {
         val state by viewer.state.collectAsState()
-        val viewerMessage by viewer.message.collectAsState()
         val sessions by HostState.sessions.collectAsState()
         val sharing by HostState.sharing.collectAsState()
+        var managing by rememberSaveable { mutableStateOf(false) }
         val snackbar = remember { SnackbarHostState() }
+        Messages(snackbar)
 
-        LaunchedEffect(viewerMessage, notice) {
-            val text = notice ?: viewerMessage ?: return@LaunchedEffect
-            snackbar.showSnackbar(text)
-            notice = null
-            viewer.clearMessage()
-        }
-
+        val sessionActions =
+            HostSessionActions(
+                onManage = { managing = true },
+                onEndAll = host::endAllSessions,
+                onPermissions = host::setPermissions,
+                onEnd = host::endSession,
+            )
+        val banner = @Composable { LiveBanner(sessions, sessionActions) }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (val current = state) {
-                is ViewerState.Live ->
-                    Column {
-                        LiveBanner(sessions) { crossDesk.endAllHostSessions() }
-                        SessionScreen(current, viewer, preferences)
-                    }
-                else -> Tabs(sharing, sessions, current, snackbar)
+                is ViewerState.Live -> SessionScreen(current, viewer, preferences, topBar = banner)
+                else -> Tabs(current, sharing, banner, snackbar)
             }
         }
+        if (managing) ConnectedDevicesSheet(sessions, sessionActions) { managing = false }
         PendingConsentDialog(sharing)
+    }
+
+    /** One snackbar for messages from this screen, the viewer and the host. */
+    @Composable
+    private fun Messages(snackbar: SnackbarHostState) {
+        val viewerMessage by viewer.message.collectAsState()
+        val hostMessage by host.message.collectAsState()
+        LaunchedEffect(viewerMessage, hostMessage, notice) {
+            val text = notice ?: viewerMessage ?: hostMessage ?: return@LaunchedEffect
+            notice = null
+            viewer.clearMessage()
+            host.clearMessage()
+            snackbar.showSnackbar(text)
+        }
     }
 
     @Composable
     private fun Tabs(
-        sharing: Boolean,
-        sessions: List<FfiHostSession>,
         state: ViewerState,
+        sharing: Boolean,
+        banner: @Composable () -> Unit,
         snackbar: SnackbarHostState,
     ) {
-        var tab by rememberSaveable { mutableStateOf(Tab.CONNECT) }
+        var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
         Scaffold(
             modifier = Modifier.safeDrawingPadding(),
-            topBar = { LiveBanner(sessions) { crossDesk.endAllHostSessions() } },
+            topBar = banner,
             bottomBar = {
                 NavigationBar {
                     Tab.entries.forEach { entry ->
@@ -168,10 +180,12 @@ class MainActivity : ComponentActivity() {
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
             Box(modifier = Modifier.padding(padding)) {
+                val busy = state != ViewerState.Idle
                 when (tab) {
-                    Tab.CONNECT -> Connect(state)
-                    Tab.SHARE -> Share(sharing)
-                    Tab.SETTINGS -> Settings()
+                    Tab.HOME -> HomeTab(sharing, busy)
+                    Tab.DEVICES -> DevicesTab(busy)
+                    Tab.ACTIVITY -> ActivityTab()
+                    Tab.SETTINGS -> SettingsTab()
                 }
             }
         }
@@ -179,47 +193,88 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Connect(state: ViewerState) {
-        val nearby by viewer.nearby.collectAsState()
+    private fun HomeTab(
+        sharing: Boolean,
+        busy: Boolean,
+    ) {
         val saved by viewer.saved.collectAsState()
-        ConnectScreen(
-            busy = state != ViewerState.Idle,
-            nearby = nearby,
-            saved = saved,
-            actions = ConnectActions(onConnect = viewer::connect, onForget = viewer::forget),
+        val unattended by host.unattended.collectAsState()
+        val config by host.config.collectAsState()
+        var settingPassword by rememberSaveable { mutableStateOf(false) }
+        val thisDevice =
+            ThisDevice(
+                device = remember { crossDesk.device() },
+                addresses = remember(sharing) { NetworkAddresses.current(this) },
+                port = config.port.toInt(),
+                sharing = sharing,
+                remoteControlOn = remoteControlOn,
+                unattended = unattended,
+            )
+        HomeScreen(
+            thisDevice = thisDevice,
+            recent = saved,
+            busy = busy,
+            actions =
+                HomeActions(
+                    onSharingChange = { on -> if (on) startSharing() else ScreenShareService.stop(this) },
+                    onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    onUnattendedChange = { on -> if (on) settingPassword = true else host.turnOffUnattended() },
+                    onChangePassword = { settingPassword = true },
+                    onCopyId = ::copyDeviceId,
+                    onConnect = viewer::connect,
+                ),
         )
+        if (settingPassword) {
+            PasswordDialog(
+                onSave = { password ->
+                    settingPassword = false
+                    host.setUnattendedPassword(password)
+                },
+                onCancel = { settingPassword = false },
+            )
+        }
     }
 
     @Composable
-    private fun Share(sharing: Boolean) {
-        ShareScreen(
-            device = remember { crossDesk.device() },
-            addresses = remember(sharing) { NetworkAddresses.current(this) },
-            status = SharingStatus(sharing, remoteControlOn, unattended),
+    private fun DevicesTab(busy: Boolean) {
+        val nearby by viewer.nearby.collectAsState()
+        val saved by viewer.saved.collectAsState()
+        val trusted by host.trusted.collectAsState()
+        LaunchedEffect(Unit) { host.refresh() }
+        DevicesScreen(
+            lists = DeviceLists(nearby, saved, trusted),
+            busy = busy,
             actions =
-                ShareActions(
-                    onStartSharing = ::startSharing,
-                    onStopSharing = { ScreenShareService.stop(this) },
-                    onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    onSetPassword = ::saveUnattendedPassword,
-                    onClearPassword = {
-                        runCatching { crossDesk.clearUnattendedPassword() }
-                        unattended = crossDesk.hasUnattendedPassword()
-                    },
-                    onCopyId = ::copyDeviceId,
+                DevicesActions(
+                    onConnect = { address -> viewer.connect(address) },
+                    onForget = viewer::forget,
+                    onRevoke = host::revoke,
                 ),
         )
     }
 
     @Composable
-    private fun Settings() {
+    private fun ActivityTab() {
+        val records by host.activity.collectAsState()
+        LaunchedEffect(Unit) { host.refresh() }
+        ActivityScreen(records)
+    }
+
+    @Composable
+    private fun SettingsTab() {
+        val config by host.config.collectAsState()
         SettingsScreen(
-            theme = theme,
-            inputMode = inputMode,
-            trusted = trusted,
-            version = appVersion(),
+            state =
+                SettingsState(
+                    deviceName = remember { crossDesk.device().name },
+                    host = config,
+                    theme = theme,
+                    inputMode = inputMode,
+                    version = appVersion(),
+                ),
             actions =
                 SettingsActions(
+                    onHostConfig = host::saveConfig,
                     onTheme = { choice ->
                         theme = choice
                         preferences.theme = choice
@@ -227,10 +282,6 @@ class MainActivity : ComponentActivity() {
                     onInputMode = { mode ->
                         inputMode = mode
                         preferences.inputMode = mode
-                    },
-                    onRevoke = { entry ->
-                        runCatching { crossDesk.revokeDevice(entry.device.fingerprint) }
-                        trusted = crossDesk.trustedDevices()
                     },
                 ),
         )
@@ -242,15 +293,6 @@ class MainActivity : ComponentActivity() {
         val clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk device ID", crossDesk.device().deviceId))
         notice = "Device ID copied."
-    }
-
-    /** Hashing the password with Argon2 takes a moment, so it runs off the main thread. */
-    private fun saveUnattendedPassword(password: String) {
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.Default) { runCatching { crossDesk.setUnattendedPassword(password) } }
-            notice = result.fold({ "Unattended password saved." }, { it.message ?: "Could not save the password." })
-            unattended = crossDesk.hasUnattendedPassword()
-        }
     }
 
     private fun startSharing() {

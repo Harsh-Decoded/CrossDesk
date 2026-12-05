@@ -60,6 +60,21 @@ object KeyMap {
             Shortcut("Paste (Ctrl+V)", listOf(29, 47)),
         )
 
+    /** Buttons of a remote phone. The Android host turns these codes into system actions. */
+    val phoneBack = Shortcut("Back", listOf(158))
+    val phoneHome = Shortcut("Home", listOf(172))
+    val phoneRecentApps = Shortcut("Recent apps", listOf(580))
+    val phoneActions =
+        listOf(
+            Shortcut("Notifications", listOf(444)),
+            Shortcut("Lock screen", listOf(152)),
+            Shortcut("Take a screenshot", listOf(99)),
+            Shortcut("Power menu", listOf(116)),
+        )
+
+    /** Phones and tablets get phone buttons instead of computer shortcuts. */
+    fun isPhone(platform: String): Boolean = platform == "android" || platform == "ios"
+
     private fun functionKey(number: Int): Int =
         when (number) {
             11 -> 87

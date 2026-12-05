@@ -6,10 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,35 +35,90 @@ import androidx.compose.ui.unit.sp
 import com.crossdesk.android.host.PendingConsent
 import uniffi.crossdesk_ffi.FfiConsentDecision
 import uniffi.crossdesk_ffi.FfiHostSession
+import uniffi.crossdesk_ffi.FfiPermissions
 
-/** Amber strip shown whenever someone is connected to this phone. */
+class HostSessionActions(
+    val onManage: () -> Unit,
+    val onEndAll: () -> Unit,
+    val onPermissions: (FfiHostSession, FfiPermissions) -> Unit,
+    val onEnd: (FfiHostSession) -> Unit,
+)
+
+private fun headline(sessions: List<FfiHostSession>): String {
+    val first = sessions.first()
+    if (sessions.size > 1) return "${sessions.size} devices are connected to this phone"
+    val verb = if (first.permissions.controlInput) "controlling" else "viewing"
+    return "${first.viewer.name} is $verb this phone"
+}
+
+/** The one amber alert shown whenever anyone is connected. Sessions are never hidden. */
 @Composable
 fun LiveBanner(
     sessions: List<FfiHostSession>,
-    onEndAll: () -> Unit,
+    actions: HostSessionActions,
 ) {
-    val first = sessions.firstOrNull() ?: return
-    val text =
-        if (sessions.size > 1) {
-            "${sessions.size} people are connected to this phone"
-        } else {
-            "${first.viewer.name} can see your screen"
-        }
+    if (sessions.isEmpty()) return
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .background(CrossDeskColors.Live)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .semantics { liveRegion = LiveRegionMode.Assertive },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = CrossDeskColors.OnLive)
+        Text(headline(sessions), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = CrossDeskColors.OnLive)
+        TextButton(onClick = actions.onManage, colors = ButtonDefaults.textButtonColors(contentColor = CrossDeskColors.OnLive)) {
+            Text("Manage")
+        }
         Button(
-            onClick = onEndAll,
+            onClick = actions.onEndAll,
             colors = ButtonDefaults.buttonColors(containerColor = CrossDeskColors.OnLive, contentColor = CrossDeskColors.Live),
         ) { Text(if (sessions.size > 1) "End all" else "End session") }
+    }
+}
+
+/** Everyone connected to this phone, with what each may do. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConnectedDevicesSheet(
+    sessions: List<FfiHostSession>,
+    actions: HostSessionActions,
+    onClose: () -> Unit,
+) {
+    if (sessions.isEmpty()) return
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Connected devices", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            sessions.forEachIndexed { index, session ->
+                if (index > 0) HorizontalDivider()
+                ConnectedDevice(session, actions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectedDevice(
+    session: FfiHostSession,
+    actions: HostSessionActions,
+) {
+    val permissions = session.permissions
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
+            Text(session.viewer.name, fontWeight = FontWeight.SemiBold)
+            Hint("${session.viewer.deviceId}, from ${session.address}")
+        }
+        SwitchRow("Control this phone", permissions.controlInput, { actions.onPermissions(session, permissions.copy(controlInput = it)) })
+        SwitchRow("Share the clipboard", permissions.clipboard, { actions.onPermissions(session, permissions.copy(clipboard = it)) })
+        OutlinedButton(
+            onClick = { actions.onEnd(session) },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text("End session") }
     }
 }
 
@@ -67,20 +129,24 @@ fun ConsentDialog(
 ) {
     val request = pending.request
     var allowControl by remember { mutableStateOf(request.requested.controlInput) }
+    var allowClipboard by remember { mutableStateOf(request.requested.clipboard) }
     var trust by remember { mutableStateOf(false) }
 
-    fun decision(allow: Boolean) = FfiConsentDecision(allow, request.requested.copy(controlInput = allowControl), allow && trust)
+    fun decision(allow: Boolean) =
+        FfiConsentDecision(allow, request.requested.copy(controlInput = allowControl, clipboard = allowClipboard), allow && trust)
 
     AlertDialog(
         onDismissRequest = { onAnswer(decision(false)) },
-        title = { Text("${request.viewer.name} wants to connect") },
+        title = { Text("${request.viewer.name} wants to connect to this phone") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Device ${request.viewer.deviceId}, from ${request.address}")
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Hint("${platformName(request.viewer.platform)} device ${request.viewer.deviceId}, from ${request.address}")
                 Text("The other person should see the same code:")
                 Text(request.shortAuthCode, fontSize = 40.sp, fontWeight = FontWeight.Black)
-                Hint("If the codes differ, decline.")
-                CheckRow("Let them tap and type", allowControl) { allowControl = it }
+                Hint("If the codes differ, decline. Someone may be listening in.")
+                Text("Allow them to", fontWeight = FontWeight.SemiBold)
+                CheckRow("Tap and type on this phone", allowControl) { allowControl = it }
+                CheckRow("Share the clipboard", allowClipboard) { allowClipboard = it }
                 CheckRow("Let this device connect later without asking", trust) { trust = it }
             }
         },
@@ -90,7 +156,7 @@ fun ConsentDialog(
 }
 
 @Composable
-fun CheckRow(
+private fun CheckRow(
     label: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
