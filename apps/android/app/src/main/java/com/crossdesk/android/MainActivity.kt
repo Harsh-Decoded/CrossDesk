@@ -119,6 +119,9 @@ class MainActivity : ComponentActivity() {
         val sessions by HostState.sessions.collectAsState()
         val sharing by HostState.sharing.collectAsState()
         var managing by rememberSaveable { mutableStateOf(false) }
+        val nobodyConnected = sessions.isEmpty()
+        // Otherwise the list would pop up again by itself when the next person connects.
+        LaunchedEffect(nobodyConnected) { if (nobodyConnected) managing = false }
         val snackbar = remember { SnackbarHostState() }
         Messages(snackbar)
 
@@ -147,10 +150,11 @@ class MainActivity : ComponentActivity() {
         val hostMessage by host.message.collectAsState()
         LaunchedEffect(viewerMessage, hostMessage, notice) {
             val text = notice ?: viewerMessage ?: hostMessage ?: return@LaunchedEffect
+            // Cleared only after it was shown: clearing first would restart this effect and cancel the snackbar.
+            snackbar.showSnackbar(text)
             notice = null
             viewer.clearMessage()
             host.clearMessage()
-            snackbar.showSnackbar(text)
         }
     }
 

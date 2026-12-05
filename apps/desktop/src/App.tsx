@@ -42,6 +42,8 @@ export function App() {
   const [localToast, setToast] = useState<string | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
   const host = useHostSessions();
+  // Close the list when everyone has left, or it would pop up again when the next person connects.
+  if (manageOpen && host.sessions.length === 0) setManageOpen(false);
 
   const refreshOverview = useCallback(
     () => void backend.getOverview().then(setOverview),
