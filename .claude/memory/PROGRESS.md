@@ -13,6 +13,8 @@ Last updated: 2026-12-04
 
 - Round 2 (user answers): Android SDK licence accepted (user OK) -> Android builds locally (debug + signed release, detekt/ktlint/tests). CI fixed and readable (scripts/ci-step.sh puts error output into check annotations; read them with `gh api repos/.../check-runs/<id>/annotations`). iOS green in CI. Dependabot updates applied (rand 0.10, hmac 0.13, sha2 0.11, windows 0.101, TS 6, action bumps). Updater + Android keys generated (secrets handed to user, not in repo). Cisco OpenH264 downloaded at runtime (test-codec feature for tests). Windows SYSTEM service + agent for secure desktop (ADR-011). Security review fixes + cargo-fuzz targets (weekly workflow).
 
+- v1.0.0 draft release built by the Release workflow (started from the Actions tab; this session cannot push tags). Contains Windows MSI/NSIS (with crossdesk-service.exe), Linux deb/AppImage, signed Android APK/AAB, SBOM, latest.json. Attestations skipped while the repo is private.
+
 ## Next
 1. User adds GitHub secrets (updater key, Android keystore) and SONAR_TOKEN (needs SonarQube Cloud account).
 2. Test Windows service/agent on real Windows 10/11 (UAC prompt, lock screen).
@@ -24,4 +26,5 @@ Last updated: 2026-12-04
 - X11 capture uses GetImage (no MIT-SHM).
 - Wayland portal path compiled but untested (no portal in container).
 - Windows installers not Authenticode-signed (user chose to skip for now).
+- Auto-update cannot reach a private repo's releases: make the repo public or host releases elsewhere.
 - GitHub Action refs use major tags, not commit SHAs.

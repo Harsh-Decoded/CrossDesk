@@ -26,3 +26,4 @@
 - Disk allowance runs out with Android + Windows + release targets: delete target/<triple> dirs after use.
 
 - Windows IPv6 sockets are IPv6-only by default: bind QUIC with socket2 and set_only_v6(false), or IPv4 peers cannot connect.
+- This session cannot push tags or write GitHub API refs: releases start from the Actions tab (workflow_dispatch) and the workflow creates the tag.
