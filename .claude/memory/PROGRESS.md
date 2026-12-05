@@ -42,6 +42,7 @@ Branch `ccr-bd8d6ff8-74hs3e`: fixes and UI work from the user's first real test 
 6. External penetration test before general availability; lawyer reviews LICENSE.
 
 ## Known gaps
+- iOS round-3 changes (tabs, phone buttons, clipboard toggle) are not compiled yet: CI jobs did not start on 2026-12-05 because of a GitHub billing/spending-limit block.
 - Windows secure-desktop agent never run on real Windows.
 - Wayland portal path untested (no portal in container).
 - Auto-update and attestations do not work while the repo is private (make it public or host releases elsewhere).
