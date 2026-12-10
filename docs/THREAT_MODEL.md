@@ -29,6 +29,7 @@ Screen contents, keyboard and mouse control, clipboard text, transferred files, 
 | Information disclosure | Silent observation | Live banner, tray, notifications; sessions cannot be hidden | Host user not looking at the screen |
 | Denial of service | Password brute force | Per-IP throttle with exponential lockout | Many source IPs on the same LAN |
 | Denial of service | Flood of consent prompts or half-open sign-ins | One prompt at a time, declines throttled, max 8 pending sign-ins | A LAN attacker can keep the host busy; the host can stop sharing |
+| Elevation of privilege | A remote attacker sends malformed data to the Windows sign-in screen host, which runs as SYSTEM | Off by default; runs only while nobody is signed in; memory-safe, fuzzed parsers; password attempts throttled; no clipboard or file transfer (ADR-013) | A flaw in the QUIC, TLS or codec libraries would run as SYSTEM |
 | Elevation of privilege | Local malware uses the Windows SYSTEM agent to click UAC "Yes" | Agent serves only programs installed next to it in Program Files; pipe ACL limits it to SYSTEM and the signed-in user | Malware already running as the user could inject code into the CrossDesk process |
 | Denial of service | Oversized or malformed messages | Per-stream size caps, timeouts, protobuf validation | UDP flood at the network layer |
 | Elevation of privilege | Viewer exceeds granted permissions | Host checks permissions on every message; permission changes apply instantly | — |

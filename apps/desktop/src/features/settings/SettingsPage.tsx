@@ -104,6 +104,14 @@ export function SettingsPage() {
           value={settings.unattendedPermissions}
           onChange={(unattendedPermissions) => change({ unattendedPermissions })}
         />
+        {settings.signInAccessAvailable && (
+          <Switch
+            label="Let people connect before anyone signs in"
+            hint="People with the unattended password, and devices you trust, can reach the Windows sign-in screen of this PC. Clipboard and files stay off until someone has signed in."
+            checked={settings.signInAccess}
+            onChange={(signInAccess) => change({ signInAccess })}
+          />
+        )}
       </section>
 
       <section className="panel" aria-labelledby="settings-sharing">

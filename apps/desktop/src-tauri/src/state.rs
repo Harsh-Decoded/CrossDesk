@@ -31,6 +31,7 @@ struct Hosting {
 }
 
 pub struct AppState {
+    paths: AppPaths,
     pub settings_store: SettingsStore,
     pub settings: Mutex<AppSettings>,
     pub fingerprint: DeviceFingerprint,
@@ -136,6 +137,7 @@ impl AppState {
             .inspect_err(|error| tracing::warn!(%error, "LAN discovery unavailable"))
             .ok();
         let state = Self {
+            paths,
             settings_store,
             settings: Mutex::new(settings),
             fingerprint: identity.fingerprint(),
@@ -155,6 +157,8 @@ impl AppState {
             nearby: Arc::new(Mutex::new(HashMap::new())),
         };
         state.start_browsing(app.clone());
+        // Settings or trusted devices may have changed while the service was unreachable.
+        state.refresh_sign_in_access();
         Ok(state)
     }
 
@@ -164,6 +168,26 @@ impl AppState {
 
     /// Saves settings and applies them to running services.
     pub fn store_settings(&self, settings: AppSettings) -> CommandResult<()> {
+        let was_on = self.settings().sign_in_access;
+        self.save_and_apply(settings.clone())?;
+        let Err(error) = self.sync_sign_in_access(was_on) else {
+            return Ok(());
+        };
+        if settings.sign_in_access == was_on {
+            tracing::warn!(%error, "the sign-in screen still uses the earlier settings");
+            return Ok(());
+        }
+        // The switch itself could not be changed: show the real state again.
+        self.save_and_apply(AppSettings {
+            sign_in_access: was_on,
+            ..settings
+        })?;
+        Err(CommandError::Failed(format!(
+            "Could not change connecting before sign-in: {error}"
+        )))
+    }
+
+    fn save_and_apply(&self, settings: AppSettings) -> CommandResult<()> {
         self.settings_store
             .save(&settings)
             .map_err(CommandError::failed)?;
@@ -172,6 +196,40 @@ impl AppState {
             *current = settings;
         }
         Ok(())
+    }
+
+    /// Windows: gives the service fresh copies of the settings, device key and trusted
+    /// devices for the sign-in screen host, or switches it off (ADR-013).
+    #[cfg(target_os = "windows")]
+    fn sync_sign_in_access(&self, was_on: bool) -> Result<(), String> {
+        let files = if self.settings().sign_in_access {
+            Some(cdrp_platform::SignInFiles {
+                settings: std::fs::read(self.paths.settings_file()).map_err(failed)?,
+                device_key: std::fs::read(self.paths.device_key_file()).map_err(failed)?,
+                // There is no file until the first device is trusted.
+                trusted_devices: std::fs::read(self.paths.trusted_devices_file())
+                    .unwrap_or_default(),
+            })
+        } else if was_on {
+            None
+        } else {
+            return Ok(());
+        };
+        cdrp_platform::save_sign_in_access(files)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn sync_sign_in_access(&self, _was_on: bool) -> Result<(), String> {
+        let _ = &self.paths;
+        Ok(())
+    }
+
+    /// Call after the trusted devices changed, so a removed device is also locked out at
+    /// the sign-in screen.
+    pub fn refresh_sign_in_access(&self) {
+        if let Err(error) = self.sync_sign_in_access(false) {
+            tracing::warn!(%error, "could not update the sign-in screen host");
+        }
     }
 
     pub fn is_hosting(&self) -> bool {

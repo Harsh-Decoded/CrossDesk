@@ -59,6 +59,20 @@ fn close(desktop: HDESK) {
     }
 }
 
+thread_local! {
+    static THREAD_FOLLOWER: std::cell::RefCell<DesktopFollower> =
+        std::cell::RefCell::new(DesktopFollower::default());
+}
+
+/// Attaches the calling thread to the desktop that receives input right now. A thread
+/// belongs to one desktop at a time, so every thread that captures or sends input calls this.
+pub(crate) fn follow_input_desktop() -> Result<(), String> {
+    THREAD_FOLLOWER.with(|follower| match follower.try_borrow_mut() {
+        Ok(mut follower) => follower.follow(),
+        Err(_) => Err("desktop follower is busy".to_owned()),
+    })
+}
+
 /// Keeps the calling thread attached to whichever desktop currently receives input.
 #[derive(Debug, Default)]
 pub(crate) struct DesktopFollower {

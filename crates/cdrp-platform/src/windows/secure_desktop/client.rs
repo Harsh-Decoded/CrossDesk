@@ -13,7 +13,9 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 
 use super::desktop::secure_desktop_active;
 use super::{pipe_name, token};
-use crate::agent_protocol::{AgentReply, AgentRequest, ScreenRect, read_message, write_message};
+use crate::agent_protocol::{
+    AgentReply, AgentRequest, ScreenRect, SignInFiles, read_message, write_message,
+};
 
 /// Connection to this session's agent, opened on first use and reopened after errors.
 #[derive(Debug, Default)]
@@ -60,6 +62,16 @@ fn connect() -> Result<File, String> {
         return Err("the agent pipe is not owned by SYSTEM".to_owned());
     }
     Ok(pipe)
+}
+
+/// Asks the service to switch connecting before sign-in on (with the files the sign-in
+/// screen host needs) or off. Fails when the CrossDesk service is not running.
+pub fn save_sign_in_access(files: Option<SignInFiles>) -> Result<(), String> {
+    match AgentClient::default().request(&AgentRequest::SignInAccess(files))? {
+        AgentReply::Done => Ok(()),
+        AgentReply::Failed(reason) => Err(reason),
+        AgentReply::Frame { .. } => Err("unexpected agent reply".to_owned()),
+    }
 }
 
 /// Screen capture that switches to the agent while the secure desktop is showing.

@@ -32,6 +32,7 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 
 ## Known limitations
 
-- Windows: the secure desktop (UAC prompts, sign-in screen) is reached through a SYSTEM agent (ADR-011). It has not yet been tested on real Windows machines.
+- Windows: the secure desktop (UAC prompts, lock screen) is reached through a SYSTEM agent (ADR-011). The first test on a real PC found a bug on the lock screen; the fix has not been retested there yet.
+- Windows: connecting before anyone signs in is off by default. When the owner switches it on, a SYSTEM process accepts viewers while nobody is signed in, with the unattended password or a trusted device only, and without clipboard or file transfer (ADR-013). It has not yet been run on a real Windows machine.
 - A stolen host verifier allows impersonating a viewer to that host (inherent to balanced PAKE). Protect the data folder.
 - An internal review and fuzzing (protocol decoding, untrusted text, SPAKE2 peer messages; about 20 million runs, no crashes) have been done. An independent penetration test is still required before general availability.

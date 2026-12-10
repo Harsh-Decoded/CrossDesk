@@ -112,6 +112,7 @@ pub fn save_settings(
     updated.file_transfer_enabled = settings.file_transfer_enabled;
     updated.download_folder = Some(folder.clone());
     updated.launch_at_startup = settings.launch_at_startup;
+    updated.sign_in_access = settings.sign_in_access && cfg!(target_os = "windows");
     state.store_settings(updated)?;
     state.downloads.set(folder);
 
@@ -496,8 +497,9 @@ pub fn revoke_device(state: State<'_, AppState>, fingerprint: String) -> Command
     state
         .host
         .revoke_device(&fingerprint)
-        .map(|_| ())
-        .map_err(CommandError::failed)
+        .map_err(CommandError::failed)?;
+    state.refresh_sign_in_access();
+    Ok(())
 }
 
 #[tauri::command]

@@ -19,7 +19,7 @@ if (!triple) throw new Error("Cannot tell which Rust target to build for.");
 
 execFileSync(
     "cargo",
-    ["build", "--release", "-p", "cdrp-platform", "--bin", "crossdesk-service", "--target", triple],
+    ["build", "--release", "-p", "crossdesk-service", "--target", triple],
     { cwd: repoRoot, stdio: "inherit" },
 );
 

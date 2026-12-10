@@ -29,7 +29,8 @@ pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
     write_private(path, &bytes)
 }
 
-pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
+/// Writes a file that only its owner may read, replacing it in one step.
+pub fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
     let directory = path
         .parent()
         .ok_or_else(|| StorageError::Io("path has no parent folder".to_owned()))?;

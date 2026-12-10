@@ -12,9 +12,13 @@ use cdrp_application::ports::{InputInjector, ScreenCapture};
 use crate::CaptureFactory;
 use crate::fallback_capture::FallbackCapture;
 
-pub use secure_desktop::run_windows_service;
+pub use secure_desktop::{
+    SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, user_signed_in,
+};
 
-use secure_desktop::{AgentClient, SecureAwareCapture, SecureAwareInput};
+use secure_desktop::{
+    AgentClient, SecureAwareCapture, SecureAwareInput, SignInCapture, SignInInput,
+};
 
 /// Normal capture and input, handed to the SYSTEM agent while the sign-in screen or a
 /// UAC prompt is showing.
@@ -33,4 +37,11 @@ pub(crate) fn native_adapters() -> Option<(CaptureFactory, Arc<dyn InputInjector
     });
     let input = SecureAwareInput::new(Arc::new(input::WindowsInput), agent);
     Some((capture, Arc::new(input)))
+}
+
+/// Capture and input for the sign-in screen host (a SYSTEM process, see ADR-013).
+pub(crate) fn sign_in_adapters() -> (CaptureFactory, Arc<dyn InputInjector>) {
+    let capture: CaptureFactory =
+        Arc::new(|| Ok(Box::new(SignInCapture::default()) as Box<dyn ScreenCapture>));
+    (capture, Arc::new(SignInInput))
 }

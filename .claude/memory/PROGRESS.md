@@ -35,11 +35,11 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 - iOS (SwiftUI): viewer only, NWBrowser discovery. Builds and tests on the CI macOS runner.
 - Security review: pending sign-ins capped (8), one consent prompt at a time, declines throttled, typed text hidden from Debug. cargo-fuzz targets in `fuzz/` (about 20 M runs, no crashes), weekly fuzz workflow.
 - CI/CD: `ci.yml` (all platforms, cargo-deny, pnpm audit, gitleaks, SonarQube Cloud when SONAR_TOKEN set), `release.yml` (tag push or Actions tab → draft release), `fuzz.yml`, Dependabot. `scripts/ci-step.sh` turns failures into readable check annotations.
-- Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
+- Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..013), README, LICENSE.
 
 ## Next
-1. User retests on a real Windows PC after the next build: lock screen and UAC prompt during a session (session 4 fix below, compiled but never run on Windows).
-2. Decide on control after sign-out / before sign-in (needs the host to run inside the Windows service; not built). Ask before starting: it is a large change and needs an ADR.
+1. User retests on a real Windows PC after the next build: lock screen and UAC prompt during a session, cancel-then-reconnect on Android, first connect to Ubuntu.
+2. User tests connecting before sign-in on a real Windows PC (ADR-013, built in session 4, never run on Windows): install, set an unattended password, turn on Settings → "Let people connect before anyone signs in" and "Start CrossDesk when I sign in", sign out, connect from the phone. If it fails, ask for `service.log` (in the SYSTEM profile: `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk\CrossDesk\data\sign-in\`, path not verified).
 3. Bring the code into `main` and switch releases on (ask before pushing to `main`).
 4. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.
 5. Google Play prep (docs/RELEASE_PROCESS.md): disclosure dialog, declarations, privacy policy.
@@ -52,12 +52,14 @@ Session 4 (2026-12-10):
 - Work branch is now `claude/youthful-heisenberg-4i8do9` (the old work branch merged into it; it also contains the empty `main` commit).
 - Lock screen showed no picture: the app verified the agent with OpenProcess on the SYSTEM process, which a normal user is denied, so every agent request failed silently. Now the agent sets SYSTEM as the pipe owner (`O:SY`) and the app checks the owner (`token::owner_is_local_system`). Agent failures are logged as warnings. Folder check ignores letter case.
 - Leftover session (Android → Ubuntu): a cancelled connect kept running; when it failed later it reset the screen of the newer live session without ending it, so the session stayed alive with no window and a reconnect made a second one. Android `ViewerViewModel` and iOS `AppModel` now number each attempt and ignore answers and events from older ones; a new connect ends the previous session. Not built locally (no Android SDK or Xcode in the container): check CI. Desktop was not affected (one window per session).
+- Connecting before sign-in on Windows (ADR-013): new crate `crates/crossdesk-service` (service, agent and `--sign-in-host` in one program; moved out of `cdrp-platform`). Setting `sign_in_access` (off by default), switch in desktop Settings (Windows only). The app sends copies of settings, device key and trusted devices to the agent (`AgentRequest::SignInAccess`), which stores them in the SYSTEM profile. The service starts the host while nobody is signed in; it exits at sign-in. Installers add a firewall rule for the service. Password/trusted devices only; no clipboard or files.
+- Dependency audit: serde_json 1.0.157 and serde 1.0.230 (three RUSTSEC advisories, yanked serde).
 - Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. Viewer now waits 150 s (`SESSION_START_TIMEOUT`).
 
 ## Known gaps
 - Internet use: no rendezvous/relay yet (YAGNI in blueprint). Device ID only resolves LAN-discovered or saved devices. ADR-012 (uncommitted, 2026-12-05): keep native UIs, move text/logic/tokens into the core.
 - Windows secure-desktop agent: first real test (1.2.0) failed on the lock screen; fix untested on real Windows. Ctrl+Alt+Del cannot be sent (needs SendSAS).
-- Nobody can connect while no user is signed in: the host runs in the user's app.
+- Connecting before sign-in exists only on Windows and is untested on real hardware. Signing in ends the session (the viewer reconnects to the user's app).
 - The host shows "session started" before its screen capture is open.
 - Wayland portal path untested (no portal in container).
 - Auto-update and attestations do not work while the repo is private (make it public or host releases elsewhere).

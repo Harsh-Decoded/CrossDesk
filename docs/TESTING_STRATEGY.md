@@ -33,6 +33,10 @@ Run on real machines with the release build.
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
 - [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
+- [ ] Settings → "Let people connect before anyone signs in" on, with an unattended password and "Start CrossDesk when I sign in": sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
+- [ ] Same after a restart of the PC, before anyone signs in
+- [ ] With that switch off, nothing answers while nobody is signed in
+- [ ] At the sign-in screen an attended request (no password, device not trusted) is refused; a removed trusted device is refused
 - [ ] First host start downloads the Cisco codec; Settings → About credits Cisco
 
 **Ubuntu 24.04 — GNOME Wayland and KDE Plasma Wayland**

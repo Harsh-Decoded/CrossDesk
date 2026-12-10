@@ -1227,6 +1227,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossdesk-service"
+version = "1.2.0"
+dependencies = [
+ "async-trait",
+ "cdrp-application",
+ "cdrp-discovery",
+ "cdrp-domain",
+ "cdrp-platform",
+ "cdrp-security",
+ "cdrp-storage",
+ "cdrp-transport",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

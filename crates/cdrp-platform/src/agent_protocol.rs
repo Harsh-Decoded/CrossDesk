@@ -19,8 +19,14 @@ const MAX_MESSAGE_BYTES: usize = 140 * 1024 * 1024;
 const MAX_SIDE: u32 = 16_384;
 const RECT_BYTES: usize = 16;
 
+/// Settings, device key and trusted-device list are all small.
+const MAX_SIGN_IN_FILE_BYTES: usize = 1024 * 1024;
+
 const CAPTURE: u8 = 1;
 const INPUT: u8 = 2;
+const SIGN_IN_ACCESS: u8 = 3;
+const SIGN_IN_OFF: u8 = 0;
+const SIGN_IN_ON: u8 = 1;
 const FRAME: u8 = 1;
 const DONE: u8 = 2;
 const FAILED: u8 = 3;
@@ -91,6 +97,63 @@ pub enum AgentProtocolError {
     Malformed,
 }
 
+/// What the sign-in screen host needs to accept the same people as the app does:
+/// copies of the app's settings, device key and trusted-device list. See ADR-013.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SignInFiles {
+    pub settings: Vec<u8>,
+    pub device_key: Vec<u8>,
+    pub trusted_devices: Vec<u8>,
+}
+
+impl std::fmt::Debug for SignInFiles {
+    // The device key is a secret: never print the contents.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignInFiles").finish_non_exhaustive()
+    }
+}
+
+impl SignInFiles {
+    fn parts(&self) -> [&Vec<u8>; 3] {
+        [&self.settings, &self.device_key, &self.trusted_devices]
+    }
+
+    fn encode(&self, out: &mut Vec<u8>) {
+        for part in self.parts() {
+            // Decoding rejects anything over the limit, so the length always fits.
+            out.extend_from_slice(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_le_bytes());
+            out.extend_from_slice(part);
+        }
+    }
+
+    fn decode(mut bytes: &[u8]) -> Result<Self, AgentProtocolError> {
+        let mut next = || -> Result<Vec<u8>, AgentProtocolError> {
+            let (length, rest) = bytes
+                .split_first_chunk::<4>()
+                .ok_or(AgentProtocolError::Malformed)?;
+            let length = u32::from_le_bytes(*length) as usize;
+            if length > MAX_SIGN_IN_FILE_BYTES {
+                return Err(AgentProtocolError::Malformed);
+            }
+            let (part, rest) = rest
+                .split_at_checked(length)
+                .ok_or(AgentProtocolError::Malformed)?;
+            bytes = rest;
+            Ok(part.to_vec())
+        };
+        let files = Self {
+            settings: next()?,
+            device_key: next()?,
+            trusted_devices: next()?,
+        };
+        if bytes.is_empty() {
+            Ok(files)
+        } else {
+            Err(AgentProtocolError::Malformed)
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentRequest {
     Capture(ScreenRect),
@@ -98,6 +161,8 @@ pub enum AgentRequest {
         screen: ScreenRect,
         event: InputEvent,
     },
+    /// Turns connecting before sign-in on (with the files it needs) or off.
+    SignInAccess(Option<SignInFiles>),
 }
 
 impl AgentRequest {
@@ -113,12 +178,26 @@ impl AgentRequest {
                 screen.encode(&mut out);
                 out.extend_from_slice(&input_to_wire(event).encode_to_vec());
             }
+            Self::SignInAccess(None) => out.extend_from_slice(&[SIGN_IN_ACCESS, SIGN_IN_OFF]),
+            Self::SignInAccess(Some(files)) => {
+                out.extend_from_slice(&[SIGN_IN_ACCESS, SIGN_IN_ON]);
+                files.encode(&mut out);
+            }
         }
         out
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, AgentProtocolError> {
         let (kind, rest) = bytes.split_first().ok_or(AgentProtocolError::Malformed)?;
+        if *kind == SIGN_IN_ACCESS {
+            return match rest.split_first() {
+                Some((&SIGN_IN_OFF, [])) => Ok(Self::SignInAccess(None)),
+                Some((&SIGN_IN_ON, files)) => {
+                    Ok(Self::SignInAccess(Some(SignInFiles::decode(files)?)))
+                }
+                _ => Err(AgentProtocolError::Malformed),
+            };
+        }
         let screen = ScreenRect::decode(rest)?;
         let body = rest.get(RECT_BYTES..).unwrap_or_default();
         match *kind {
@@ -274,6 +353,44 @@ mod tests {
         for request in requests {
             assert_eq!(AgentRequest::decode(&request.encode()).unwrap(), request);
         }
+    }
+
+    fn sign_in_files() -> SignInFiles {
+        SignInFiles {
+            settings: b"{}".to_vec(),
+            device_key: vec![1, 2, 3],
+            trusted_devices: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn sign_in_access_round_trips() {
+        for request in [
+            AgentRequest::SignInAccess(None),
+            AgentRequest::SignInAccess(Some(sign_in_files())),
+        ] {
+            assert_eq!(AgentRequest::decode(&request.encode()).unwrap(), request);
+        }
+    }
+
+    #[test]
+    fn broken_sign_in_access_is_rejected() {
+        let good = AgentRequest::SignInAccess(Some(sign_in_files())).encode();
+        let mut extra = good.clone();
+        extra.push(0);
+        let mut huge = vec![SIGN_IN_ACCESS, SIGN_IN_ON];
+        huge.extend_from_slice(&(MAX_SIGN_IN_FILE_BYTES as u32 + 1).to_le_bytes());
+        for bytes in [&good[..good.len() - 1], &extra, &huge, &[SIGN_IN_ACCESS, 7]] {
+            assert_eq!(
+                AgentRequest::decode(bytes),
+                Err(AgentProtocolError::Malformed)
+            );
+        }
+    }
+
+    #[test]
+    fn sign_in_files_never_print_their_contents() {
+        assert_eq!(format!("{:?}", sign_in_files()), "SignInFiles { .. }");
     }
 
     #[test]

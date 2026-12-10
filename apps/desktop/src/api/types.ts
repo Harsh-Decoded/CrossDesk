@@ -30,6 +30,9 @@ export interface Settings {
   fileTransferEnabled: boolean;
   downloadFolder: string;
   launchAtStartup: boolean;
+  /** Windows only: people may connect while nobody is signed in. */
+  signInAccess: boolean;
+  signInAccessAvailable: boolean;
 }
 
 export interface Peer {

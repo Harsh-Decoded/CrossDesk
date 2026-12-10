@@ -26,6 +26,9 @@ pub struct AppSettings {
     pub file_transfer_enabled: bool,
     pub download_folder: Option<PathBuf>,
     pub launch_at_startup: bool,
+    /// Windows: people with the password, and trusted devices, may also connect while
+    /// nobody is signed in (ADR-013).
+    pub sign_in_access: bool,
 }
 
 impl Default for AppSettings {
@@ -41,6 +44,7 @@ impl Default for AppSettings {
             file_transfer_enabled: true,
             download_folder: None,
             launch_at_startup: false,
+            sign_in_access: false,
         }
     }
 }

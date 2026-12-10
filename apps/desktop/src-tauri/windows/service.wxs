@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Registers CrossDeskService (LocalSystem) and fetches Cisco's codec for the MSI installer. -->
+<!-- Registers CrossDeskService (LocalSystem) and fetches Cisco's codec for the MSI installer.
+     The firewall rule lets the service accept viewers at the sign-in screen, on private and
+     work networks only. The service listens only if the owner switched that on (ADR-013). -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <DirectoryRef Id="INSTALLDIR">
@@ -14,6 +16,12 @@
       ExeCommand="&quot;[System64Folder]sc.exe&quot; create CrossDeskService binPath= &quot;\&quot;[INSTALLDIR]crossdesk-service.exe\&quot;&quot; start= auto DisplayName= &quot;CrossDesk Service&quot;" />
     <CustomAction Id="CrossDeskServiceStart" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
       ExeCommand="&quot;[System64Folder]sc.exe&quot; start CrossDeskService" />
+    <CustomAction Id="CrossDeskFirewallRemoveOld" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
+      ExeCommand="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;CrossDesk Service&quot;" />
+    <CustomAction Id="CrossDeskFirewallAllow" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
+      ExeCommand="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;CrossDesk Service&quot; dir=in action=allow protocol=UDP program=&quot;[INSTALLDIR]crossdesk-service.exe&quot; profile=private,domain" />
+    <CustomAction Id="CrossDeskFirewallRemove" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
+      ExeCommand="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;CrossDesk Service&quot;" />
     <CustomAction Id="CrossDeskFetchCodec" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
       ExeCommand="&quot;[INSTALLDIR]crossdesk-desktop.exe&quot; --fetch-codec &quot;[INSTALLDIR]codecs&quot;" />
     <CustomAction Id="CrossDeskRemoveCodec" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
@@ -25,9 +33,12 @@
       <Custom Action="CrossDeskServiceStop" Before="StopServices">Installed</Custom>
       <Custom Action="CrossDeskServiceCreate" After="InstallFiles">NOT REMOVE</Custom>
       <Custom Action="CrossDeskServiceStart" After="CrossDeskServiceCreate">NOT REMOVE</Custom>
-      <Custom Action="CrossDeskFetchCodec" After="CrossDeskServiceStart">NOT REMOVE</Custom>
+      <Custom Action="CrossDeskFirewallRemoveOld" After="CrossDeskServiceStart">NOT REMOVE</Custom>
+      <Custom Action="CrossDeskFirewallAllow" After="CrossDeskFirewallRemoveOld">NOT REMOVE</Custom>
+      <Custom Action="CrossDeskFetchCodec" After="CrossDeskFirewallAllow">NOT REMOVE</Custom>
       <Custom Action="CrossDeskServiceDelete" After="CrossDeskServiceStop">REMOVE="ALL"</Custom>
-      <Custom Action="CrossDeskRemoveCodec" After="CrossDeskServiceDelete">REMOVE="ALL"</Custom>
+      <Custom Action="CrossDeskFirewallRemove" After="CrossDeskServiceDelete">REMOVE="ALL"</Custom>
+      <Custom Action="CrossDeskRemoveCodec" After="CrossDeskFirewallRemove">REMOVE="ALL"</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

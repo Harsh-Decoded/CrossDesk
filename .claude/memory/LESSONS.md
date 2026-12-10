@@ -51,3 +51,6 @@
 - A timeout on one side must be longer than every wait the other side can make before answering (viewer 30 s vs. the Wayland portal dialog 120 s).
 - The cloud container may lack mingw and the PipeWire headers: `apt-get update && apt-get install -y mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, `scripts/install-linux-deps.sh`.
 - An async result (connect answer, listener event) must carry the attempt it belongs to. Checking "is the state idle?" is not enough: a cancelled attempt can answer after a newer one is live and close its screen while the session keeps running.
+- A program that wires transport, storage and discovery together is a composition root: give it its own crate instead of growing an adapter crate (`crossdesk-service` left `cdrp-platform`).
+- Code that only compiles on Windows is not checked by Linux clippy: run the `x86_64-pc-windows-gnu` clippy for every crate with `cfg(target_os = "windows")` code, including the desktop backend (needs `apps/desktop/dist` to exist).
+- New RustSec advisories fail the "Supply chain" job without any code change: run `cargo deny check` and `cargo update -p <crate>`.

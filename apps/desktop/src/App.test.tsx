@@ -76,6 +76,10 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Settings" }));
     await user.click(await screen.findByRole("switch", { name: /Start CrossDesk when I sign in/ }));
     expect((await mock.backend.getSettings()).launchAtStartup).toBe(true);
+    await user.click(
+      await screen.findByRole("switch", { name: /Let people connect before anyone signs in/ }),
+    );
+    expect((await mock.backend.getSettings()).signInAccess).toBe(true);
   });
 
   it("removes a trusted device", async () => {

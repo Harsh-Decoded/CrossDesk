@@ -8,13 +8,17 @@ use cdrp_security::DeviceIdentity;
 
 use crate::json_file::{io_error, write_private};
 
-const KEY_FILE: &str = "device.key";
+pub(crate) const KEY_FILE: &str = "device.key";
+
+/// Reads a device key made earlier. Never creates one.
+pub fn identity_from_bytes(bytes: &[u8]) -> Result<DeviceIdentity, StorageError> {
+    DeviceIdentity::from_pkcs8(bytes).map_err(|error| StorageError::Corrupt(error.to_string()))
+}
 
 pub fn load_or_create_identity(data_dir: &Path) -> Result<DeviceIdentity, StorageError> {
     let path = data_dir.join(KEY_FILE);
     match fs::read(&path) {
-        Ok(bytes) => DeviceIdentity::from_pkcs8(&bytes)
-            .map_err(|error| StorageError::Corrupt(error.to_string())),
+        Ok(bytes) => identity_from_bytes(&bytes),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let identity =
                 DeviceIdentity::generate().map_err(|error| StorageError::Io(error.to_string()))?;

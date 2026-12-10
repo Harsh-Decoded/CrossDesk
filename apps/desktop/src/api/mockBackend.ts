@@ -101,6 +101,8 @@ export function createMockBackend({ pending, onOpenSession }: MockOptions = {}) 
     fileTransferEnabled: true,
     downloadFolder: "/home/me/Downloads/CrossDesk",
     launchAtStartup: false,
+    signInAccess: false,
+    signInAccessAvailable: true,
   };
   const nearby: NearbyDevice[] = [
     {

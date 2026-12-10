@@ -4,6 +4,7 @@
 use std::fs::File;
 use std::os::windows::io::{FromRawHandle, OwnedHandle as StdOwnedHandle};
 use std::path::Path;
+use std::sync::Arc;
 
 use cdrp_application::ports::InputInjector;
 use windows::Win32::Foundation::{HLOCAL, INVALID_HANDLE_VALUE, LocalFree};
@@ -19,6 +20,7 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::HSTRING;
 
 use super::desktop::DesktopFollower;
+use super::sign_in::SignInAccess;
 use super::{pipe_name, token};
 use crate::agent_protocol::{AgentReply, AgentRequest, read_message, write_message};
 use crate::windows::gdi_capture;
@@ -28,18 +30,18 @@ const PIPE_BUFFER_BYTES: u32 = 1024 * 1024;
 const SDDL_REVISION_1: u32 = 1;
 
 /// Serves the app until the process is stopped by the service.
-pub(crate) fn run_agent() -> Result<(), String> {
+pub(crate) fn run_agent(sign_in: &Arc<dyn SignInAccess>) -> Result<(), String> {
     let session = current_session()?;
     let name = pipe_name(session);
     let mut first = true;
     loop {
         let pipe = create_pipe(&name, session, first)?;
         first = false;
-        serve(pipe);
+        serve(pipe, sign_in.as_ref());
     }
 }
 
-fn current_session() -> Result<u32, String> {
+pub(crate) fn current_session() -> Result<u32, String> {
     let mut session = 0u32;
     #[allow(unsafe_code)]
     // SAFETY: plain Win32 calls writing to a local.
@@ -107,7 +109,7 @@ fn create_pipe(name: &str, session: u32, first: bool) -> Result<File, String> {
     Ok(file)
 }
 
-fn serve(pipe: File) {
+fn serve(pipe: File, sign_in: &dyn SignInAccess) {
     use std::os::windows::io::AsRawHandle;
     #[allow(unsafe_code)]
     // SAFETY: the pipe handle stays open for the whole call.
@@ -132,6 +134,10 @@ fn serve(pipe: File) {
     let mut desktop = DesktopFollower::default();
     while let Ok(bytes) = read_message(&mut pipe) {
         let reply = match AgentRequest::decode(&bytes) {
+            Ok(AgentRequest::SignInAccess(files)) => match sign_in.save(files) {
+                Ok(()) => AgentReply::Done,
+                Err(error) => AgentReply::Failed(error),
+            },
             Ok(request) => handle(&mut desktop, request),
             Err(error) => AgentReply::Failed(error.to_string()),
         };
@@ -197,5 +203,6 @@ fn handle(desktop: &mut DesktopFollower, request: AgentRequest) -> AgentReply {
                 Err(error) => AgentReply::Failed(error.to_string()),
             }
         }
+        AgentRequest::SignInAccess(_) => AgentReply::Failed("not a desktop request".to_owned()),
     }
 }

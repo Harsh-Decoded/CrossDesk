@@ -77,6 +77,12 @@ pub struct SettingsDto {
     pub file_transfer_enabled: bool,
     pub download_folder: String,
     pub launch_at_startup: bool,
+    /// Windows only: let people connect while nobody is signed in.
+    #[serde(default)]
+    pub sign_in_access: bool,
+    /// Whether this system has that feature at all (the page hides the switch otherwise).
+    #[serde(default)]
+    pub sign_in_access_available: bool,
 }
 
 impl SettingsDto {
@@ -90,6 +96,8 @@ impl SettingsDto {
             file_transfer_enabled: settings.file_transfer_enabled,
             download_folder: download_folder.display().to_string(),
             launch_at_startup: settings.launch_at_startup,
+            sign_in_access: settings.sign_in_access,
+            sign_in_access_available: cfg!(target_os = "windows"),
         }
     }
 }

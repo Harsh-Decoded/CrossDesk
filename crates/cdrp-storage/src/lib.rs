@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 
 pub use audit::{AuditRecord, JsonlAuditLog};
 pub use downloads::{FolderDownloadStore, open_outgoing_file};
-pub use identity_store::load_or_create_identity;
+pub use identity_store::{identity_from_bytes, load_or_create_identity};
+pub use json_file::write_private;
 pub use saved_hosts::{SavedHost, SavedHostStore};
 pub use settings::{AppSettings, SettingsStore};
 pub use trust_store::JsonTrustStore;
@@ -47,6 +48,10 @@ impl AppPaths {
 
     pub fn settings_file(&self) -> PathBuf {
         self.data_dir.join("settings.json")
+    }
+
+    pub fn device_key_file(&self) -> PathBuf {
+        self.data_dir.join(identity_store::KEY_FILE)
     }
 
     pub fn trusted_devices_file(&self) -> PathBuf {

@@ -18,7 +18,11 @@ mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub use windows::run_windows_service;
+pub use agent_protocol::SignInFiles;
+#[cfg(target_os = "windows")]
+pub use windows::{
+    SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, user_signed_in,
+};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -122,6 +126,19 @@ pub fn host_adapters(config: &PlatformConfig) -> HostAdapters {
         input,
         clipboard: clipboard(),
         warning,
+    }
+}
+
+/// Capture and input for the Windows sign-in screen host, which runs as SYSTEM while
+/// nobody is signed in. It has no clipboard: there is no user to share one with.
+#[cfg(target_os = "windows")]
+pub fn sign_in_host_adapters(codec: CodecLibrary) -> HostAdapters {
+    let (capture, input) = windows::sign_in_adapters();
+    HostAdapters {
+        video: Arc::new(CaptureVideoFactory { capture, codec }),
+        input,
+        clipboard: None,
+        warning: None,
     }
 }
 
