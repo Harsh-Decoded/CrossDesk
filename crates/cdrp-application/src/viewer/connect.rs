@@ -27,6 +27,9 @@ use crate::ports::{PeerConnection, TransportError, ViewerEvent, ViewerObserver};
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(90);
+/// After sign-in the host opens its screen capture. On Wayland the desktop asks the person
+/// there which screen to share (up to 120 s the first time), so this must be longer.
+const SESSION_START_TIMEOUT: Duration = Duration::from_secs(150);
 
 /// How the viewer wants to log in.
 #[derive(Clone)]
@@ -166,7 +169,10 @@ pub(crate) async fn handshake(
         return Err(rejection(&result));
     }
 
-    let Body::SessionStarted(started) = reader.expect("session start", AUTH_TIMEOUT).await? else {
+    let Body::SessionStarted(started) = reader
+        .expect("session start", SESSION_START_TIMEOUT)
+        .await?
+    else {
         return Err(SessionError::Protocol("expected SessionStarted").into());
     };
     let session_id = Uuid::from_slice(&started.session_id)

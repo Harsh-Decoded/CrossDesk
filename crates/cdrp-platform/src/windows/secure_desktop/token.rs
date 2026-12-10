@@ -1,16 +1,18 @@
 //! Process tokens: who a process runs as.
 
 use std::path::PathBuf;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
-use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HLOCAL, LocalFree};
+use windows::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, GetSecurityInfo, SE_KERNEL_OBJECT,
+};
 use windows::Win32::Security::{
-    GetTokenInformation, IsWellKnownSid, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid,
+    GetTokenInformation, IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    TOKEN_USER, TokenUser, WinLocalSystemSid,
 };
 use windows::Win32::System::RemoteDesktop::WTSQueryUserToken;
 
 use windows::Win32::System::Threading::{
-    OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW,
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::core::PWSTR;
 
@@ -89,26 +91,33 @@ pub(crate) fn process_image(process_id: u32) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// True when process `process_id` runs as LocalSystem.
-pub(crate) fn process_is_local_system(process_id: u32) -> bool {
+/// True when the kernel object behind `handle` (the agent pipe) is owned by LocalSystem.
+///
+/// Only SYSTEM can create an object owned by SYSTEM, so this proves who made the pipe.
+/// Opening the server process to ask who it runs as does not work: Windows denies a
+/// normal user any access to a SYSTEM process.
+pub(crate) fn owner_is_local_system(handle: HANDLE) -> bool {
+    let mut owner = PSID::default();
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
     #[allow(unsafe_code)]
-    // SAFETY: plain Win32 calls; handles are closed by OwnedHandle.
-    let token = unsafe {
-        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) else {
-            return false;
-        };
-        let process = OwnedHandle(process);
-        let mut token = HANDLE::default();
-        if OpenProcessToken(process.0, TOKEN_QUERY, &raw mut token).is_err() {
+    // SAFETY: both out pointers are locals; `owner` points into `descriptor`, which is
+    // freed only after the last use of `owner`.
+    unsafe {
+        let status = GetSecurityInfo(
+            handle,
+            SE_KERNEL_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            Some(&raw mut owner),
+            None,
+            None,
+            None,
+            Some(&raw mut descriptor),
+        );
+        if status != ERROR_SUCCESS {
             return false;
         }
-        OwnedHandle(token)
-    };
-    with_token_user(token.0, |user| {
-        #[allow(unsafe_code)]
-        // SAFETY: the SID lives in the token buffer for the duration of the call.
-        let system = unsafe { IsWellKnownSid(user.User.Sid, WinLocalSystemSid) };
-        Some(system.as_bool())
-    })
-    .unwrap_or(false)
+        let system = IsWellKnownSid(owner, WinLocalSystemSid).as_bool();
+        LocalFree(Some(HLOCAL(descriptor.0)));
+        system
+    }
 }

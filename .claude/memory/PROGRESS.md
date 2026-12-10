@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-05 (session 3)
+Last updated: 2026-12-10 (session 4)
 
 ## State
 - v1.0.0 released (user confirmed). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.2.0. Signing secrets are in GitHub (updater key, Android keystore).
@@ -38,17 +38,26 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..011), README, LICENSE.
 
 ## Next
-1. User tests the 1.2.0 draft on Windows 10 + Android: picture from the PC on the phone, phone buttons from the PC, clipboard off, autostart, keyboard/status bar in the Android session. Then publish, and bring the code into `main` (push, after asking).
-2. User fixes GitHub billing (CI will not run while the repo is private otherwise).
-3. Test the Windows service on a real PC: UAC prompt and lock screen during a session.
-4. User runs the Wayland checklist (GNOME + KDE) from docs/TESTING_STRATEGY.md.
-5. iOS: archive in Xcode → TestFlight (needs Apple Developer account).
-6. SonarQube Cloud account + SONAR_TOKEN.
-7. External penetration test before general availability; lawyer reviews LICENSE.
+1. User retests on a real Windows PC after the next build: lock screen and UAC prompt during a session (session 4 fix below, compiled but never run on Windows).
+2. Decide on control after sign-out / before sign-in (needs the host to run inside the Windows service; not built). Ask before starting: it is a large change and needs an ADR.
+3. Bring the code into `main` and switch releases on (ask before pushing to `main`).
+4. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.
+5. Google Play prep (docs/RELEASE_PROCESS.md): disclosure dialog, declarations, privacy policy.
+6. ADR-012 is a document only; not implemented.
+
+Skipped by the user for now (2026-12-10): iOS TestFlight (no Apple Developer account), external penetration test, lawyer review of LICENSE.
+
+Session 4 (2026-12-10):
+- User confirmed: 1.2.0 tested and works on Windows 10 + Android; Wayland works. The repo is made public only while CI runs.
+- Work branch is now `claude/youthful-heisenberg-4i8do9` (the old work branch merged into it; it also contains the empty `main` commit).
+- Lock screen showed no picture: the app verified the agent with OpenProcess on the SYSTEM process, which a normal user is denied, so every agent request failed silently. Now the agent sets SYSTEM as the pipe owner (`O:SY`) and the app checks the owner (`token::owner_is_local_system`). Agent failures are logged as warnings. Folder check ignores letter case.
+- Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. Viewer now waits 150 s (`SESSION_START_TIMEOUT`).
 
 ## Known gaps
 - Internet use: no rendezvous/relay yet (YAGNI in blueprint). Device ID only resolves LAN-discovered or saved devices. ADR-012 (uncommitted, 2026-12-05): keep native UIs, move text/logic/tokens into the core.
-- Windows secure-desktop agent never run on real Windows.
+- Windows secure-desktop agent: first real test (1.2.0) failed on the lock screen; fix untested on real Windows. Ctrl+Alt+Del cannot be sent (needs SendSAS).
+- Nobody can connect while no user is signed in: the host runs in the user's app.
+- The host shows "session started" before its screen capture is open.
 - Wayland portal path untested (no portal in container).
 - Auto-update and attestations do not work while the repo is private (make it public or host releases elsewhere).
 - Windows installers not Authenticode-signed (user chose to skip for now).

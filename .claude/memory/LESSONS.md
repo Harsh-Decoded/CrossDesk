@@ -46,3 +46,7 @@
 - React lint forbids setState inside an effect; to reset state when data changes (e.g. close a dialog when its list empties), adjust it during render.
 - An "open" flag for a dialog or sheet whose content can vanish must be reset when the content goes, or it reappears by itself later.
 
+- Windows: a normal user cannot OpenProcess a SYSTEM process, not even with PROCESS_QUERY_LIMITED_INFORMATION. To prove a pipe belongs to SYSTEM, set `O:SY` in its security descriptor and check the owner with GetSecurityInfo.
+- A fallback path that fails must log at warn level; a debug log per frame hid the lock-screen failure.
+- A timeout on one side must be longer than every wait the other side can make before answering (viewer 30 s vs. the Wayland portal dialog 120 s).
+- The cloud container may lack mingw and the PipeWire headers: `apt-get update && apt-get install -y mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, `scripts/install-linux-deps.sh`.

@@ -3,6 +3,7 @@
 
 use std::fs::File;
 use std::os::windows::io::{FromRawHandle, OwnedHandle as StdOwnedHandle};
+use std::path::Path;
 
 use cdrp_application::ports::InputInjector;
 use windows::Win32::Foundation::{HLOCAL, INVALID_HANDLE_VALUE, LocalFree};
@@ -47,11 +48,12 @@ fn current_session() -> Result<u32, String> {
     Ok(session)
 }
 
-/// Only SYSTEM and the user signed in to this session may open the pipe.
+/// Only SYSTEM and the user signed in to this session may open the pipe. SYSTEM is set
+/// as the owner (`O:SY`): the app checks that before it trusts the pipe.
 fn security_descriptor(session: u32) -> String {
     match token::session_user_sid(session) {
-        Some(user) => format!("D:P(A;;GA;;;SY)(A;;GRGW;;;{user})"),
-        None => "D:P(A;;GA;;;SY)".to_owned(),
+        Some(user) => format!("O:SYD:P(A;;GA;;;SY)(A;;GRGW;;;{user})"),
+        None => "O:SYD:P(A;;GA;;;SY)".to_owned(),
     }
 }
 
@@ -162,9 +164,18 @@ fn client_is_crossdesk(pipe: &File) -> bool {
     let Ok(service_image) = std::env::current_exe() else {
         return false;
     };
-    client_image != service_image
-        && client_image.parent().is_some()
-        && client_image.parent() == service_image.parent()
+    match (client_image.parent(), service_image.parent()) {
+        (Some(client_folder), Some(service_folder)) => {
+            client_image != service_image && same_path(client_folder, service_folder)
+        }
+        _ => false,
+    }
+}
+
+/// Windows paths ignore letter case, and the two paths come from different APIs.
+fn same_path(left: &Path, right: &Path) -> bool {
+    left.to_string_lossy()
+        .eq_ignore_ascii_case(&right.to_string_lossy())
 }
 
 fn handle(desktop: &mut DesktopFollower, request: AgentRequest) -> AgentReply {

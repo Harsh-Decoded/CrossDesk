@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use cdrp_application::ports::{InputInjector, MediaError, RawFrame, ScreenCapture, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo};
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 
@@ -57,12 +56,7 @@ fn connect() -> Result<File, String> {
         .open(pipe_name(session))
         .map_err(|error| format!("the CrossDesk service is not running ({error})"))?;
     // Input typed on the sign-in screen may be a password: only talk to the real agent.
-    let mut server = 0u32;
-    #[allow(unsafe_code)]
-    // SAFETY: the pipe handle is open for the duration of the call.
-    unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &raw mut server) }
-        .map_err(|error| error.to_string())?;
-    if !token::process_is_local_system(server) {
+    if !token::owner_is_local_system(HANDLE(pipe.as_raw_handle())) {
         return Err("the agent pipe is not owned by SYSTEM".to_owned());
     }
     Ok(pipe)
@@ -74,6 +68,8 @@ pub(crate) struct SecureAwareCapture {
     agent: Arc<AgentClient>,
     monitor: Option<MonitorInfo>,
     last_agent_frame: Option<Instant>,
+    /// The last agent error, so a broken agent is logged once and not for every frame.
+    agent_error: Option<String>,
 }
 
 impl std::fmt::Debug for SecureAwareCapture {
@@ -89,6 +85,7 @@ impl SecureAwareCapture {
             agent,
             monitor: None,
             last_agent_frame: None,
+            agent_error: None,
         }
     }
 
@@ -105,10 +102,16 @@ impl SecureAwareCapture {
             .agent
             .request(&AgentRequest::Capture(ScreenRect::from(monitor)))
         {
-            Ok(reply) => reply.into_frame(),
-            Err(error) => {
-                tracing::debug!(%error, "secure desktop capture unavailable");
+            Ok(AgentReply::Failed(error)) | Err(error) => {
+                if self.agent_error.as_ref() != Some(&error) {
+                    tracing::warn!(%error, "cannot show the sign-in or lock screen");
+                    self.agent_error = Some(error);
+                }
                 None
+            }
+            Ok(reply) => {
+                self.agent_error = None;
+                reply.into_frame()
             }
         }
     }
