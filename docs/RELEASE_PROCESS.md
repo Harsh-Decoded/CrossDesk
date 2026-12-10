@@ -81,7 +81,7 @@ If a run fails after the draft was created, delete the draft before running agai
 | 1.0.0 | 2026-12-04 | First release (draft built; Windows, Linux, Android). |
 | 1.1.0 | 2026-12-05 | Session windows, input modes for phones, codec fetched at install (draft built). |
 | 1.2.0 | 2026-12-05 | Picture on Windows 10, clipboard off really off, autostart, same pages on every app, phone buttons (draft built). |
-| 1.3.0 | 2026-12-10 | Windows: connect before anyone signs in (ADR-013, off by default), lock screen picture. Phones: a cancelled connect no longer leaves a session open. First connect to Ubuntu Wayland no longer times out. Dependency security updates (draft not built yet). |
+| 1.3.0 | 2026-12-10 | Windows: connect before anyone signs in (ADR-013, off by default), lock screen picture. Phones: a cancelled connect no longer leaves a session open. First connect to Ubuntu Wayland no longer times out. Dependency security updates (draft built). |
 
 ## Verifying a download
 
