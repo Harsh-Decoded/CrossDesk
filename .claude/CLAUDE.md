@@ -28,7 +28,7 @@ cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60
 ```
 
 ## CI and releases
-- CI logs are not readable from a cloud session. Failures appear as check annotations: `gh api repos/Harsh-Decoded/CrossDesk/check-runs/<id>/annotations`.
-- This session cannot push tags, re-run jobs or start workflows (403). A push to the branch starts CI; anything else the user does in the Actions tab.
+- Failures appear as check annotations: `gh api repos/Harsh-Decoded/CrossDesk/check-runs/<id>/annotations`. Full job logs: `gh api repos/Harsh-Decoded/CrossDesk/actions/jobs/<check run id>/logs` (worked on 2026-12-10 while the repo was public; earlier sessions got no access).
+- A push to the branch starts CI. Re-running failed jobs worked on 2026-12-10: `gh api -X POST repos/Harsh-Decoded/CrossDesk/actions/runs/<run id>/rerun-failed-jobs`. Tags and starting workflows: the user does those in the Actions tab.
 - Releases start from GitHub → Actions → Release → Run workflow (it creates the tag). Release shows there only if the default branch has `release.yml`. See docs/RELEASE_PROCESS.md.
 - `main` was reset to one empty commit at the user's request; code lives on the work branch. Ask before pushing to `main`.

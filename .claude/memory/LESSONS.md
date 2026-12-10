@@ -16,7 +16,7 @@
 - Tauri updater with `createUpdaterArtifacts` needs the signing key at bundle time; CI check builds use `tauri build --no-bundle`.
 - RUSTSEC-2026-0620 (curve25519-dalek AVX-512) does not affect 4.x on stable; ignored in deny.toml with a reason. Remove when spake2 moves to dalek 5.
 - Verify numbers in docs against code before committing (bitrate min, timeouts, MAC layout were wrong in the first draft).
-- CI logs are not readable through the proxy (Actions API blocked). Wrap steps with `scripts/ci-step.sh` so failures become check-run annotations.
+- CI steps are wrapped in `scripts/ci-step.sh` so failures become check-run annotations. Job logs were not readable in early sessions; on 2026-12-10 `gh api .../actions/jobs/<id>/logs` worked.
 - `rustup update` mid-build breaks running builds (missing targets for new toolchain); re-add targets after updating.
 - CI uses the newest stable Rust: update local stable before trusting a clean clippy.
 - `rustup show` no longer installs the toolchain; pushing cancels in-progress CI runs (concurrency) — wait for results first.
@@ -56,3 +56,4 @@
 - New RustSec advisories fail the "Supply chain" job without any code change: run `cargo deny check` and `cargo update -p <crate>`.
 - CI's Desktop UI job runs Prettier (`pnpm format:check`) as well as ESLint; a passing lint does not mean the format check passes. Also for `.mjs` scripts.
 - A CI watcher that waits for a fixed number of check runs can hang: when a matrix job is skipped it shows as one check, not one per matrix entry. Wait for "no run pending" instead.
+- A job's own `defaults: run:` replaces the workflow's `defaults: run:` (it is not merged). The Windows leg of "Desktop bundle" lost `shell: bash`, ran `ci-step.sh` in PowerShell, and passed in under a second without building anything, from the start until 2026-12-10. A Windows step that finishes in a second is suspicious: read its log.

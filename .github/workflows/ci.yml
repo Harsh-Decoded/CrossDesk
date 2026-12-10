@@ -88,6 +88,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
+        # A job's own defaults replace the workflow's, so bash must be named again here:
+        # PowerShell on Windows does not run ci-step.sh and the step would pass doing nothing.
+        shell: bash
         working-directory: apps/desktop
     steps:
       - uses: actions/checkout@v7
