@@ -67,6 +67,7 @@ impl ConsentHandler for Deny {
             trust_device: false,
         }
     }
+    fn dismiss(&self, _request_id: String) {}
 }
 
 struct NoHostEvents;
@@ -126,6 +127,7 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
             Some("long secret phrase".into()),
             true,
             frames.clone(),
+            ConnectAttempt::new(),
         )
         .unwrap();
     assert_eq!(session.info().host.name, "Pixel");
@@ -149,6 +151,7 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
         None,
         false,
         frames,
+        ConnectAttempt::new(),
     );
     assert!(refused.is_err());
     host.stop_hosting();
@@ -160,4 +163,26 @@ fn weak_passwords_are_rejected() {
     let core = CrossDeskCore::new(dir.path().display().to_string(), "x".into(), None).unwrap();
     assert!(core.set_unattended_password("short".into()).is_err());
     assert!(!core.has_unattended_password());
+}
+
+#[test]
+fn a_cancelled_attempt_stops_connecting_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let viewer =
+        CrossDeskCore::new(dir.path().display().to_string(), "Phone".into(), None).unwrap();
+    let attempt = ConnectAttempt::new();
+    attempt.cancel();
+
+    let started = Instant::now();
+    // Nothing listens there: without the cancel this would wait for the network timeout.
+    let result = viewer.connect(
+        "127.0.0.1:47899".into(),
+        FfiAuthMethod::Attended,
+        None,
+        false,
+        Arc::new(CountingViewer::default()),
+        attempt,
+    );
+    assert!(result.is_err());
+    assert!(started.elapsed() < Duration::from_secs(2));
 }

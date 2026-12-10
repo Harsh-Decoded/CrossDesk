@@ -27,6 +27,7 @@ pub use windows::{
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use cdrp_application::CancellationToken;
 use cdrp_application::media_pipeline::CaptureEncodeSource;
 use cdrp_application::ports::{
     ClipboardPort, InputInjector, MediaError, ScreenCapture, SystemError, VideoSource,
@@ -63,7 +64,10 @@ impl std::fmt::Debug for HostAdapters {
     }
 }
 
-type CaptureFactory = Arc<dyn Fn() -> Result<Box<dyn ScreenCapture>, MediaError> + Send + Sync>;
+/// Opens screen capture for one session. The token fires when the viewer has left, so a
+/// capture that is still asking the person at the host (Wayland) stops and closes its dialog.
+type CaptureFactory =
+    Arc<dyn Fn(&CancellationToken) -> Result<Box<dyn ScreenCapture>, MediaError> + Send + Sync>;
 
 /// Builds capture + H.264 encoder pipelines on demand.
 struct CaptureVideoFactory {
@@ -72,8 +76,8 @@ struct CaptureVideoFactory {
 }
 
 impl VideoSourceFactory for CaptureVideoFactory {
-    fn create(&self) -> Result<Box<dyn VideoSource>, MediaError> {
-        let capture = (self.capture)()?;
+    fn create(&self, cancel: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError> {
+        let capture = (self.capture)(cancel)?;
         self.codec.ensure_ready()?;
         let encoder = OpenH264Encoder::new(&self.codec, VideoSettings::default())?;
         Ok(Box::new(CaptureEncodeSource::new(
@@ -94,7 +98,7 @@ impl InputInjector for UnsupportedInput {
 }
 
 fn test_pattern_factory() -> CaptureFactory {
-    Arc::new(|| Ok(Box::new(TestPatternCapture::new(1280, 720)) as Box<dyn ScreenCapture>))
+    Arc::new(|_| Ok(Box::new(TestPatternCapture::new(1280, 720)) as Box<dyn ScreenCapture>))
 }
 
 /// Picks the right capture and input adapters for this OS and session.
@@ -192,7 +196,7 @@ mod tests {
             codec: CodecLibrary::built_in(),
         });
         assert!(adapters.warning.is_none());
-        let mut source = adapters.video.create().unwrap();
+        let mut source = adapters.video.create(&CancellationToken::new()).unwrap();
         let monitor = source.monitors().unwrap().remove(0);
         source.start(monitor.id, VideoSettings::default()).unwrap();
         let frame = source.next_frame().unwrap().unwrap();

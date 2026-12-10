@@ -27,9 +27,6 @@ use crate::ports::{PeerConnection, TransportError, ViewerEvent, ViewerObserver};
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(90);
-/// After sign-in the host opens its screen capture. On Wayland the desktop asks the person
-/// there which screen to share (up to 120 s the first time), so this must be longer.
-const SESSION_START_TIMEOUT: Duration = Duration::from_secs(150);
 
 /// How the viewer wants to log in.
 #[derive(Clone)]
@@ -90,6 +87,8 @@ pub enum ConnectError {
     },
     #[error(transparent)]
     Session(#[from] SessionError),
+    #[error("connecting was cancelled")]
+    Cancelled,
 }
 
 pub(crate) struct Established {
@@ -169,11 +168,18 @@ pub(crate) async fn handshake(
         return Err(rejection(&result));
     }
 
-    let Body::SessionStarted(started) = reader
-        .expect("session start", SESSION_START_TIMEOUT)
-        .await?
-    else {
-        return Err(SessionError::Protocol("expected SessionStarted").into());
+    // The host may still be asking its user which screen to share (Wayland). If that takes
+    // longer, the viewer gives up and the host closes the question when the connection ends.
+    let started = match reader.expect("session start", AUTH_TIMEOUT).await? {
+        Body::SessionStarted(started) => started,
+        // The host could not share its screen, or its user chose not to.
+        Body::Goodbye(goodbye) => {
+            return Err(ConnectError::Rejected {
+                reason: close_reason_from_wire(goodbye.reason()),
+                retry_after_secs: 0,
+            });
+        }
+        _ => return Err(SessionError::Protocol("expected SessionStarted").into()),
     };
     let session_id = Uuid::from_slice(&started.session_id)
         .map(SessionId::from_uuid)

@@ -309,6 +309,8 @@ pub struct FfiDevice {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiConsentRequest {
+    /// Names the request in [`crate::ConsentHandler::dismiss`].
+    pub id: String,
     pub viewer: FfiPeer,
     pub address: String,
     pub requested: FfiPermissions,

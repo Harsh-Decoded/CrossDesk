@@ -25,7 +25,7 @@ use secure_desktop::{
 pub(crate) fn native_adapters() -> Option<(CaptureFactory, Arc<dyn InputInjector>)> {
     let agent = Arc::new(AgentClient::default());
     let capture_agent = Arc::clone(&agent);
-    let capture: CaptureFactory = Arc::new(move || {
+    let capture: CaptureFactory = Arc::new(move |_| {
         let inner = Box::new(FallbackCapture::new(
             Box::new(capture::WindowsCapture::new()),
             Box::new(gdi_capture::GdiScreenCapture::default()),
@@ -42,6 +42,6 @@ pub(crate) fn native_adapters() -> Option<(CaptureFactory, Arc<dyn InputInjector
 /// Capture and input for the sign-in screen host (a SYSTEM process, see ADR-013).
 pub(crate) fn sign_in_adapters() -> (CaptureFactory, Arc<dyn InputInjector>) {
     let capture: CaptureFactory =
-        Arc::new(|| Ok(Box::new(SignInCapture::default()) as Box<dyn ScreenCapture>));
+        Arc::new(|_| Ok(Box::new(SignInCapture::default()) as Box<dyn ScreenCapture>));
     (capture, Arc::new(SignInInput))
 }

@@ -18,6 +18,7 @@ use ashpd::desktop::screencast::{
     CursorMode, OpenPipeWireRemoteOptions, Screencast, SelectSourcesOptions, SourceType,
 };
 use ashpd::desktop::{CreateSessionOptions, PersistMode, Session};
+use cdrp_application::CancellationToken;
 use cdrp_application::ports::{InputInjector, MediaError, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo, MouseButton};
 use tokio::sync::mpsc;
@@ -60,11 +61,15 @@ impl std::fmt::Debug for PortalSession {
 type Ready = Result<(Vec<PortalStream>, OwnedFd), MediaError>;
 
 impl PortalSession {
-    /// Opens a portal session. Blocks until the user answers the consent dialog
-    /// (or immediately when a saved restore token is still valid).
-    fn open(token_path: PathBuf) -> Result<Self, MediaError> {
+    /// Opens a portal session. Blocks until the user answers the screen-sharing dialog
+    /// (or returns at once when a saved restore token is still valid). When `cancel` fires
+    /// first, the dialog is closed and [`MediaError::Cancelled`] is returned.
+    fn open(token_path: PathBuf, cancel: &CancellationToken) -> Result<Self, MediaError> {
         let (ready_tx, ready_rx) = std_mpsc::channel::<Ready>();
         let (commands, command_rx) = mpsc::unbounded_channel();
+        // Fires with `cancel`, and also when nobody answers the dialog in time.
+        let stop = cancel.child_token();
+        let portal_stop = stop.clone();
         std::thread::Builder::new()
             .name("cdrp-portal".to_owned())
             .spawn(move || {
@@ -72,7 +77,9 @@ impl PortalSession {
                     .enable_all()
                     .build();
                 match runtime {
-                    Ok(runtime) => runtime.block_on(run(token_path, ready_tx, command_rx)),
+                    Ok(runtime) => {
+                        runtime.block_on(run(token_path, portal_stop, ready_tx, command_rx));
+                    }
                     Err(error) => {
                         let _ = ready_tx.send(Err(MediaError::Other(error.to_string())));
                     }
@@ -80,9 +87,10 @@ impl PortalSession {
             })
             .map_err(|error| MediaError::Other(error.to_string()))?;
 
-        let (streams, pipewire_fd) = ready_rx
-            .recv_timeout(CONSENT_TIMEOUT)
-            .map_err(|_| MediaError::PermissionDenied)??;
+        let (streams, pipewire_fd) = ready_rx.recv_timeout(CONSENT_TIMEOUT).map_err(|_| {
+            stop.cancel();
+            MediaError::PermissionDenied
+        })??;
         Ok(Self {
             streams,
             pipewire_fd,
@@ -119,12 +127,26 @@ fn portal_error(error: ashpd::Error) -> MediaError {
 
 async fn run(
     token_path: PathBuf,
+    cancel: CancellationToken,
     ready: std_mpsc::Sender<Ready>,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) {
-    let (remote, session, streams, fd) = match start(&token_path).await {
-        Ok(started) => started,
+    let (remote, screencast, session) = match create_session().await {
+        Ok(created) => created,
         Err(error) => {
+            let _ = ready.send(Err(error));
+            return;
+        }
+    };
+    let shared = tokio::select! {
+        shared = ask_to_share(&remote, &screencast, &session, &token_path) => shared,
+        () = cancel.cancelled() => Err(MediaError::Cancelled),
+    };
+    let (streams, fd) = match shared {
+        Ok(shared) => shared,
+        Err(error) => {
+            // Closing the session also closes its dialog on the desktop (portal Session.Close).
+            let _ = session.close().await;
             let _ = ready.send(Err(error));
             return;
         }
@@ -146,28 +168,29 @@ async fn run(
     let _ = session.close().await;
 }
 
-async fn start(
-    token_path: &PathBuf,
-) -> Result<
-    (
-        RemoteDesktop,
-        Session<RemoteDesktop>,
-        Vec<PortalStream>,
-        OwnedFd,
-    ),
-    MediaError,
-> {
+async fn create_session() -> Result<(RemoteDesktop, Screencast, Session<RemoteDesktop>), MediaError>
+{
     let remote = RemoteDesktop::new().await.map_err(portal_error)?;
     let screencast = Screencast::new().await.map_err(portal_error)?;
     let session = remote
         .create_session(CreateSessionOptions::default())
         .await
         .map_err(portal_error)?;
+    Ok((remote, screencast, session))
+}
 
+/// Asks the person at this computer which screens to share and whether to allow input.
+/// Waits for their answer, unless a saved restore token lets the portal skip the question.
+async fn ask_to_share(
+    remote: &RemoteDesktop,
+    screencast: &Screencast,
+    session: &Session<RemoteDesktop>,
+    token_path: &PathBuf,
+) -> Result<(Vec<PortalStream>, OwnedFd), MediaError> {
     let token = std::fs::read_to_string(token_path).ok();
     remote
         .select_devices(
-            &session,
+            session,
             SelectDevicesOptions::default()
                 .set_devices(DeviceType::KEYBOARD | DeviceType::POINTER)
                 .set_persist_mode(PersistMode::ExplicitlyRevoked)
@@ -177,7 +200,7 @@ async fn start(
         .map_err(portal_error)?;
     screencast
         .select_sources(
-            &session,
+            session,
             SelectSourcesOptions::default()
                 .set_cursor_mode(CursorMode::EMBEDDED)
                 .set_sources(SourceType::MONITOR)
@@ -187,7 +210,7 @@ async fn start(
         .map_err(portal_error)?;
 
     let selected = remote
-        .start(&session, None, StartOptions::default())
+        .start(session, None, StartOptions::default())
         .await
         .map_err(portal_error)?
         .response()
@@ -221,10 +244,10 @@ async fn start(
         return Err(MediaError::PermissionDenied);
     }
     let fd = screencast
-        .open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default())
+        .open_pipe_wire_remote(session, OpenPipeWireRemoteOptions::default())
         .await
         .map_err(portal_error)?;
-    Ok((remote, session, streams, fd))
+    Ok((streams, fd))
 }
 
 fn save_token(path: &PathBuf, token: &str) {
@@ -350,8 +373,9 @@ impl PortalHub {
         }
     }
 
-    /// Reuses the running portal session or opens a new one.
-    pub fn session(&self) -> Result<Arc<PortalSession>, MediaError> {
+    /// Reuses the running portal session or opens a new one. Opening waits for the person
+    /// at this computer to choose a screen; `cancel` stops that wait and closes the dialog.
+    pub fn session(&self, cancel: &CancellationToken) -> Result<Arc<PortalSession>, MediaError> {
         let mut current = self
             .current
             .lock()
@@ -359,7 +383,11 @@ impl PortalHub {
         if let Some(session) = current.as_ref() {
             return Ok(Arc::clone(session));
         }
-        let session = Arc::new(PortalSession::open(self.token_path.clone())?);
+        // Waiting for the lock can take long while another viewer's dialog is open.
+        if cancel.is_cancelled() {
+            return Err(MediaError::Cancelled);
+        }
+        let session = Arc::new(PortalSession::open(self.token_path.clone(), cancel)?);
         *current = Some(Arc::clone(&session));
         Ok(session)
     }

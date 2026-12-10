@@ -6,9 +6,6 @@ import { Dialog } from "../../components/Dialog";
 import { PermissionChecks } from "../../components/PermissionChecks";
 import { platformName } from "../../lib/format";
 
-/** The host must answer within this time; the core denies after 60 s anyway. */
-const ANSWER_WINDOW_MS = 55_000;
-
 export function ConsentDialog() {
   const backend = useBackend();
   const [queue, setQueue] = useState<ConsentRequest[]>([]);
@@ -22,11 +19,14 @@ export function ConsentDialog() {
     return () => void subscription.then((unsubscribe) => unsubscribe());
   }, [backend]);
 
+  // The core closes requests that nobody waits for any more: the other device gave up, or
+  // nobody answered within a minute.
   useEffect(() => {
-    if (!request) return;
-    const timer = setTimeout(() => setQueue((list) => list.slice(1)), ANSWER_WINDOW_MS);
-    return () => clearTimeout(timer);
-  }, [request]);
+    const subscription = backend.onConsentClosed((requestId) =>
+      setQueue((list) => list.filter((pending) => pending.requestId !== requestId)),
+    );
+    return () => void subscription.then((unsubscribe) => unsubscribe());
+  }, [backend]);
 
   const decline = () => {
     if (!request) return;

@@ -48,26 +48,17 @@ pub(crate) struct HostSession {
 }
 
 impl HostSession {
-    pub(crate) async fn run(self, reader: ControlReader, mut writer: ControlWriter) -> CloseReason {
-        let video = Arc::clone(&self.context.deps.video);
-        let created = tokio::task::spawn_blocking(move || video.create()).await;
-        let source = match created
-            .map_err(|e| MediaError::Other(e.to_string()))
-            .and_then(|r| r)
-        {
-            Ok(source) => source,
-            Err(error) => {
-                tracing::error!(%error, "cannot start screen capture");
-                let reason = close_with_goodbye(writer, CloseReason::HostDisconnected).await;
-                return self.announce_end(reason);
-            }
-        };
-        let monitors = source.monitors().unwrap_or_default();
-        let Some(first_monitor) = pick_primary(&monitors) else {
-            tracing::error!("no monitor available to share");
-            let reason = close_with_goodbye(writer, CloseReason::HostDisconnected).await;
-            return self.announce_end(reason);
-        };
+    pub(crate) async fn run(
+        self,
+        reader: ControlReader,
+        mut writer: ControlWriter,
+        screen: SharedScreen,
+    ) -> CloseReason {
+        let SharedScreen {
+            source,
+            monitors,
+            first: first_monitor,
+        } = screen;
 
         let started = pb::SessionStarted {
             session_id: self.session_id.as_uuid().as_bytes().to_vec(),
@@ -208,6 +199,54 @@ impl HostSession {
     }
 }
 
+/// The screen a session shares, opened before the session is announced.
+pub(crate) struct SharedScreen {
+    source: Box<dyn VideoSource>,
+    monitors: Vec<MonitorInfo>,
+    first: MonitorInfo,
+}
+
+/// Opens the screen to share. This can take a while: on Wayland the person at the host is
+/// asked which screen to share. If the viewer leaves first, the platform is told to stop
+/// waiting, which closes that question.
+pub(crate) async fn open_screen(
+    context: &HostContext,
+    connection: &dyn PeerConnection,
+) -> Result<SharedScreen, CloseReason> {
+    let video = Arc::clone(&context.deps.video);
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    let mut opening = tokio::task::spawn_blocking(move || video.create(&stop));
+    let opened = tokio::select! {
+        opened = &mut opening => opened
+            .map_err(|error| MediaError::Other(error.to_string()))
+            .and_then(|result| result),
+        () = connection.closed() => {
+            cancel.cancel();
+            return Err(CloseReason::ViewerDisconnected);
+        }
+    };
+    let source = match opened {
+        Ok(source) => source,
+        // The person at the host chose not to share the screen.
+        Err(MediaError::PermissionDenied) => return Err(CloseReason::ConsentDenied),
+        Err(error) => {
+            tracing::error!(%error, "cannot start screen capture");
+            return Err(CloseReason::HostDisconnected);
+        }
+    };
+    let monitors = source.monitors().unwrap_or_default();
+    let Some(first) = pick_primary(&monitors) else {
+        tracing::error!("no monitor available to share");
+        return Err(CloseReason::HostDisconnected);
+    };
+    Ok(SharedScreen {
+        source,
+        monitors,
+        first,
+    })
+}
+
 fn pick_primary(monitors: &[MonitorInfo]) -> Option<MonitorInfo> {
     monitors
         .iter()
@@ -216,7 +255,10 @@ fn pick_primary(monitors: &[MonitorInfo]) -> Option<MonitorInfo> {
         .cloned()
 }
 
-async fn close_with_goodbye(mut writer: ControlWriter, reason: CloseReason) -> CloseReason {
+pub(crate) async fn close_with_goodbye(
+    mut writer: ControlWriter,
+    reason: CloseReason,
+) -> CloseReason {
     let goodbye = pb::Goodbye {
         reason: close_reason_to_wire(reason).into(),
     };

@@ -4,11 +4,12 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use cdrp_application::CancellationToken;
 use cdrp_application::host::{HostDependencies, HostPolicy, HostService};
 use cdrp_application::ports::*;
 use cdrp_application::viewer::{
@@ -33,6 +34,19 @@ pub const WAIT: Duration = Duration::from_secs(10);
 #[derive(Default)]
 pub struct FakeVideo {
     pub broken_capture: bool,
+    /// Opening waits, like a Wayland host whose user is asked which screen to share, until
+    /// the host gives up on it.
+    pub ask_which_screen: bool,
+    /// The person at the host says no to sharing the screen.
+    pub refuse_sharing: bool,
+    pub opening: Arc<OpeningWatch>,
+}
+
+/// What happened while a [`FakeVideo`] was opening.
+#[derive(Default)]
+pub struct OpeningWatch {
+    pub asked: AtomicBool,
+    pub cancelled: AtomicBool,
 }
 
 struct FakeSource {
@@ -82,7 +96,22 @@ impl VideoSource for FakeSource {
 }
 
 impl VideoSourceFactory for FakeVideo {
-    fn create(&self) -> Result<Box<dyn VideoSource>, MediaError> {
+    fn create(&self, cancel: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError> {
+        if self.refuse_sharing {
+            return Err(MediaError::PermissionDenied);
+        }
+        if self.ask_which_screen {
+            self.opening.asked.store(true, Ordering::SeqCst);
+            let started = std::time::Instant::now();
+            while !cancel.is_cancelled() {
+                if started.elapsed() > WAIT {
+                    return Err(MediaError::PermissionDenied);
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            self.opening.cancelled.store(true, Ordering::SeqCst);
+            return Err(MediaError::Cancelled);
+        }
         Ok(Box::new(FakeSource {
             keyframe: true,
             counter: 0,
@@ -130,6 +159,8 @@ pub struct ScriptedConsent {
     pub codes: Mutex<Vec<String>>,
     /// How long the pretend person takes to answer.
     pub delay: Mutex<Duration>,
+    /// Set when the host stopped waiting for an answer (a real prompt closes then).
+    pub abandoned: AtomicBool,
 }
 
 impl ScriptedConsent {
@@ -138,6 +169,18 @@ impl ScriptedConsent {
             decision: Mutex::new(decision),
             codes: Mutex::new(Vec::new()),
             delay: Mutex::new(Duration::ZERO),
+            abandoned: AtomicBool::new(false),
+        }
+    }
+}
+
+/// Marks the prompt abandoned if the host drops `ask` before the answer.
+struct Unanswered<'a>(Option<&'a AtomicBool>);
+
+impl Drop for Unanswered<'_> {
+    fn drop(&mut self) {
+        if let Some(abandoned) = self.0 {
+            abandoned.store(true, Ordering::SeqCst);
         }
     }
 }
@@ -146,8 +189,10 @@ impl ScriptedConsent {
 impl ConsentPrompt for ScriptedConsent {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
         self.codes.lock().unwrap().push(request.short_auth_code);
+        let mut unanswered = Unanswered(Some(&self.abandoned));
         let delay = *self.delay.lock().unwrap();
         tokio::time::sleep(delay).await;
+        unanswered.0 = None;
         *self.decision.lock().unwrap()
     }
 }
@@ -359,8 +404,20 @@ pub async fn connect(
     viewer: &Viewer,
     request: ConnectRequest,
 ) -> (Result<ViewerSession, ConnectError>, Outputs) {
+    connect_until(viewer, request, &CancellationToken::new()).await
+}
+
+/// Like [`connect`], but gives up when `cancel` fires, as a person pressing Cancel would.
+pub async fn connect_until(
+    viewer: &Viewer,
+    request: ConnectRequest,
+    cancel: &CancellationToken,
+) -> (Result<ViewerSession, ConnectError>, Outputs) {
     let out = outputs();
-    let result = viewer.service.connect(request, out.outputs.clone()).await;
+    let result = viewer
+        .service
+        .connect(request, out.outputs.clone(), cancel)
+        .await;
     (result, out)
 }
 

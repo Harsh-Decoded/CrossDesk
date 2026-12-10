@@ -1,11 +1,38 @@
 use std::path::Path;
+use std::sync::Arc;
 
+use cdrp_application::CancellationToken;
 use cdrp_application::viewer::ViewerSession;
 use cdrp_domain::{InputEvent, VideoSettings};
 use cdrp_storage::open_outgoing_file;
 
 use crate::error::FfiError;
 use crate::types::{FfiInputEvent, FfiMonitor, FfiPeer, FfiQuality, FfiSessionInfo};
+
+/// One try at connecting. Call `cancel` when the person gives up: the connection closes at
+/// once, so the host closes any question it is still showing ("Allow?", "Share screen?").
+#[derive(Debug, Default, uniffi::Object)]
+pub struct ConnectAttempt {
+    cancel: CancellationToken,
+}
+
+#[uniffi::export]
+impl ConnectAttempt {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+}
+
+impl ConnectAttempt {
+    pub(crate) fn token(&self) -> &CancellationToken {
+        &self.cancel
+    }
+}
 
 /// A connected viewer session, controlled from Kotlin or Swift.
 #[derive(Debug, uniffi::Object)]

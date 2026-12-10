@@ -58,6 +58,7 @@ export const tauriBackend: Backend = {
   onHostEvent: (listener) => listen<HostEvent>("host-event", (e) => listener(e.payload)),
   onConsentRequest: (listener) =>
     listen<ConsentRequest>("consent-request", (e) => listener(e.payload)),
+  onConsentClosed: (listener) => listen<string>("consent-closed", (e) => listener(e.payload)),
   onNearbyChanged: (listener) =>
     listen<NearbyDevice[]>("nearby-changed", (e) => listener(e.payload)),
 

@@ -5,6 +5,7 @@ use std::sync::{Arc, mpsc as std_mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use cdrp_application::CancellationToken;
 use cdrp_application::ports::{MediaError, RawFrame, ScreenCapture};
 use cdrp_domain::MonitorInfo;
 use pipewire as pw;
@@ -233,8 +234,8 @@ impl std::fmt::Debug for PortalCapture {
 }
 
 impl PortalCapture {
-    pub fn open(hub: Arc<PortalHub>) -> Result<Self, MediaError> {
-        let session = hub.session()?;
+    pub fn open(hub: Arc<PortalHub>, cancel: &CancellationToken) -> Result<Self, MediaError> {
+        let session = hub.session(cancel)?;
         Ok(Self {
             hub,
             session,

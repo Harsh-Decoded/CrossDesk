@@ -5,6 +5,8 @@ use std::time::Duration;
 use cdrp_domain::{EncodedFrame, MonitorInfo, VideoSettings};
 use thiserror::Error;
 
+use crate::CancellationToken;
+
 #[derive(Debug, Error)]
 pub enum MediaError {
     #[error("screen capture is not available: {0}")]
@@ -17,6 +19,8 @@ pub enum MediaError {
     Encoder(String),
     #[error("media error: {0}")]
     Other(String),
+    #[error("stopped because the viewer left")]
+    Cancelled,
 }
 
 /// One captured screen image, 4 bytes per pixel in BGRA order.
@@ -69,7 +73,10 @@ pub trait VideoSource: Send {
 
 /// Creates a fresh [`VideoSource`] for each session.
 pub trait VideoSourceFactory: Send + Sync {
-    fn create(&self) -> Result<Box<dyn VideoSource>, MediaError>;
+    /// May wait for the person at the host, who is asked which screen to share (Wayland).
+    /// When `cancel` fires the viewer has left: stop waiting, close that question and return
+    /// [`MediaError::Cancelled`].
+    fn create(&self, cancel: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError>;
 }
 
 /// Receives decoded-or-not frames on the viewer side (UI decodes them).

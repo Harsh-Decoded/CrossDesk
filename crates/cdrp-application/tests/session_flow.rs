@@ -3,9 +3,11 @@
 
 mod support;
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use cdrp_application::CancellationToken;
 use cdrp_application::ports::{ConsentDecision, HostEvent, TransferState, TrustStore, ViewerEvent};
 use cdrp_application::viewer::{ConnectError, ViewerCredentials};
 use cdrp_domain::{
@@ -68,6 +70,7 @@ async fn password_login_streams_video_and_applies_input() {
 async fn broken_screen_capture_ends_the_session_instead_of_showing_black() {
     let broken = FakeVideo {
         broken_capture: true,
+        ..FakeVideo::default()
     };
     let mut host = start_host_with_video(broken, |_| {}, ConsentDecision::Deny);
     let viewer = new_viewer();
@@ -459,4 +462,73 @@ async fn second_consent_request_is_declined_while_one_is_open() {
         ));
     }
     assert_eq!(host.consent.codes.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelling_while_the_host_is_asked_closes_its_prompt() {
+    let host = start_host(|_| {}, ACCEPT_ALL);
+    *host.consent.delay.lock().unwrap() = Duration::from_secs(5);
+    let viewer = new_viewer();
+    let cancel = CancellationToken::new();
+
+    let connecting = connect_until(
+        &viewer,
+        request(host.address, ViewerCredentials::Attended),
+        &cancel,
+    );
+    let press_cancel = async {
+        eventually(|| host.consent.codes.lock().unwrap().len() == 1).await;
+        cancel.cancel();
+    };
+    let ((result, _), ()) = tokio::join!(connecting, press_cancel);
+
+    assert!(matches!(result, Err(ConnectError::Cancelled)));
+    eventually(|| host.consent.abandoned.load(Ordering::SeqCst)).await;
+    assert!(host.service.sessions().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_while_the_host_chooses_a_screen_stops_the_question() {
+    let video = FakeVideo {
+        ask_which_screen: true,
+        ..FakeVideo::default()
+    };
+    let opening = Arc::clone(&video.opening);
+    let mut host = start_host_with_video(video, |_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let cancel = CancellationToken::new();
+
+    let connecting = connect_until(&viewer, request(host.address, password(PASSWORD)), &cancel);
+    let press_cancel = async {
+        eventually(|| opening.asked.load(Ordering::SeqCst)).await;
+        cancel.cancel();
+    };
+    let ((result, _), ()) = tokio::join!(connecting, press_cancel);
+
+    assert!(matches!(result, Err(ConnectError::Cancelled)));
+    eventually(|| opening.cancelled.load(Ordering::SeqCst)).await;
+    assert!(host.service.sessions().is_empty());
+    // The session never started, so nobody was told that it had.
+    assert!(host.events.try_recv().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn host_refusing_to_share_the_screen_reads_as_declined() {
+    let video = FakeVideo {
+        refuse_sharing: true,
+        ..FakeVideo::default()
+    };
+    let mut host = start_host_with_video(video, |_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+
+    let (result, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+
+    assert!(matches!(
+        result,
+        Err(ConnectError::Rejected {
+            reason: CloseReason::ConsentDenied,
+            ..
+        })
+    ));
+    assert!(host.events.try_recv().is_err());
 }

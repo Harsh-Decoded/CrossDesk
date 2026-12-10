@@ -77,6 +77,7 @@ interface MockOptions {
 export function createMockBackend({ pending, onOpenSession }: MockOptions = {}) {
   const hostEvents = new Emitter<HostEvent>();
   const consentRequests = new Emitter<ConsentRequest>();
+  const consentClosed = new Emitter<string>();
   const nearbyChanges = new Emitter<NearbyDevice[]>();
   const timers = new Map<string, ReturnType<typeof setInterval>>();
   let viewerEvents: Listener<ViewerEvent> | null = null;
@@ -267,6 +268,7 @@ export function createMockBackend({ pending, onOpenSession }: MockOptions = {}) 
 
     onHostEvent: async (listener) => hostEvents.subscribe(listener),
     onConsentRequest: async (listener) => consentRequests.subscribe(listener),
+    onConsentClosed: async (listener) => consentClosed.subscribe(listener),
     onNearbyChanged: async (listener) => nearbyChanges.subscribe(listener),
 
     pickFile: async () => "/home/me/report.pdf",
@@ -280,14 +282,21 @@ export function createMockBackend({ pending, onOpenSession }: MockOptions = {}) 
       timers.clear();
       viewerEvents?.({ kind: "disconnected", reason: "The other computer ended the session." });
     },
+    /** Returns the request's ID. */
     incomingRequest() {
+      const requestId = crypto.randomUUID();
       consentRequests.emit({
-        requestId: crypto.randomUUID(),
+        requestId,
         viewer: { name: "Ana's laptop", deviceId: "J3NB-6YFA-9QPS", platform: "linux" },
         address: "192.168.1.40",
         requested: ALL,
         shortAuthCode: "418 902",
       });
+      return requestId;
+    },
+    /** The other device gave up waiting. */
+    requestWithdrawn(requestId: string) {
+      consentClosed.emit(requestId);
     },
   };
 

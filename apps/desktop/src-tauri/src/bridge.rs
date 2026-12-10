@@ -27,6 +27,8 @@ use crate::windows::reveal_main_window;
 
 pub const EVENT_HOST: &str = "host-event";
 pub const EVENT_CONSENT: &str = "consent-request";
+/// A request nobody waits for any more (the viewer left, or nobody answered in time).
+pub const EVENT_CONSENT_CLOSED: &str = "consent-closed";
 pub const EVENT_NEARBY: &str = "nearby-changed";
 
 /// Forwards host events to the UI and makes live sessions impossible to miss.
@@ -118,6 +120,29 @@ impl UiConsentPrompt {
     }
 }
 
+/// A prompt on screen. If the host stops waiting before it is answered (the viewer left, or
+/// the time ran out), dropping this closes the prompt on the page.
+struct OpenPrompt<'a> {
+    prompt: &'a UiConsentPrompt,
+    request_id: String,
+}
+
+impl Drop for OpenPrompt<'_> {
+    fn drop(&mut self) {
+        // An answered request was already removed by `answer`.
+        let unanswered = self
+            .prompt
+            .pending
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.remove(&self.request_id))
+            .is_some();
+        if unanswered {
+            let _ = self.prompt.app.emit(EVENT_CONSENT_CLOSED, &self.request_id);
+        }
+    }
+}
+
 #[async_trait]
 impl ConsentPrompt for UiConsentPrompt {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
@@ -126,15 +151,17 @@ impl ConsentPrompt for UiConsentPrompt {
         if let Ok(mut pending) = self.pending.lock() {
             pending.insert(request_id.clone(), sender);
         }
+        let open = OpenPrompt {
+            prompt: self,
+            request_id: request_id.clone(),
+        };
         reveal_main_window(&self.app);
-        let dto = ConsentRequestDto::new(request_id.clone(), &request);
+        let dto = ConsentRequestDto::new(request_id, &request);
         if self.app.emit(EVENT_CONSENT, dto).is_err() {
             return ConsentDecision::Deny;
         }
         let decision = receiver.await.unwrap_or(ConsentDecision::Deny);
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.remove(&request_id);
-        }
+        drop(open);
         decision
     }
 }

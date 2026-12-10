@@ -69,7 +69,11 @@ class ScreenShareService : Service() {
 
     private fun startHosting() {
         val core = crossDesk
-        val broker = ConsentBroker { request -> notifyRequest(request.viewer.name) }
+        val broker =
+            ConsentBroker(
+                onRequest = { request -> notifyRequest(request.viewer.name) },
+                onClosed = { getSystemService(NotificationManager::class.java).cancel(REQUEST_NOTIFICATION_ID) },
+            )
         HostState.consent = broker
         val factory =
             object : FrameSourceFactory {

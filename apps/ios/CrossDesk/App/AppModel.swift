@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     private let core: CrossDeskCore
     private let browser = NearbyBrowser()
     private var session: RemoteSession?
+    /// The connection being made right now. Cancelling it lets the other device close its questions.
+    private var connecting: ConnectAttempt?
     /// Counts connection attempts. An answer or event from an earlier attempt (cancelled, or
     /// replaced by a new one) must never change the state of the current one.
     private var attempt = 0
@@ -48,6 +50,8 @@ final class AppModel: ObservableObject {
         // One session at a time: starting a new one ends whatever was there before.
         disconnect()
         let attempt = attempt
+        let handle = ConnectAttempt()
+        connecting = handle
         message = nil
         clipboardSync = true
         state = .connecting(address: typed)
@@ -59,7 +63,8 @@ final class AppModel: ObservableObject {
         Task.detached {
             do {
                 let session = try core.connect(
-                    address: address, method: method, password: secret, remember: true, listener: listener
+                    address: address, method: method, password: secret, remember: true, listener: listener,
+                    attempt: handle
                 )
                 await self.didConnect(session, attempt: attempt)
             } catch {
@@ -88,6 +93,8 @@ final class AppModel: ObservableObject {
 
     func disconnect() {
         attempt += 1
+        connecting?.cancel()
+        connecting = nil
         session?.disconnect()
         session = nil
         state = .idle

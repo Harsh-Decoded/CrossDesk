@@ -5,12 +5,13 @@ mod session;
 
 use std::sync::Arc;
 
-use cdrp_domain::DeviceName;
+use cdrp_domain::{CloseReason, DeviceName};
 
 pub use connect::{ConnectError, ConnectRequest, ViewerCredentials};
 pub use session::{ViewerOutputs, ViewerSession};
 
 use self::session::SessionParts;
+use crate::CancellationToken;
 use crate::ports::{ClipboardPort, Dialer, DownloadStore};
 
 pub struct ViewerDependencies {
@@ -41,23 +42,32 @@ impl ViewerService {
     }
 
     /// Connects, authenticates and starts a session.
+    ///
+    /// When `cancel` fires the connection is closed at once, so the host stops waiting and
+    /// closes any question it is still showing (an "Allow" prompt, a screen-sharing dialog).
     pub async fn connect(
         &self,
         request: ConnectRequest,
         outputs: ViewerOutputs,
+        cancel: &CancellationToken,
     ) -> Result<ViewerSession, ConnectError> {
-        let connection = self.deps.dialer.dial(request.address).await?;
-        let handshake = connect::handshake(
-            &connection,
-            &request,
-            &self.deps.device_name,
-            outputs.events.as_ref(),
-        )
-        .await;
+        let connection = tokio::select! {
+            dialed = self.deps.dialer.dial(request.address) => dialed?,
+            () = cancel.cancelled() => return Err(ConnectError::Cancelled),
+        };
+        let handshake = tokio::select! {
+            result = connect::handshake(
+                &connection,
+                &request,
+                &self.deps.device_name,
+                outputs.events.as_ref(),
+            ) => result,
+            () = cancel.cancelled() => Err(ConnectError::Cancelled),
+        };
         let established = match handshake {
             Ok(established) => established,
             Err(error) => {
-                connection.close(cdrp_domain::CloseReason::ViewerDisconnected);
+                connection.close(CloseReason::ViewerDisconnected);
                 return Err(error);
             }
         };

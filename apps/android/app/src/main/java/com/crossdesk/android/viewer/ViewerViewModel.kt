@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import uniffi.crossdesk_ffi.ConnectAttempt
 import uniffi.crossdesk_ffi.DiscoveryListener
 import uniffi.crossdesk_ffi.FfiAuthMethod
 import uniffi.crossdesk_ffi.FfiFrame
@@ -60,6 +61,9 @@ class ViewerViewModel(
 
     @Volatile var frameSink: ((FfiFrame) -> Unit)? = null
     private var session: RemoteSession? = null
+
+    /** The connection being made right now. Cancelling it lets the other device close its questions. */
+    private var connecting: ConnectAttempt? = null
 
     /**
      * Counts connection attempts. An answer or event from an earlier attempt (cancelled, or
@@ -124,26 +128,29 @@ class ViewerViewModel(
         // One session at a time: starting a new one ends whatever was there before.
         disconnect()
         val attempt = attempts.get()
+        val handle = ConnectAttempt()
+        connecting = handle
         _message.value = null
         _state.value = ViewerState.Connecting(address)
         val target = DeviceTarget.resolve(address, _nearby.value, _saved.value)
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { core.connect(target, authMethodFor(password), password.ifEmpty { null }, true, listenerFor(attempt)) }
-                .onSuccess { connected ->
-                    if (!isCurrent(attempt)) {
-                        // The person cancelled or started another connection while we were waiting.
-                        connected.disconnect()
-                        return@onSuccess
-                    }
-                    session = connected
-                    val info = connected.info()
-                    _state.value = ViewerState.Live(info, info.permissions)
-                    _saved.value = savedByRecency()
-                }.onFailure { error ->
-                    if (!isCurrent(attempt)) return@onFailure
-                    _state.value = ViewerState.Idle
-                    _message.value = error.message ?: "Could not connect."
+            runCatching {
+                core.connect(target, authMethodFor(password), password.ifEmpty { null }, true, listenerFor(attempt), handle)
+            }.onSuccess { connected ->
+                if (!isCurrent(attempt)) {
+                    // The person cancelled or started another connection while we were waiting.
+                    connected.disconnect()
+                    return@onSuccess
                 }
+                session = connected
+                val info = connected.info()
+                _state.value = ViewerState.Live(info, info.permissions)
+                _saved.value = savedByRecency()
+            }.onFailure { error ->
+                if (!isCurrent(attempt)) return@onFailure
+                _state.value = ViewerState.Idle
+                _message.value = error.message ?: "Could not connect."
+            }
         }
     }
 
@@ -168,6 +175,8 @@ class ViewerViewModel(
 
     fun disconnect() {
         attempts.incrementAndGet()
+        connecting?.cancel()
+        connecting = null
         session?.disconnect()
         session = null
         _state.value = ViewerState.Idle

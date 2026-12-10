@@ -30,7 +30,7 @@ use crate::types::{
     FfiAuditRecord, FfiAuthMethod, FfiDevice, FfiHostConfig, FfiHostSession, FfiNearbyDevice,
     FfiPeer, FfiPermissions, FfiSavedHost, FfiTrustedDevice,
 };
-use crate::viewer::RemoteSession;
+use crate::viewer::{ConnectAttempt, RemoteSession};
 
 const MAX_AUDIT_RECORDS: usize = 1000;
 
@@ -232,7 +232,7 @@ impl CrossDeskCore {
         }
     }
 
-    /// Connects to a host. Blocks until the session starts or fails.
+    /// Connects to a host. Blocks until the session starts, fails, or `attempt` is cancelled.
     pub fn connect(
         &self,
         address: String,
@@ -240,6 +240,7 @@ impl CrossDeskCore {
         password: Option<String>,
         remember: bool,
         listener: Arc<dyn ViewerListener>,
+        attempt: Arc<ConnectAttempt>,
     ) -> Result<Arc<RemoteSession>, FfiError> {
         let credentials = match method {
             FfiAuthMethod::Attended => ViewerCredentials::Attended,
@@ -274,7 +275,7 @@ impl CrossDeskCore {
             };
             let session = self
                 .viewer
-                .connect(request, outputs)
+                .connect(request, outputs, attempt.token())
                 .await
                 .map_err(FfiError::failed)?;
             Ok::<_, FfiError>((session, address))

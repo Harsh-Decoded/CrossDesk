@@ -37,15 +37,15 @@ pub(crate) fn native_adapters(
         SessionKind::Wayland => {
             let hub = Arc::new(PortalHub::new(config.data_dir.join("portal_restore_token")));
             let capture_hub = Arc::clone(&hub);
-            let capture: CaptureFactory = Arc::new(move || {
-                PortalCapture::open(Arc::clone(&capture_hub))
+            let capture: CaptureFactory = Arc::new(move |cancel| {
+                PortalCapture::open(Arc::clone(&capture_hub), cancel)
                     .map(|c| Box::new(c) as Box<dyn ScreenCapture>)
             });
             Some((capture, Arc::new(PortalInput { hub })))
         }
         SessionKind::X11 => {
             let capture: CaptureFactory =
-                Arc::new(|| x11::X11Capture::new().map(|c| Box::new(c) as Box<dyn ScreenCapture>));
+                Arc::new(|_| x11::X11Capture::new().map(|c| Box::new(c) as Box<dyn ScreenCapture>));
             let input: Arc<dyn InputInjector> = match x11::X11Input::new() {
                 Ok(input) => Arc::new(input),
                 Err(error) => Arc::new(UnsupportedInput(error.to_string())),

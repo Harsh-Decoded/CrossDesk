@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use cdrp_application::CancellationToken;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::dto::ConnectDto;
@@ -28,6 +29,8 @@ pub fn reveal_main_window(app: &AppHandle) {
 #[derive(Default)]
 pub struct SessionWindows {
     pending: Mutex<HashMap<String, ConnectDto>>,
+    /// Connections still being made, cancelled when their window closes.
+    connecting: Mutex<HashMap<String, CancellationToken>>,
     live: Mutex<HashMap<String, String>>,
 }
 
@@ -66,16 +69,40 @@ impl SessionWindows {
         self.pending.lock().ok()?.remove(label)
     }
 
+    /// Remembers that the window is connecting. Closing it cancels the connection, so the
+    /// other device closes any question it is still showing.
+    pub fn start_connecting(&self, label: &str) -> CancellationToken {
+        let cancel = CancellationToken::new();
+        if let Ok(mut connecting) = self.connecting.lock() {
+            connecting.insert(label.to_owned(), cancel.clone());
+        }
+        cancel
+    }
+
+    pub fn finish_connecting(&self, label: &str) {
+        if let Ok(mut connecting) = self.connecting.lock() {
+            connecting.remove(label);
+        }
+    }
+
     pub fn attach(&self, label: &str, session_id: String) {
         if let Ok(mut live) = self.live.lock() {
             live.insert(label.to_owned(), session_id);
         }
     }
 
-    /// Forgets a closed window. Returns the session it was showing, if any.
+    /// Forgets a closed window and stops its connecting. Returns the session it was showing.
     pub fn detach(&self, label: &str) -> Option<String> {
         if let Ok(mut pending) = self.pending.lock() {
             pending.remove(label);
+        }
+        let cancel = self
+            .connecting
+            .lock()
+            .ok()
+            .and_then(|mut connecting| connecting.remove(label));
+        if let Some(cancel) = cancel {
+            cancel.cancel();
         }
         self.live.lock().ok()?.remove(label)
     }
@@ -109,6 +136,19 @@ mod tests {
         );
         assert!(windows.take_pending("session-1").is_some());
         assert!(windows.take_pending("session-1").is_none());
+    }
+
+    #[test]
+    fn closing_a_window_cancels_its_connecting() {
+        let windows = SessionWindows::default();
+        let cancel = windows.start_connecting("session-1");
+        assert!(windows.detach("session-1").is_none());
+        assert!(cancel.is_cancelled());
+
+        let finished = windows.start_connecting("session-2");
+        windows.finish_connecting("session-2");
+        windows.detach("session-2");
+        assert!(!finished.is_cancelled());
     }
 
     #[test]

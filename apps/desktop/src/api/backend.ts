@@ -69,6 +69,8 @@ export interface Backend {
 
   onHostEvent(listener: (event: HostEvent) => void): Promise<Unsubscribe>;
   onConsentRequest(listener: (request: ConsentRequest) => void): Promise<Unsubscribe>;
+  /** A request nobody waits for any more: the viewer left, or nobody answered in time. */
+  onConsentClosed(listener: (requestId: string) => void): Promise<Unsubscribe>;
   onNearbyChanged(listener: (devices: NearbyDevice[]) => void): Promise<Unsubscribe>;
 
   pickFile(): Promise<string | null>;

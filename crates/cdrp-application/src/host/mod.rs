@@ -22,7 +22,7 @@ pub use registry::ActiveSessionInfo;
 
 use self::admission::{admit, unix_now};
 use self::registry::{SessionHandle, SessionRegistry};
-use self::session::HostSession;
+use self::session::{HostSession, close_with_goodbye, open_screen};
 use crate::control::{ControlReader, ControlWriter};
 use crate::error::SessionError;
 use crate::ports::{
@@ -234,7 +234,6 @@ async fn handle_connection(
     let mut writer = ControlWriter::new(send);
 
     let admitted = admit(&context, connection.as_ref(), &mut reader, &mut writer).await;
-    drop(admission_slot);
     let admission = match admitted {
         Ok(admission) => admission,
         Err(reason) => {
@@ -244,6 +243,18 @@ async fn handle_connection(
             return;
         }
     };
+    // Nobody is told about the session until the screen is really shared.
+    let screen = match open_screen(&context, connection.as_ref()).await {
+        Ok(screen) => screen,
+        Err(reason) => {
+            close_with_goodbye(writer, reason).await;
+            let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
+            connection.close(reason);
+            return;
+        }
+    };
+    // Viewers still waiting for the screen count as signing in, so they cannot pile up.
+    drop(admission_slot);
 
     let session_id = SessionId::new();
     let (permissions_tx, permissions_rx) = watch::channel(admission.permissions);
@@ -292,7 +303,7 @@ async fn handle_connection(
         permissions: permissions_rx,
         close_requests: close_rx,
     };
-    let reason = session.run(reader, writer).await;
+    let reason = session.run(reader, writer, screen).await;
 
     let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
     connection.close(reason);

@@ -61,6 +61,19 @@ describe("App", () => {
     );
   });
 
+  it("closes a request when the other device stops waiting", async () => {
+    const mock = renderApp();
+    await screen.findByText("Allow remote control");
+    let requestId = "";
+    act(() => {
+      requestId = mock.simulate.incomingRequest();
+    });
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Ana's laptop wants to connect");
+
+    act(() => mock.simulate.requestWithdrawn(requestId));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("opens a session window for a device ID", async () => {
     const user = userEvent.setup();
     const opened: ConnectRequest[] = [];

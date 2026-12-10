@@ -273,11 +273,13 @@ pub async fn connect(
         credentials: credentials(&request)?,
         requested_permissions: PermissionSet::all(),
     };
-    let session = state
+    let cancel = state.session_windows.start_connecting(window.label());
+    let connected = state
         .viewer
-        .connect(connect_request, outputs)
-        .await
-        .map_err(CommandError::failed)?;
+        .connect(connect_request, outputs, &cancel)
+        .await;
+    state.session_windows.finish_connecting(window.label());
+    let session = connected.map_err(CommandError::failed)?;
 
     if request.remember {
         let host = session.host();

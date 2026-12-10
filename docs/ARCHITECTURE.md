@@ -47,7 +47,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 
 1. The viewer dials the host over QUIC. Both sides present self-signed Ed25519 certificates; the fingerprint of the public key is the device identity.
 2. The viewer opens the control stream and sends `Hello`. The host decides how to authenticate: trusted device, password (SPAKE2) or attended consent.
-3. On success the host sends `AuthResult` and `SessionStarted` with the granted `PermissionSet`.
+3. On success the host sends `AuthResult`, opens the screen (racing the viewer leaving), then sends `SessionStarted` with the granted `PermissionSet` and announces the session.
 4. The host opens the video stream. The viewer opens the input stream. Either side opens file streams.
 5. Every host handler checks the session's live `PermissionSet` before it acts. Permissions can change mid-session.
 6. The host UI shows every live session (amber banner, tray, Android notification) and can end any of them.

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use cdrp_application::CancellationToken;
 use cdrp_application::ports::{
     ClipboardPort, ConsentDecision, ConsentPrompt, ConsentRequest, HostEvent, HostObserver,
     InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
@@ -95,6 +96,9 @@ pub trait ClipboardBridge: Send + Sync {
 pub trait ConsentHandler: Send + Sync {
     /// Blocks until the person at the phone answers (Rust calls it off the async threads).
     fn ask(&self, request: FfiConsentRequest) -> FfiConsentDecision;
+    /// The request ended without an answer (the viewer left, or nobody answered in time):
+    /// close its prompt and let `ask` return.
+    fn dismiss(&self, request_id: String);
 }
 
 #[uniffi::export(with_foreign)]
@@ -146,7 +150,8 @@ impl VideoSource for ForeignVideoSource {
 pub(crate) struct ForeignVideoFactory(pub Arc<dyn FrameSourceFactory>);
 
 impl VideoSourceFactory for ForeignVideoFactory {
-    fn create(&self) -> Result<Box<dyn VideoSource>, MediaError> {
+    /// Android opens capture at once (it asked for permission when sharing was turned on).
+    fn create(&self, _cancel: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError> {
         let source = self.0.create().map_err(media)?;
         Ok(Box::new(ForeignVideoSource(source)))
     }
@@ -177,17 +182,33 @@ impl ClipboardPort for ForeignClipboard {
 
 pub(crate) struct ForeignConsent(pub Arc<dyn ConsentHandler>);
 
+/// A prompt on the phone's screen. Dropped before the answer came (the host stopped
+/// waiting), it tells the app to close the prompt.
+struct OpenPrompt(Option<(Arc<dyn ConsentHandler>, String)>);
+
+impl Drop for OpenPrompt {
+    fn drop(&mut self) {
+        if let Some((handler, request_id)) = self.0.take() {
+            handler.dismiss(request_id);
+        }
+    }
+}
+
 #[async_trait]
 impl ConsentPrompt for ForeignConsent {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
         let handler = Arc::clone(&self.0);
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut open = OpenPrompt(Some((Arc::clone(&self.0), id.clone())));
         let request = FfiConsentRequest {
+            id,
             viewer: FfiPeer::from(&request.viewer),
             address: request.address.ip().to_string(),
             requested: request.requested.into(),
             short_auth_code: request.short_auth_code,
         };
         let answer = tokio::task::spawn_blocking(move || handler.ask(request)).await;
+        open.0 = None;
         match answer {
             Ok(decision) if decision.allow => ConsentDecision::Accept {
                 permissions: decision.permissions.into(),

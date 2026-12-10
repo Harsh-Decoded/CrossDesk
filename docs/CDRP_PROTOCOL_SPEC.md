@@ -47,7 +47,11 @@ Viewer                                         Host
   │ ◀─────────────────────────────────────────────
 ```
 
-Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s).
+Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s), `SessionStarted` 30 s.
+
+Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. A session is announced on the host only after `SessionStarted`.
+
+A viewer that gives up (Cancel, or a timeout) closes the connection. The host then stops waiting at once: it closes its consent dialog and the Wayland screen-sharing dialog (portal `Session.Close`), so a later attempt never meets a stale question.
 
 ### Trusted device
 
