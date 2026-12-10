@@ -54,3 +54,5 @@
 - A program that wires transport, storage and discovery together is a composition root: give it its own crate instead of growing an adapter crate (`crossdesk-service` left `cdrp-platform`).
 - Code that only compiles on Windows is not checked by Linux clippy: run the `x86_64-pc-windows-gnu` clippy for every crate with `cfg(target_os = "windows")` code, including the desktop backend (needs `apps/desktop/dist` to exist).
 - New RustSec advisories fail the "Supply chain" job without any code change: run `cargo deny check` and `cargo update -p <crate>`.
+- CI's Desktop UI job runs Prettier (`pnpm format:check`) as well as ESLint; a passing lint does not mean the format check passes. Also for `.mjs` scripts.
+- A CI watcher that waits for a fixed number of check runs can hang: when a matrix job is skipped it shows as one check, not one per matrix entry. Wait for "no run pending" instead.

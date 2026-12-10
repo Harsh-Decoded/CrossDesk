@@ -21,7 +21,7 @@ Cross-platform remote desktop. Rust core + CDRP protocol over QUIC. Desktop: Tau
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cd apps/desktop && pnpm install && pnpm lint && pnpm typecheck && pnpm test
+cd apps/desktop && pnpm install && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
 cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media -p crossdesk-service -p crossdesk-desktop --all-targets -- -D warnings
 cd apps/android && ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug   # needs ANDROID_HOME, ANDROID_NDK_HOME
 cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60

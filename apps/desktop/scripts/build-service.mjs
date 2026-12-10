@@ -17,11 +17,10 @@ const hostTriple = () =>
 const triple = process.env.TAURI_ENV_TARGET_TRIPLE ?? hostTriple();
 if (!triple) throw new Error("Cannot tell which Rust target to build for.");
 
-execFileSync(
-    "cargo",
-    ["build", "--release", "-p", "crossdesk-service", "--target", triple],
-    { cwd: repoRoot, stdio: "inherit" },
-);
+execFileSync("cargo", ["build", "--release", "-p", "crossdesk-service", "--target", triple], {
+    cwd: repoRoot,
+    stdio: "inherit",
+});
 
 const binaries = join(desktopDir, "src-tauri", "binaries");
 mkdirSync(binaries, { recursive: true });
