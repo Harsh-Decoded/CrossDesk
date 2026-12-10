@@ -3,7 +3,7 @@
 Last updated: 2026-12-10 (session 4)
 
 ## State
-- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.1 (bumped 2026-12-10 for round 2; draft not built yet). The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
+- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.2 (bumped 2026-12-10 for round 3; draft not built yet). The 1.3.1 draft was built and tested by the user on 2026-12-10. The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
 - Repository (2026-12-05): made **public** temporarily because Actions jobs were blocked by a GitHub billing/spending limit; the user may make it private again. `main` is one empty commit (2f13152, no shared history, user's request); all code is on the work branch (see Session 4). Since 2026-12-10 the default branch is that work branch (the user switched it), so Release shows in the Actions tab.
 
 Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's first real test, Windows 10 PC + Android phone):
@@ -38,7 +38,7 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..013), README, LICENSE.
 
 ## Next
-1. User tests the next build (round 3, see below) on Windows and Android hosts: cancel at "Allow?" (the user reported in 1.3.1 that this closed the prompt only on the Linux host; not reproducible here, see round 3), then reconnect with the password. The Ubuntu host scenarios are now automated (Scenarios CI job).
+1. User starts Release 1.3.2 (Actions → Release → Run workflow, version `1.3.2`) and tests round 3 (see below) on Windows and Android hosts: cancel at "Allow?" (the user reported in 1.3.1 that this closed the prompt only on the Linux host; not reproducible here, see round 3), then reconnect with the password. The Ubuntu host scenarios are now automated (Scenarios CI job).
 2. Tested and working (user, 2026-12-10): lock screen + UAC prompt (1.3.0), connect before sign-in (1.3.0), uninstall tick box on Windows and `apt purge cross-desk` (1.3.1).
 3. Bring the code into `main` and switch releases on (ask before pushing to `main`).
 4. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.

@@ -82,7 +82,8 @@ If a run fails after the draft was created, delete the draft before running agai
 | 1.1.0 | 2026-12-05 | Session windows, input modes for phones, codec fetched at install (draft built). |
 | 1.2.0 | 2026-12-05 | Picture on Windows 10, clipboard off really off, autostart, same pages on every app, phone buttons (draft built). |
 | 1.3.0 | 2026-12-10 | Windows: connect before anyone signs in (ADR-013, off by default), lock screen picture. Phones: a cancelled connect no longer leaves a session open. First connect to Ubuntu Wayland no longer times out. Dependency security updates (draft built). |
-| 1.3.1 | 2026-12-10 | Cancel really disconnects, and the host closes its "Allow?" prompt and GNOME's screen-sharing dialog; sessions start only once the screen is shared; 30 s wait again. Uninstall removes all CrossDesk data (Windows tick box, `apt purge`, no Android backups) (draft not built yet). |
+| 1.3.1 | 2026-12-10 | Cancel really disconnects, and the host closes its "Allow?" prompt and GNOME's screen-sharing dialog; sessions start only once the screen is shared; 30 s wait again. Uninstall removes all CrossDesk data (Windows tick box, `apt purge`, no Android backups) (draft built). |
+| 1.3.2 | 2026-12-10 | Cancel closes the host's "Allow?" prompt on every host (Windows, Linux, Android) and GNOME's screen-sharing dialog; connecting with the password to Ubuntu works again after a cancelled or ended session; the phone apps keep one connection at a time; plain-words reasons when the host declines or cannot share its screen (draft not built yet). |
 
 ## Verifying a download
 
