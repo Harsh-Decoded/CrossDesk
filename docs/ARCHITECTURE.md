@@ -40,7 +40,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |
 | `DownloadStore` | Where received files are written | `FolderDownloadStore` |
 | `AuditLog` | Security events | `JsonlAuditLog` |
-| `ConsentPrompt` | Ask the person at the host | Desktop dialog, Android dialog |
+| `ConsentPrompt` | Ask the person at the host; `dismiss` closes the question when the core stops waiting | Desktop dialog, Android dialog |
 | `HostObserver`, `ViewerObserver`, `VideoSink` | Push events and frames to the UI | Tauri channels, UniFFI callbacks |
 
 ## Session flow
@@ -48,6 +48,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 1. The viewer dials the host over QUIC. Both sides present self-signed Ed25519 certificates; the fingerprint of the public key is the device identity.
 2. The viewer opens the control stream and sends `Hello`. The host decides how to authenticate: trusted device, password (SPAKE2) or attended consent.
 3. On success the host sends `AuthResult`, opens the screen (racing the viewer leaving), then sends `SessionStarted` with the granted `PermissionSet` and announces the session.
+   A viewer that gives up closes the connection. The core then dismisses the consent question and cancels the screen opening, and the platform withdraws its own dialog (on Wayland the portal request). Nothing is left for the person at the host to answer.
 4. The host opens the video stream. The viewer opens the input stream. Either side opens file streams.
 5. Every host handler checks the session's live `PermissionSet` before it acts. Permissions can change mid-session.
 6. The host UI shows every live session (amber banner, tray, Android notification) and can end any of them.
@@ -65,4 +66,6 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 ## Threading
 
 - One Tokio runtime per process. Blocking OS calls (capture start, portal dialogs, consent on mobile) run in `spawn_blocking`.
+- Exception: the Wayland portal adapter keeps its own runtime for the life of the process. ashpd shares one D-Bus connection across the process, and that connection works only while the runtime that opened it runs.
+- Phones keep one connection at a time. The rule lives in `cdrp-ffi` (`Viewing`): a new connection or `disconnect` ends the one before, and its listener hears nothing more. Android and iOS only show state. On the desktop each session window owns its connection and cancels it when closed.
 - Capture and encoding run on a dedicated thread per session that keeps only the newest frame, so slow networks drop frames instead of adding delay.
