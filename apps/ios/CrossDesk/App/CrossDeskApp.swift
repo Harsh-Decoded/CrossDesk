@@ -34,7 +34,7 @@ enum Startup {
 func readableMessage(_ error: Error) -> String {
     if let ffiError = error as? FfiError {
         switch ffiError {
-        case .Invalid(let message), .Failed(let message):
+        case .Invalid(let message), .Failed(let message), .Cancelled(let message):
             return message
         }
     }
