@@ -39,6 +39,8 @@ pub struct FakeVideo {
     pub ask_which_screen: bool,
     /// The person at the host says no to sharing the screen.
     pub refuse_sharing: bool,
+    /// The screen cannot be captured at all.
+    pub no_screen: bool,
     pub opening: Arc<OpeningWatch>,
 }
 
@@ -100,6 +102,9 @@ impl VideoSourceFactory for FakeVideo {
         if self.refuse_sharing {
             return Err(MediaError::PermissionDenied);
         }
+        if self.no_screen {
+            return Err(MediaError::CaptureUnavailable("no display".to_owned()));
+        }
         if self.ask_which_screen {
             self.opening.asked.store(true, Ordering::SeqCst);
             let started = std::time::Instant::now();
@@ -157,10 +162,11 @@ impl ClipboardPort for MemoryClipboard {
 pub struct ScriptedConsent {
     pub decision: Mutex<ConsentDecision>,
     pub codes: Mutex<Vec<String>>,
+    /// IDs of the requests asked, and of those the host took off the screen again.
+    pub asked: Mutex<Vec<String>>,
+    pub dismissed: Mutex<Vec<String>>,
     /// How long the pretend person takes to answer.
     pub delay: Mutex<Duration>,
-    /// Set when the host stopped waiting for an answer (a real prompt closes then).
-    pub abandoned: AtomicBool,
 }
 
 impl ScriptedConsent {
@@ -168,19 +174,9 @@ impl ScriptedConsent {
         Self {
             decision: Mutex::new(decision),
             codes: Mutex::new(Vec::new()),
+            asked: Mutex::new(Vec::new()),
+            dismissed: Mutex::new(Vec::new()),
             delay: Mutex::new(Duration::ZERO),
-            abandoned: AtomicBool::new(false),
-        }
-    }
-}
-
-/// Marks the prompt abandoned if the host drops `ask` before the answer.
-struct Unanswered<'a>(Option<&'a AtomicBool>);
-
-impl Drop for Unanswered<'_> {
-    fn drop(&mut self) {
-        if let Some(abandoned) = self.0 {
-            abandoned.store(true, Ordering::SeqCst);
         }
     }
 }
@@ -189,11 +185,14 @@ impl Drop for Unanswered<'_> {
 impl ConsentPrompt for ScriptedConsent {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
         self.codes.lock().unwrap().push(request.short_auth_code);
-        let mut unanswered = Unanswered(Some(&self.abandoned));
+        self.asked.lock().unwrap().push(request.id);
         let delay = *self.delay.lock().unwrap();
         tokio::time::sleep(delay).await;
-        unanswered.0 = None;
         *self.decision.lock().unwrap()
+    }
+
+    fn dismiss(&self, id: &str) {
+        self.dismissed.lock().unwrap().push(id.to_owned());
     }
 }
 

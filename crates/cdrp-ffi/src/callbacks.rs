@@ -27,16 +27,36 @@ pub trait ViewerListener: Send + Sync {
     fn on_event(&self, event: FfiViewerEvent);
 }
 
-pub(crate) struct ViewerBridge(pub Arc<dyn ViewerListener>);
+/// Passes one connection's frames and events to the app, until that connection is stopped
+/// or replaced: after that the app hears nothing more from it.
+pub(crate) struct ViewerBridge {
+    listener: Arc<dyn ViewerListener>,
+    attempt: CancellationToken,
+}
+
+impl ViewerBridge {
+    pub fn new(listener: Arc<dyn ViewerListener>, attempt: CancellationToken) -> Self {
+        Self { listener, attempt }
+    }
+
+    fn is_current(&self) -> bool {
+        !self.attempt.is_cancelled()
+    }
+}
 
 impl VideoSink for ViewerBridge {
     fn on_frame(&self, frame: EncodedFrame) {
-        self.0.on_frame(frame.into());
+        if self.is_current() {
+            self.listener.on_frame(frame.into());
+        }
     }
 }
 
 impl ViewerObserver for ViewerBridge {
     fn on_viewer_event(&self, event: ViewerEvent) {
+        if !self.is_current() {
+            return;
+        }
         let event = match event {
             ViewerEvent::Connected { .. } => return,
             ViewerEvent::AwaitingApproval { short_auth_code } => {
@@ -53,7 +73,7 @@ impl ViewerObserver for ViewerBridge {
                 transfer: FfiTransfer::from(&update),
             },
         };
-        self.0.on_event(event);
+        self.listener.on_event(event);
     }
 }
 
@@ -182,33 +202,18 @@ impl ClipboardPort for ForeignClipboard {
 
 pub(crate) struct ForeignConsent(pub Arc<dyn ConsentHandler>);
 
-/// A prompt on the phone's screen. Dropped before the answer came (the host stopped
-/// waiting), it tells the app to close the prompt.
-struct OpenPrompt(Option<(Arc<dyn ConsentHandler>, String)>);
-
-impl Drop for OpenPrompt {
-    fn drop(&mut self) {
-        if let Some((handler, request_id)) = self.0.take() {
-            handler.dismiss(request_id);
-        }
-    }
-}
-
 #[async_trait]
 impl ConsentPrompt for ForeignConsent {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
         let handler = Arc::clone(&self.0);
-        let id = uuid::Uuid::new_v4().to_string();
-        let mut open = OpenPrompt(Some((Arc::clone(&self.0), id.clone())));
         let request = FfiConsentRequest {
-            id,
+            id: request.id,
             viewer: FfiPeer::from(&request.viewer),
             address: request.address.ip().to_string(),
             requested: request.requested.into(),
             short_auth_code: request.short_auth_code,
         };
         let answer = tokio::task::spawn_blocking(move || handler.ask(request)).await;
-        open.0 = None;
         match answer {
             Ok(decision) if decision.allow => ConsentDecision::Accept {
                 permissions: decision.permissions.into(),
@@ -216,6 +221,10 @@ impl ConsentPrompt for ForeignConsent {
             },
             _ => ConsentDecision::Deny,
         }
+    }
+
+    fn dismiss(&self, id: &str) {
+        self.0.dismiss(id.to_owned());
     }
 }
 

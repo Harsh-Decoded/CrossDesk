@@ -11,6 +11,8 @@ use cdrp_domain::{
 /// Shown to the person at the host when someone asks to connect.
 #[derive(Debug, Clone)]
 pub struct ConsentRequest {
+    /// Names the request in [`ConsentPrompt::dismiss`].
+    pub id: String,
     pub viewer: DeviceInfo,
     pub address: SocketAddr,
     pub requested: PermissionSet,
@@ -31,6 +33,9 @@ pub enum ConsentDecision {
 #[async_trait]
 pub trait ConsentPrompt: Send + Sync {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision;
+    /// The host stopped waiting for an answer to request `id`: the viewer left, or nobody
+    /// answered in time. Take the question off the screen; a late answer is ignored.
+    fn dismiss(&self, id: &str);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

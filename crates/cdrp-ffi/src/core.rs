@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use cdrp_application::host::{HostDependencies, HostService};
 use cdrp_application::ports::{ClipboardPort, Listener};
 use cdrp_application::viewer::{
-    ConnectRequest, ViewerCredentials, ViewerDependencies, ViewerOutputs, ViewerService,
+    ConnectError, ConnectRequest, ViewerCredentials, ViewerDependencies, ViewerOutputs,
+    ViewerService,
 };
 use cdrp_discovery::{Advertisement, DiscoveryEvent, LanDiscovery};
 use cdrp_domain::password_policy::validate_access_password;
@@ -30,7 +31,7 @@ use crate::types::{
     FfiAuditRecord, FfiAuthMethod, FfiDevice, FfiHostConfig, FfiHostSession, FfiNearbyDevice,
     FfiPeer, FfiPermissions, FfiSavedHost, FfiTrustedDevice,
 };
-use crate::viewer::{ConnectAttempt, RemoteSession};
+use crate::viewer::{RemoteSession, Viewing};
 
 const MAX_AUDIT_RECORDS: usize = 1000;
 
@@ -59,12 +60,23 @@ pub struct CrossDeskCore {
     audit: Arc<JsonlAuditLog>,
     discovery: Option<LanDiscovery>,
     hosting: Mutex<Option<Hosting>>,
+    viewing: Viewing,
 }
 
 impl std::fmt::Debug for CrossDeskCore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CrossDeskCore").finish_non_exhaustive()
     }
+}
+
+/// Blocking calls must come from a platform thread, not from a CrossDesk callback.
+fn ensure_platform_thread() -> Result<(), FfiError> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(FfiError::Invalid(
+            "Call this from a background thread, not from a CrossDesk callback.".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn now() -> u64 {
@@ -77,11 +89,7 @@ fn now() -> u64 {
 impl CrossDeskCore {
     /// Runs async core code from a platform thread.
     fn block_on<F: Future>(&self, future: F) -> Result<F::Output, FfiError> {
-        if tokio::runtime::Handle::try_current().is_ok() {
-            return Err(FfiError::Invalid(
-                "Call this from a background thread, not from a CrossDesk callback.".to_owned(),
-            ));
-        }
+        ensure_platform_thread()?;
         Ok(self.runtime.block_on(future))
     }
 
@@ -159,6 +167,7 @@ impl CrossDeskCore {
             clipboard,
             downloads,
             hosting: Mutex::new(None),
+            viewing: Viewing::default(),
         };
         Ok(Arc::new(core))
     }
@@ -232,7 +241,12 @@ impl CrossDeskCore {
         }
     }
 
-    /// Connects to a host. Blocks until the session starts, fails, or `attempt` is cancelled.
+    /// Connects to a host. Blocks until the session starts or fails; call it from a
+    /// background thread.
+    ///
+    /// One connection at a time: this first ends the connection being made and the session
+    /// being shown. A connection that is replaced, or stopped with [`Self::disconnect`], ends
+    /// with [`FfiError::Cancelled`] and reports nothing more to its listener.
     pub fn connect(
         &self,
         address: String,
@@ -240,7 +254,6 @@ impl CrossDeskCore {
         password: Option<String>,
         remember: bool,
         listener: Arc<dyn ViewerListener>,
-        attempt: Arc<ConnectAttempt>,
     ) -> Result<Arc<RemoteSession>, FfiError> {
         let credentials = match method {
             FfiAuthMethod::Attended => ViewerCredentials::Attended,
@@ -251,7 +264,10 @@ impl CrossDeskCore {
                     .ok_or_else(|| FfiError::Invalid("Enter the password.".to_owned()))?,
             )),
         };
-        let bridge = Arc::new(ViewerBridge(listener));
+        // Refuse before ending the session being shown.
+        ensure_platform_thread()?;
+        let attempt = self.viewing.begin();
+        let bridge = Arc::new(ViewerBridge::new(listener, attempt.clone()));
         let outputs = ViewerOutputs {
             events: bridge.clone(),
             video: bridge,
@@ -275,9 +291,12 @@ impl CrossDeskCore {
             };
             let session = self
                 .viewer
-                .connect(request, outputs, attempt.token())
+                .connect(request, outputs, &attempt)
                 .await
-                .map_err(FfiError::failed)?;
+                .map_err(|error| match error {
+                    ConnectError::Cancelled => FfiError::Cancelled,
+                    other => FfiError::failed(other),
+                })?;
             Ok::<_, FfiError>((session, address))
         })??;
         let (session, address) = session;
@@ -294,10 +313,14 @@ impl CrossDeskCore {
                 tracing::warn!(%error, "could not save host");
             }
         }
-        Ok(Arc::new(RemoteSession::new(
-            session,
-            self.runtime.handle().clone(),
-        )))
+        let session = Arc::new(RemoteSession::new(session, self.runtime.handle().clone()));
+        self.viewing.keep(&attempt, session)
+    }
+
+    /// Ends the connection being made, or the session being shown. The host closes any
+    /// question it still shows ("Allow?", "Share screen?"), and the listener hears nothing more.
+    pub fn disconnect(&self) {
+        self.viewing.stop();
     }
 
     // ---------- host (Android) ----------

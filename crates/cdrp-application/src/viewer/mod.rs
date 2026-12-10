@@ -64,6 +64,12 @@ impl ViewerService {
             ) => result,
             () = cancel.cancelled() => Err(ConnectError::Cancelled),
         };
+        // Cancelled just as it succeeded is still cancelled: never hand back the session.
+        let handshake = if cancel.is_cancelled() {
+            Err(ConnectError::Cancelled)
+        } else {
+            handshake
+        };
         let established = match handshake {
             Ok(established) => established,
             Err(error) => {

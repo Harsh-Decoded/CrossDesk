@@ -1,9 +1,11 @@
 //! Tauri commands: the only entry points the UI can call. Every input is validated here.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use cdrp_application::CancellationToken;
 use cdrp_application::viewer::{ConnectRequest, ViewerCredentials, ViewerOutputs, ViewerSession};
 use cdrp_domain::password_policy::validate_access_password;
 use cdrp_domain::{DeviceName, InputEvent, PermissionSet, SessionId, VideoSettings};
@@ -248,18 +250,8 @@ pub async fn connect(
         .ok_or_else(|| {
             CommandError::Invalid("This window has nothing to connect to.".to_owned())
         })?;
-    let default_port = state.settings().port;
-    let target = state.resolve_target(request.address.trim());
-    let address = cdrp_transport::resolve_address(&target, default_port)
-        .await
-        .map_err(|e| CommandError::Invalid(e.to_string()))?;
-    let expected_host = state
-        .saved_hosts
-        .list()
-        .into_iter()
-        .find(|host| host.address == address.to_string())
-        .map(|host| host.fingerprint);
-
+    // Registered before anything waits, so closing the window at any moment cancels.
+    let cancel = state.session_windows.start_connecting(window.label());
     let outputs = ViewerOutputs {
         events: Arc::new(UiViewerObserver {
             events,
@@ -267,19 +259,9 @@ pub async fn connect(
         }),
         video: Arc::new(UiVideoSink::new(frames, decode_in_core, &state.codec)),
     };
-    let connect_request = ConnectRequest {
-        address,
-        expected_host,
-        credentials: credentials(&request)?,
-        requested_permissions: PermissionSet::all(),
-    };
-    let cancel = state.session_windows.start_connecting(window.label());
-    let connected = state
-        .viewer
-        .connect(connect_request, outputs, &cancel)
-        .await;
+    let connected = connect_to(&state, &request, outputs, &cancel).await;
     state.session_windows.finish_connecting(window.label());
-    let session = connected.map_err(CommandError::failed)?;
+    let (session, address) = connected?;
 
     if request.remember {
         let host = session.host();
@@ -319,6 +301,37 @@ pub async fn connect(
         return Err(CommandError::NoSession);
     }
     Ok(dto)
+}
+
+/// Finds the device the window was opened for and connects to it, until `cancel` fires.
+async fn connect_to(
+    state: &AppState,
+    request: &ConnectDto,
+    outputs: ViewerOutputs,
+    cancel: &CancellationToken,
+) -> CommandResult<(ViewerSession, SocketAddr)> {
+    let target = state.resolve_target(request.address.trim());
+    let address = cdrp_transport::resolve_address(&target, state.settings().port)
+        .await
+        .map_err(|e| CommandError::Invalid(e.to_string()))?;
+    let expected_host = state
+        .saved_hosts
+        .list()
+        .into_iter()
+        .find(|host| host.address == address.to_string())
+        .map(|host| host.fingerprint);
+    let connect_request = ConnectRequest {
+        address,
+        expected_host,
+        credentials: credentials(request)?,
+        requested_permissions: PermissionSet::all(),
+    };
+    let session = state
+        .viewer
+        .connect(connect_request, outputs, cancel)
+        .await
+        .map_err(CommandError::failed)?;
+    Ok((session, address))
 }
 
 fn viewer_session(state: &AppState, session_id: &str) -> CommandResult<ViewerSession> {

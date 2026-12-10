@@ -12,6 +12,7 @@ use cdrp_protocol::convert::{
 use cdrp_protocol::pb;
 use cdrp_protocol::pb::control_message::Body;
 use cdrp_security::{PakeRole, PakeSession, PasswordVerifier};
+use uuid::Uuid;
 
 use super::{HostContext, HostPolicy};
 use crate::control::{ControlReader, ControlWriter};
@@ -223,16 +224,27 @@ async fn attended_login(
         .short_auth_code()
         .map_err(|_| CloseReason::ProtocolViolation)?;
     let request = ConsentRequest {
+        id: Uuid::new_v4().to_string(),
         viewer: hello.viewer.clone(),
         address: connection.peer_address(),
         requested: hello.requested,
         short_auth_code,
     };
-    let decision = tokio::select! {
-        decision = tokio::time::timeout(CONSENT_TIMEOUT, context.deps.consent.ask(request)) => {
-            decision.map_err(|_| CloseReason::ConsentTimedOut)?
+    let id = request.id.clone();
+    let consent = &context.deps.consent;
+    let answered = tokio::select! {
+        answered = tokio::time::timeout(CONSENT_TIMEOUT, consent.ask(request)) => {
+            answered.map_err(|_| CloseReason::ConsentTimedOut)
         }
-        () = connection.closed() => return Err(CloseReason::ViewerDisconnected),
+        () = connection.closed() => Err(CloseReason::ViewerDisconnected),
+    };
+    let decision = match answered {
+        Ok(decision) => decision,
+        Err(reason) => {
+            // Nobody waits for this answer any more: take the question off the screen.
+            consent.dismiss(&id);
+            return Err(reason);
+        }
     };
     match decision {
         ConsentDecision::Deny => Err(CloseReason::ConsentDenied),

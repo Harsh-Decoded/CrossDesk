@@ -7,7 +7,6 @@ import uniffi.crossdesk_ffi.ConsentHandler
 import uniffi.crossdesk_ffi.FfiConsentDecision
 import uniffi.crossdesk_ffi.FfiConsentRequest
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** A connection request waiting for the person holding the phone. */
@@ -27,11 +26,18 @@ class ConsentBroker(
 ) : ConsentHandler {
     private val _pending = MutableStateFlow<PendingConsent?>(null)
     val pending: StateFlow<PendingConsent?> = _pending.asStateFlow()
-    private val open = ConcurrentHashMap<String, PendingConsent>()
+    private val lock = Any()
+    private val open = HashMap<String, PendingConsent>()
+
+    /** Requests the core gave up on before they reached [ask]: the two calls come on different threads. */
+    private val dismissedEarly = LinkedHashSet<String>()
 
     override fun ask(request: FfiConsentRequest): FfiConsentDecision {
         val pending = PendingConsent(request)
-        open[request.id] = pending
+        synchronized(lock) {
+            if (dismissedEarly.remove(request.id)) return deny(request)
+            open[request.id] = pending
+        }
         _pending.value = pending
         onRequest(request)
         return try {
@@ -39,7 +45,7 @@ class ConsentBroker(
         } catch (_: Exception) {
             deny(request)
         } finally {
-            open.remove(request.id)
+            synchronized(lock) { open.remove(request.id) }
             _pending.compareAndSet(pending, null)
             onClosed()
         }
@@ -47,7 +53,19 @@ class ConsentBroker(
 
     /** The other device gave up, or nobody answered in time: close the prompt. */
     override fun dismiss(requestId: String) {
-        open[requestId]?.let { answer(it, deny(it.request)) }
+        val pending =
+            synchronized(lock) {
+                val found = open[requestId]
+                if (found == null) rememberEarly(requestId)
+                found
+            }
+        pending?.let { answer(it, deny(it.request)) }
+    }
+
+    private fun rememberEarly(requestId: String) {
+        dismissedEarly.add(requestId)
+        // A request that already ended can be dismissed too; keep only the newest few.
+        while (dismissedEarly.size > MAX_EARLY_DISMISSALS) dismissedEarly.remove(dismissedEarly.first())
     }
 
     fun answer(
@@ -62,5 +80,6 @@ class ConsentBroker(
 
     private companion object {
         const val ANSWER_SECONDS = 55L
+        const val MAX_EARLY_DISMISSALS = 16
     }
 }

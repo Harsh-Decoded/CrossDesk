@@ -80,7 +80,7 @@ pub enum ConnectError {
     },
     #[error("the host proved a different password; possible impersonation")]
     HostNotVerified,
-    #[error("connection refused: {reason:?}")]
+    #[error("{}", reason.describe())]
     Rejected {
         reason: CloseReason,
         retry_after_secs: u32,

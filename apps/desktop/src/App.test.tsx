@@ -74,6 +74,31 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("keeps the next request when a closed one is answered late", async () => {
+    const user = userEvent.setup();
+    const mock = renderApp();
+    await screen.findByText("Allow remote control");
+    let finishAnswer: () => void = () => undefined;
+    mock.backend.answerConsent = () =>
+      new Promise<void>((resolve) => {
+        finishAnswer = resolve;
+      });
+    let first = "";
+    act(() => {
+      first = mock.simulate.incomingRequest();
+    });
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Allow" }),
+    );
+
+    // The first viewer gives up while the answer is on its way, and a second one asks.
+    act(() => mock.simulate.requestWithdrawn(first));
+    act(() => void mock.simulate.incomingRequest());
+    await act(async () => finishAnswer());
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent("wants to connect");
+  });
+
   it("opens a session window for a device ID", async () => {
     const user = userEvent.setup();
     const opened: ConnectRequest[] = [];

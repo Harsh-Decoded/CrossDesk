@@ -61,6 +61,18 @@ class ConsentBrokerTest {
         assertFalse(answer.get(WAIT_MILLIS, TimeUnit.MILLISECONDS))
     }
 
+    @Test
+    fun aDismissalThatArrivesFirstMeansTheQuestionNeverShows() {
+        var shown = false
+        val broker = ConsentBroker(onRequest = { shown = true })
+
+        broker.dismiss("early")
+
+        assertFalse(broker.ask(request("early")).allow)
+        assertFalse(shown)
+        assertNull(broker.pending.value)
+    }
+
     private companion object {
         const val WAIT_MILLIS = 5_000L
         const val POLL_MILLIS = 10L

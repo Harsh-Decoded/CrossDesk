@@ -247,6 +247,14 @@ async fn handle_connection(
     let screen = match open_screen(&context, connection.as_ref()).await {
         Ok(screen) => screen,
         Err(reason) => {
+            // The viewer did sign in: that belongs in the activity log even without a session.
+            context.deps.audit.record(AuditEvent::ScreenNotShared {
+                viewer: admission.viewer.fingerprint,
+                viewer_name: admission.viewer.name.as_str().to_owned(),
+                address: connection.peer_address().to_string(),
+                method: admission.method,
+                reason,
+            });
             close_with_goodbye(writer, reason).await;
             let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
             connection.close(reason);
@@ -255,6 +263,12 @@ async fn handle_connection(
     };
     // Viewers still waiting for the screen count as signing in, so they cannot pile up.
     drop(admission_slot);
+    // Others may have started while this one waited for its screen.
+    if context.registry.count() >= MAX_SESSIONS {
+        close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+        connection.close(CloseReason::HostDisconnected);
+        return;
+    }
 
     let session_id = SessionId::new();
     let (permissions_tx, permissions_rx) = watch::channel(admission.permissions);

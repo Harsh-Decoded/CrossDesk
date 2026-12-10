@@ -8,6 +8,9 @@ pub enum FfiError {
     Invalid(String),
     #[error("{0}")]
     Failed(String),
+    /// The connection was stopped, or replaced by a newer one. Not an error to show.
+    #[error("Connecting was cancelled.")]
+    Cancelled,
 }
 
 impl FfiError {

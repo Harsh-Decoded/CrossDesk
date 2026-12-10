@@ -10,7 +10,9 @@ export function ConsentDialog() {
   const backend = useBackend();
   const [queue, setQueue] = useState<ConsentRequest[]>([]);
   const request = queue[0];
-  const dismiss = () => setQueue((list) => list.slice(1));
+  // By id: the core may already have closed this request, and the next one is not answered.
+  const remove = (requestId: string) =>
+    setQueue((list) => list.filter((pending) => pending.requestId !== requestId));
 
   useEffect(() => {
     const subscription = backend.onConsentRequest((incoming) =>
@@ -32,12 +34,18 @@ export function ConsentDialog() {
     if (!request) return;
     const answer = { allow: false, permissions: request.requested, trustDevice: false };
     void backend.answerConsent(request.requestId, answer).catch(() => undefined);
-    dismiss();
+    remove(request.requestId);
   };
 
   return (
     <Dialog open={request !== undefined} labelledBy="consent-title" onCancel={decline}>
-      {request && <ConsentForm key={request.requestId} request={request} onAnswered={dismiss} />}
+      {request && (
+        <ConsentForm
+          key={request.requestId}
+          request={request}
+          onAnswered={() => remove(request.requestId)}
+        />
+      )}
     </Dialog>
   );
 }

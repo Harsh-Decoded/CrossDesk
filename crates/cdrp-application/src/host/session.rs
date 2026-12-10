@@ -232,13 +232,13 @@ pub(crate) async fn open_screen(
         Err(MediaError::PermissionDenied) => return Err(CloseReason::ConsentDenied),
         Err(error) => {
             tracing::error!(%error, "cannot start screen capture");
-            return Err(CloseReason::HostDisconnected);
+            return Err(CloseReason::ScreenUnavailable);
         }
     };
     let monitors = source.monitors().unwrap_or_default();
     let Some(first) = pick_primary(&monitors) else {
         tracing::error!("no monitor available to share");
-        return Err(CloseReason::HostDisconnected);
+        return Err(CloseReason::ScreenUnavailable);
     };
     Ok(SharedScreen {
         source,

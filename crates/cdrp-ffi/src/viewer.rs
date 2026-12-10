@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use cdrp_application::CancellationToken;
 use cdrp_application::viewer::ViewerSession;
@@ -8,31 +8,6 @@ use cdrp_storage::open_outgoing_file;
 
 use crate::error::FfiError;
 use crate::types::{FfiInputEvent, FfiMonitor, FfiPeer, FfiQuality, FfiSessionInfo};
-
-/// One try at connecting. Call `cancel` when the person gives up: the connection closes at
-/// once, so the host closes any question it is still showing ("Allow?", "Share screen?").
-#[derive(Debug, Default, uniffi::Object)]
-pub struct ConnectAttempt {
-    cancel: CancellationToken,
-}
-
-#[uniffi::export]
-impl ConnectAttempt {
-    #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    pub fn cancel(&self) {
-        self.cancel.cancel();
-    }
-}
-
-impl ConnectAttempt {
-    pub(crate) fn token(&self) -> &CancellationToken {
-        &self.cancel
-    }
-}
 
 /// A connected viewer session, controlled from Kotlin or Swift.
 #[derive(Debug, uniffi::Object)]
@@ -44,6 +19,11 @@ pub struct RemoteSession {
 impl RemoteSession {
     pub(crate) fn new(session: ViewerSession, runtime: tokio::runtime::Handle) -> Self {
         Self { session, runtime }
+    }
+
+    /// Apps end sessions with `CrossDeskCore::disconnect`, which also silences the listener.
+    pub(crate) fn disconnect(&self) {
+        self.session.disconnect();
     }
 }
 
@@ -108,8 +88,72 @@ impl RemoteSession {
             self.session.send_file(file).await.map_err(FfiError::failed)
         })
     }
+}
 
-    pub fn disconnect(&self) {
-        self.session.disconnect();
+/// The one connection a phone shows at a time: the attempt being made, then its session.
+/// Starting a new connection, or stopping, ends the one before. Shared by Android and iOS,
+/// so neither app has to keep track of old attempts.
+#[derive(Debug, Default)]
+pub(crate) struct Viewing {
+    current: Mutex<Current>,
+}
+
+#[derive(Debug, Default)]
+struct Current {
+    /// Fires when this connection is stopped or replaced.
+    attempt: Option<CancellationToken>,
+    session: Option<Arc<RemoteSession>>,
+}
+
+impl Viewing {
+    /// Ends the connection there was, if any, and starts a new attempt.
+    pub fn begin(&self) -> CancellationToken {
+        let attempt = CancellationToken::new();
+        self.replace(Current {
+            attempt: Some(attempt.clone()),
+            session: None,
+        });
+        attempt
+    }
+
+    /// Keeps the session that `attempt` made, unless the attempt was stopped meanwhile.
+    pub fn keep(
+        &self,
+        attempt: &CancellationToken,
+        session: Arc<RemoteSession>,
+    ) -> Result<Arc<RemoteSession>, FfiError> {
+        let Ok(mut current) = self.current.lock() else {
+            session.disconnect();
+            return Err(FfiError::Failed("viewer state is unavailable".to_owned()));
+        };
+        if attempt.is_cancelled() {
+            drop(current);
+            session.disconnect();
+            return Err(FfiError::Cancelled);
+        }
+        current.session = Some(Arc::clone(&session));
+        Ok(session)
+    }
+
+    /// Ends the connection being made, or the session being shown.
+    pub fn stop(&self) {
+        self.replace(Current::default());
+    }
+
+    fn replace(&self, next: Current) {
+        let previous = match self.current.lock() {
+            Ok(mut current) => {
+                let previous = std::mem::replace(&mut *current, next);
+                // Cancelled while locked, so `keep` can never accept a replaced attempt.
+                if let Some(attempt) = &previous.attempt {
+                    attempt.cancel();
+                }
+                previous
+            }
+            Err(_) => return,
+        };
+        if let Some(session) = previous.session {
+            session.disconnect();
+        }
     }
 }

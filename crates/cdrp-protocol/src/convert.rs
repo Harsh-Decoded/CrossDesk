@@ -71,6 +71,7 @@ pub fn close_reason_to_wire(reason: CloseReason) -> pb::CloseReason {
         CloseReason::VersionMismatch => pb::CloseReason::VersionMismatch,
         CloseReason::NetworkLost => pb::CloseReason::NetworkLost,
         CloseReason::TooManyAttempts => pb::CloseReason::TooManyAttempts,
+        CloseReason::ScreenUnavailable => pb::CloseReason::ScreenUnavailable,
     }
 }
 
@@ -88,6 +89,7 @@ pub fn close_reason_from_wire(reason: pb::CloseReason) -> CloseReason {
         pb::CloseReason::VersionMismatch => CloseReason::VersionMismatch,
         pb::CloseReason::NetworkLost => CloseReason::NetworkLost,
         pb::CloseReason::TooManyAttempts => CloseReason::TooManyAttempts,
+        pb::CloseReason::ScreenUnavailable => CloseReason::ScreenUnavailable,
     }
 }
 

@@ -18,7 +18,7 @@ pub use callbacks::{
 pub use core::{CrossDeskCore, DiscoveryListener};
 pub use error::FfiError;
 pub use types::*;
-pub use viewer::{ConnectAttempt, RemoteSession};
+pub use viewer::RemoteSession;
 
 /// The short device ID people type, for a fingerprint seen on the network (Bonjour TXT "fp").
 #[uniffi::export]

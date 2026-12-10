@@ -343,10 +343,10 @@ pub struct ConsentRequestDto {
     pub short_auth_code: String,
 }
 
-impl ConsentRequestDto {
-    pub fn new(request_id: String, request: &ConsentRequest) -> Self {
+impl From<&ConsentRequest> for ConsentRequestDto {
+    fn from(request: &ConsentRequest) -> Self {
         Self {
-            request_id,
+            request_id: request.id.clone(),
             viewer: (&request.viewer).into(),
             address: request.address.ip().to_string(),
             requested: request.requested.into(),

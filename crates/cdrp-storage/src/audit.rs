@@ -27,6 +27,7 @@ impl AuditRecord {
         match self.kind.as_str() {
             "session_started" => "Session started",
             "session_ended" => "Session ended",
+            "screen_not_shared" => "Signed in, screen not shared",
             "authentication_failed" => "Failed sign-in",
             "device_trusted" => "Device trusted",
             "device_revoked" => "Access removed",
@@ -57,6 +58,21 @@ impl AuditRecord {
                 "session_ended",
                 Some(viewer.device_id().to_string()),
                 reason.describe().to_owned(),
+            ),
+            AuditEvent::ScreenNotShared {
+                viewer,
+                viewer_name,
+                address,
+                method,
+                reason,
+            } => (
+                "screen_not_shared",
+                Some(viewer.device_id().to_string()),
+                format!(
+                    "{viewer_name} from {address}, {}. {}",
+                    method.describe(),
+                    reason.describe()
+                ),
             ),
             AuditEvent::AuthenticationFailed { address, method } => (
                 "authentication_failed",
@@ -181,6 +197,25 @@ mod tests {
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].kind, "device_trusted");
         assert_eq!(records[1].kind, "authentication_failed");
+    }
+
+    #[test]
+    fn a_screen_that_was_not_shared_reads_plainly() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = JsonlAuditLog::new(dir.path().join("audit.log"));
+        log.record(AuditEvent::ScreenNotShared {
+            viewer: DeviceFingerprint::from_bytes([4; 32]),
+            viewer_name: "Pixel".to_owned(),
+            address: "192.168.1.40:50000".to_owned(),
+            method: AuthMethod::Password,
+            reason: CloseReason::ConsentDenied,
+        });
+        let record = log.recent(1).remove(0);
+        assert_eq!(record.title(), "Signed in, screen not shared");
+        assert_eq!(
+            record.detail,
+            "Pixel from 192.168.1.40:50000, with the password. The person at the other device declined."
+        );
     }
 
     #[test]

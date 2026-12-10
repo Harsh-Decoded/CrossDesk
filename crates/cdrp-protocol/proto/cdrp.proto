@@ -32,6 +32,8 @@ enum CloseReason {
   CLOSE_REASON_VERSION_MISMATCH = 8;
   CLOSE_REASON_NETWORK_LOST = 9;
   CLOSE_REASON_TOO_MANY_ATTEMPTS = 10;
+  // Older apps read unknown reasons as HOST_DISCONNECTED.
+  CLOSE_REASON_SCREEN_UNAVAILABLE = 11;
 }
 
 // ---------- Control stream (bidirectional, opened by the viewer) ----------

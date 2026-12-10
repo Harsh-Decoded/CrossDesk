@@ -8,7 +8,9 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use cdrp_application::CancellationToken;
-use cdrp_application::ports::{ConsentDecision, HostEvent, TransferState, TrustStore, ViewerEvent};
+use cdrp_application::ports::{
+    AuditEvent, ConsentDecision, HostEvent, TransferState, TrustStore, ViewerEvent,
+};
 use cdrp_application::viewer::{ConnectError, ViewerCredentials};
 use cdrp_domain::{
     CloseReason, DeviceFingerprint, InputEvent, NormalizedPoint, Permission, PermissionSet,
@@ -483,7 +485,12 @@ async fn cancelling_while_the_host_is_asked_closes_its_prompt() {
     let ((result, _), ()) = tokio::join!(connecting, press_cancel);
 
     assert!(matches!(result, Err(ConnectError::Cancelled)));
-    eventually(|| host.consent.abandoned.load(Ordering::SeqCst)).await;
+    eventually(|| !host.consent.dismissed.lock().unwrap().is_empty()).await;
+    // The very request that was asked is the one taken off the screen.
+    assert_eq!(
+        *host.consent.dismissed.lock().unwrap(),
+        *host.consent.asked.lock().unwrap()
+    );
     assert!(host.service.sessions().is_empty());
 }
 
@@ -531,4 +538,46 @@ async fn host_refusing_to_share_the_screen_reads_as_declined() {
         })
     ));
     assert!(host.events.try_recv().is_err());
+    // The viewer did sign in: the activity log says so.
+    assert!(
+        host.audit
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(
+                event,
+                AuditEvent::ScreenNotShared {
+                    reason: CloseReason::ConsentDenied,
+                    ..
+                }
+            ))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_without_a_screen_says_so_in_plain_words() {
+    let video = FakeVideo {
+        no_screen: true,
+        ..FakeVideo::default()
+    };
+    let host = start_host_with_video(video, |_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+
+    let (result, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+
+    let Err(error) = result else {
+        panic!("a host without a screen must refuse the session");
+    };
+    assert!(matches!(
+        error,
+        ConnectError::Rejected {
+            reason: CloseReason::ScreenUnavailable,
+            ..
+        }
+    ));
+    assert_eq!(
+        error.to_string(),
+        "The other device could not share its screen."
+    );
 }

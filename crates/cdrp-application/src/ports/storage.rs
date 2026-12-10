@@ -69,6 +69,15 @@ pub enum AuditEvent {
         viewer: DeviceFingerprint,
         reason: CloseReason,
     },
+    /// The viewer signed in, but no session started: the screen was declined or unavailable,
+    /// or the viewer left while it was being opened.
+    ScreenNotShared {
+        viewer: DeviceFingerprint,
+        viewer_name: String,
+        address: String,
+        method: AuthMethod,
+        reason: CloseReason,
+    },
     AuthenticationFailed {
         address: String,
         method: AuthMethod,

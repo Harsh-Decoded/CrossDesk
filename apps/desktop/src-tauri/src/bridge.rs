@@ -101,13 +101,18 @@ impl UiConsentPrompt {
         }
     }
 
+    /// Removes a request; `true` if it was still waiting for an answer.
+    fn forget(&self, request_id: &str) -> bool {
+        self.take(request_id).is_some()
+    }
+
+    fn take(&self, request_id: &str) -> Option<oneshot::Sender<ConsentDecision>> {
+        self.pending.lock().ok()?.remove(request_id)
+    }
+
     /// Delivers the user's answer. Returns `false` if the request already expired.
     pub fn answer(&self, request_id: &str, answer: ConsentAnswerDto) -> bool {
-        let sender = self
-            .pending
-            .lock()
-            .ok()
-            .and_then(|mut pending| pending.remove(request_id));
+        let sender = self.take(request_id);
         let decision = if answer.allow {
             ConsentDecision::Accept {
                 permissions: answer.permissions.into(),
@@ -120,49 +125,29 @@ impl UiConsentPrompt {
     }
 }
 
-/// A prompt on screen. If the host stops waiting before it is answered (the viewer left, or
-/// the time ran out), dropping this closes the prompt on the page.
-struct OpenPrompt<'a> {
-    prompt: &'a UiConsentPrompt,
-    request_id: String,
-}
-
-impl Drop for OpenPrompt<'_> {
-    fn drop(&mut self) {
-        // An answered request was already removed by `answer`.
-        let unanswered = self
-            .prompt
-            .pending
-            .lock()
-            .ok()
-            .and_then(|mut pending| pending.remove(&self.request_id))
-            .is_some();
-        if unanswered {
-            let _ = self.prompt.app.emit(EVENT_CONSENT_CLOSED, &self.request_id);
-        }
-    }
-}
-
 #[async_trait]
 impl ConsentPrompt for UiConsentPrompt {
     async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
-        let request_id = uuid::Uuid::new_v4().to_string();
         let (sender, receiver) = oneshot::channel();
         if let Ok(mut pending) = self.pending.lock() {
-            pending.insert(request_id.clone(), sender);
+            pending.insert(request.id.clone(), sender);
         }
-        let open = OpenPrompt {
-            prompt: self,
-            request_id: request_id.clone(),
-        };
         reveal_main_window(&self.app);
-        let dto = ConsentRequestDto::new(request_id, &request);
-        if self.app.emit(EVENT_CONSENT, dto).is_err() {
+        if self
+            .app
+            .emit(EVENT_CONSENT, ConsentRequestDto::from(&request))
+            .is_err()
+        {
+            self.forget(&request.id);
             return ConsentDecision::Deny;
         }
-        let decision = receiver.await.unwrap_or(ConsentDecision::Deny);
-        drop(open);
-        decision
+        receiver.await.unwrap_or(ConsentDecision::Deny)
+    }
+
+    fn dismiss(&self, id: &str) {
+        if self.forget(id) {
+            let _ = self.app.emit(EVENT_CONSENT_CLOSED, id);
+        }
     }
 }
 

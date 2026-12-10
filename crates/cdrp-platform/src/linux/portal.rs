@@ -1,29 +1,36 @@
 //! Wayland: one XDG RemoteDesktop portal session gives us both screen streams
 //! (PipeWire) and input injection, behind a single user consent dialog.
 //!
-//! The portal API is async (D-Bus), so it runs on its own thread with a small
-//! Tokio runtime. Other code talks to it through channels.
+//! The portal API is async (D-Bus), so it runs on one long-lived Tokio runtime
+//! ([`portal_runtime`]). Other code talks to it through channels.
 
+use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, mpsc as std_mpsc};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, mpsc as std_mpsc};
 use std::time::Duration;
 
 use ashpd::desktop::remote_desktop::{
     Axis, DeviceType, KeyState, NotifyKeyboardKeycodeOptions, NotifyKeyboardKeysymOptions,
     NotifyPointerAxisDiscreteOptions, NotifyPointerButtonOptions,
-    NotifyPointerMotionAbsoluteOptions, RemoteDesktop, SelectDevicesOptions, StartOptions,
+    NotifyPointerMotionAbsoluteOptions, RemoteDesktop, SelectDevicesOptions, SelectedDevices,
 };
 use ashpd::desktop::screencast::{
     CursorMode, OpenPipeWireRemoteOptions, Screencast, SelectSourcesOptions, SourceType,
 };
-use ashpd::desktop::{CreateSessionOptions, PersistMode, Session};
+use ashpd::desktop::{CreateSessionOptions, PersistMode, Response, ResponseError, Session};
+use ashpd::zbus;
+use ashpd::zbus::export::futures_core::Stream;
 use cdrp_application::CancellationToken;
 use cdrp_application::ports::{InputInjector, MediaError, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo, MouseButton};
 use tokio::sync::mpsc;
 
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(120);
+const PORTAL_DESTINATION: &str = "org.freedesktop.portal.Desktop";
+const REQUEST_INTERFACE: &str = "org.freedesktop.portal.Request";
 
 // evdev pointer button codes.
 const BTN_LEFT: i32 = 0x110;
@@ -69,23 +76,7 @@ impl PortalSession {
         let (commands, command_rx) = mpsc::unbounded_channel();
         // Fires with `cancel`, and also when nobody answers the dialog in time.
         let stop = cancel.child_token();
-        let portal_stop = stop.clone();
-        std::thread::Builder::new()
-            .name("cdrp-portal".to_owned())
-            .spawn(move || {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build();
-                match runtime {
-                    Ok(runtime) => {
-                        runtime.block_on(run(token_path, portal_stop, ready_tx, command_rx));
-                    }
-                    Err(error) => {
-                        let _ = ready_tx.send(Err(MediaError::Other(error.to_string())));
-                    }
-                }
-            })
-            .map_err(|error| MediaError::Other(error.to_string()))?;
+        portal_runtime()?.spawn(run(token_path, stop.clone(), ready_tx, command_rx));
 
         let (streams, pipewire_fd) = ready_rx.recv_timeout(CONSENT_TIMEOUT).map_err(|_| {
             stop.cancel();
@@ -118,6 +109,23 @@ impl Drop for PortalSession {
     }
 }
 
+/// Where all portal work runs. ashpd keeps one D-Bus connection for the whole process, and
+/// that connection works only while the runtime that opened it runs. With a runtime per
+/// portal session, the connection died with the first session and every later request hung.
+fn portal_runtime() -> Result<&'static tokio::runtime::Runtime, MediaError> {
+    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    if let Some(runtime) = RUNTIME.get() {
+        return Ok(runtime);
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_name("cdrp-portal")
+        .enable_all()
+        .build()
+        .map_err(|error| MediaError::Other(error.to_string()))?;
+    Ok(RUNTIME.get_or_init(|| runtime))
+}
+
 fn portal_error(error: ashpd::Error) -> MediaError {
     match error {
         ashpd::Error::Response(_) => MediaError::PermissionDenied,
@@ -138,14 +146,10 @@ async fn run(
             return;
         }
     };
-    let shared = tokio::select! {
-        shared = ask_to_share(&remote, &screencast, &session, &token_path) => shared,
-        () = cancel.cancelled() => Err(MediaError::Cancelled),
-    };
+    let shared = ask_to_share(&remote, &screencast, &session, &token_path, &cancel).await;
     let (streams, fd) = match shared {
         Ok(shared) => shared,
         Err(error) => {
-            // Closing the session also closes its dialog on the desktop (portal Session.Close).
             let _ = session.close().await;
             let _ = ready.send(Err(error));
             return;
@@ -186,6 +190,7 @@ async fn ask_to_share(
     screencast: &Screencast,
     session: &Session<RemoteDesktop>,
     token_path: &PathBuf,
+    cancel: &CancellationToken,
 ) -> Result<(Vec<PortalStream>, OwnedFd), MediaError> {
     let token = std::fs::read_to_string(token_path).ok();
     remote
@@ -209,12 +214,7 @@ async fn ask_to_share(
         .await
         .map_err(portal_error)?;
 
-    let selected = remote
-        .start(session, None, StartOptions::default())
-        .await
-        .map_err(portal_error)?
-        .response()
-        .map_err(portal_error)?;
+    let selected = start(remote, session, cancel).await?;
     if let Some(new_token) = selected.restore_token() {
         save_token(token_path, new_token);
     }
@@ -248,6 +248,84 @@ async fn ask_to_share(
         .await
         .map_err(portal_error)?;
     Ok((streams, fd))
+}
+
+/// The portal's `Start`, which shows the "Remote Desktop" dialog, then waits for the answer.
+///
+/// ashpd picks the request's token itself and returns only after the answer, so it cannot
+/// take the dialog away again. Here the token is ours: when `cancel` fires, the request is
+/// closed (portal `Request.Close`), which closes the dialog. Closing the session instead
+/// leaves GNOME's dialog on screen.
+async fn start(
+    remote: &RemoteDesktop,
+    session: &Session<RemoteDesktop>,
+    cancel: &CancellationToken,
+) -> Result<SelectedDevices, MediaError> {
+    if cancel.is_cancelled() {
+        return Err(MediaError::Cancelled);
+    }
+    let connection = remote.connection();
+    let token = next_request_token();
+    let request = zbus::Proxy::new(
+        connection,
+        PORTAL_DESTINATION,
+        request_path(connection, &token)?,
+        REQUEST_INTERFACE,
+    )
+    .await
+    .map_err(dbus_error)?;
+    // Listen before asking, so a quick answer (a saved restore token) is not missed.
+    let mut responses = request
+        .receive_signal("Response")
+        .await
+        .map_err(dbus_error)?;
+    let options = HashMap::from([("handle_token", zbus::Variant::from(token.as_str()))]);
+    remote
+        .call_method("Start", &(session, "", options))
+        .await
+        .map_err(dbus_error)?;
+
+    let answer = tokio::select! {
+        answer = next_message(&mut responses) => answer,
+        () = cancel.cancelled() => {
+            if let Err(error) = request.call_method("Close", &()).await {
+                tracing::debug!(%error, "could not close the screen-sharing request");
+            }
+            return Err(MediaError::Cancelled);
+        }
+    };
+    let message = answer.ok_or_else(|| dbus_error("the portal did not answer"))?;
+    let response: Response<SelectedDevices> = message.body().deserialize().map_err(dbus_error)?;
+    match response {
+        Response::Ok(selected) => Ok(selected),
+        Response::Err(ResponseError::Cancelled) => Err(MediaError::PermissionDenied),
+        Response::Err(ResponseError::Other) => Err(dbus_error("the desktop could not share it")),
+    }
+}
+
+/// `/org/freedesktop/portal/desktop/request/SENDER/TOKEN`, the path the portal gives a request.
+fn request_path(connection: &zbus::Connection, token: &str) -> Result<String, MediaError> {
+    let sender = connection
+        .unique_name()
+        .ok_or_else(|| dbus_error("no D-Bus name"))?;
+    let sender = sender.trim_start_matches(':').replace('.', "_");
+    Ok(format!(
+        "/org/freedesktop/portal/desktop/request/{sender}/{token}"
+    ))
+}
+
+/// Request tokens only need to be unique on this process's D-Bus connection.
+fn next_request_token() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    format!("crossdesk_start_{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+async fn next_message(responses: &mut zbus::proxy::SignalStream<'_>) -> Option<zbus::Message> {
+    std::future::poll_fn(|context| Pin::new(&mut *responses).poll_next(context)).await
+}
+
+fn dbus_error(error: impl std::fmt::Display) -> MediaError {
+    MediaError::CaptureUnavailable(format!("screen sharing: {error}"))
 }
 
 fn save_token(path: &PathBuf, token: &str) {

@@ -27,11 +27,6 @@ final class AppModel: ObservableObject {
     private let core: CrossDeskCore
     private let browser = NearbyBrowser()
     private var session: RemoteSession?
-    /// The connection being made right now. Cancelling it lets the other device close its questions.
-    private var connecting: ConnectAttempt?
-    /// Counts connection attempts. An answer or event from an earlier attempt (cancelled, or
-    /// replaced by a new one) must never change the state of the current one.
-    private var attempt = 0
 
     init() throws {
         core = try CrossDeskCore(
@@ -47,28 +42,26 @@ final class AppModel: ObservableObject {
 
     /// `address` may also be the device ID of a device found nearby or connected to before.
     func connect(address typed: String, password: String = "") {
-        // One session at a time: starting a new one ends whatever was there before.
-        disconnect()
-        let attempt = attempt
-        let handle = ConnectAttempt()
-        connecting = handle
+        // The core keeps one connection at a time: it ends the one there was.
+        session = nil
         message = nil
         clipboardSync = true
         state = .connecting(address: typed)
         let method = authMethod(forPassword: password)
         let secret: String? = password.isEmpty ? nil : password
         let address = DeviceTarget.resolve(typed, nearby: nearby, saved: saved)
-        let listener = SessionListener(model: self, renderer: renderer, attempt: attempt)
+        let listener = SessionListener(model: self, renderer: renderer)
         let core = core
         Task.detached {
             do {
                 let session = try core.connect(
-                    address: address, method: method, password: secret, remember: true, listener: listener,
-                    attempt: handle
+                    address: address, method: method, password: secret, remember: true, listener: listener
                 )
-                await self.didConnect(session, attempt: attempt)
+                await self.didConnect(session)
+            } catch FfiError.Cancelled {
+                // Replaced by a newer connection, or the person pressed Cancel: nothing to show.
             } catch {
-                await self.didFail(readableMessage(error), attempt: attempt)
+                await self.didFail(readableMessage(error))
             }
         }
     }
@@ -91,11 +84,9 @@ final class AppModel: ObservableObject {
         session?.requestKeyframe()
     }
 
+    /// Ends the connection being made or the session being shown; the other device closes its questions.
     func disconnect() {
-        attempt += 1
-        connecting?.cancel()
-        connecting = nil
-        session?.disconnect()
+        core.disconnect()
         session = nil
         state = .idle
     }
@@ -105,8 +96,7 @@ final class AppModel: ObservableObject {
         saved = savedByRecency()
     }
 
-    fileprivate func handle(_ event: FfiViewerEvent, attempt: Int) {
-        guard attempt == self.attempt else { return }
+    fileprivate func handle(_ event: FfiViewerEvent) {
         switch event {
         case .awaitingApproval(let code):
             if case .connecting(let address) = state {
@@ -125,20 +115,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func didConnect(_ connected: RemoteSession, attempt: Int) {
-        guard attempt == self.attempt else {
-            // The person cancelled or started another connection while we were waiting.
-            connected.disconnect()
-            return
-        }
+    private func didConnect(_ connected: RemoteSession) {
+        // Cancel may have ended it a moment ago.
+        guard connected.isActive() else { return }
         session = connected
         let info = connected.info()
         state = .live(info: info, permissions: info.permissions)
         saved = savedByRecency()
     }
 
-    private func didFail(_ text: String, attempt: Int) {
-        guard attempt == self.attempt else { return }
+    private func didFail(_ text: String) {
         state = .idle
         message = text
     }
@@ -161,12 +147,10 @@ final class AppModel: ObservableObject {
 private final class SessionListener: ViewerListener, @unchecked Sendable {
     private weak var model: AppModel?
     private let renderer: VideoRenderer
-    private let attempt: Int
 
-    init(model: AppModel, renderer: VideoRenderer, attempt: Int) {
+    init(model: AppModel, renderer: VideoRenderer) {
         self.model = model
         self.renderer = renderer
-        self.attempt = attempt
         renderer.onNeedKeyframe = { [weak model] in
             Task { @MainActor in model?.requestKeyframe() }
         }
@@ -177,6 +161,6 @@ private final class SessionListener: ViewerListener, @unchecked Sendable {
     }
 
     func onEvent(event: FfiViewerEvent) {
-        Task { @MainActor [weak model, attempt] in model?.handle(event, attempt: attempt) }
+        Task { @MainActor [weak model] in model?.handle(event) }
     }
 }

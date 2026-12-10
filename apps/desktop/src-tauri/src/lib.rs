@@ -12,11 +12,13 @@ mod watchdog;
 mod windows;
 
 use std::path::Path;
+use std::time::Duration;
 
 use cdrp_media::CodecLibrary;
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::error::CommandResult;
 use crate::state::AppState;
 use crate::watchdog::Watchdog;
 use crate::windows::{MAIN_WINDOW, is_session_window, reveal_main_window};
@@ -27,6 +29,8 @@ const TEST_PATTERN_ENV: &str = "CROSSDESK_TEST_PATTERN";
 const STARTED_AT_SIGN_IN_ARG: &str = "--minimized";
 /// `crossdesk-desktop --fetch-codec <folder>`: run by the installers.
 const FETCH_CODEC_ARG: &str = "--fetch-codec";
+/// About four seconds: the sign-in screen host needs about two to let go of the port.
+const HOSTING_ATTEMPTS_AT_LAUNCH: u32 = 5;
 
 /// Downloads Cisco's H.264 library into `folder` and exits. Never starts the app.
 fn fetch_codec(folder: &Path) -> ! {
@@ -37,6 +41,25 @@ fn fetch_codec(folder: &Path) -> ! {
             std::process::exit(1)
         }
     }
+}
+
+/// At sign-in on Windows the sign-in screen host may hold the port a moment longer while it
+/// ends its sessions (ADR-013), so a failed start is tried again for a few seconds there.
+fn start_hosting_at_launch(state: &AppState) -> CommandResult<()> {
+    let attempts = if cfg!(target_os = "windows") {
+        HOSTING_ATTEMPTS_AT_LAUNCH
+    } else {
+        1
+    };
+    let mut started = state.start_hosting();
+    for _ in 1..attempts {
+        if started.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+        started = state.start_hosting();
+    }
+    started
 }
 
 /// Started at sign-in: stay in the tray, but say so, or it looks like nothing happened.
@@ -128,7 +151,7 @@ pub fn run() {
             let test_pattern = std::env::var(TEST_PATTERN_ENV).is_ok_and(|v| v == "1");
             let state = AppState::initialize(app.handle(), test_pattern)?;
             if state.settings().hosting_enabled
-                && let Err(error) = state.start_hosting()
+                && let Err(error) = start_hosting_at_launch(&state)
             {
                 tracing::warn!(%error, "hosting did not start");
             }

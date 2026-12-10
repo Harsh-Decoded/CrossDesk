@@ -41,6 +41,8 @@ impl ConsentPrompt for NobodyToAsk {
     async fn ask(&self, _request: ConsentRequest) -> ConsentDecision {
         ConsentDecision::Deny
     }
+
+    fn dismiss(&self, _id: &str) {}
 }
 
 /// There is no window to show events in; sessions are written to the activity log.

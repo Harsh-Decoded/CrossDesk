@@ -18,6 +18,8 @@ pub enum CloseReason {
     VersionMismatch,
     NetworkLost,
     TooManyAttempts,
+    /// The host could not capture its screen.
+    ScreenUnavailable,
 }
 
 impl CloseReason {
@@ -34,6 +36,7 @@ impl CloseReason {
             Self::VersionMismatch => "The two apps are on incompatible versions. Update both.",
             Self::NetworkLost => "The network connection was lost.",
             Self::TooManyAttempts => "Too many failed attempts. Wait and try again.",
+            Self::ScreenUnavailable => "The other device could not share its screen.",
         }
     }
 }
