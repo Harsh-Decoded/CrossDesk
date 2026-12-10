@@ -3,8 +3,8 @@
 Last updated: 2026-12-10 (session 4)
 
 ## State
-- v1.0.0 released (user confirmed). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.2.0. Signing secrets are in GitHub (updater key, Android keystore).
-- Repository (2026-12-05): made **public** temporarily because Actions jobs were blocked by a GitHub billing/spending limit; the user may make it private again. `main` is one empty commit (2f13152, no shared history, user's request); all code is on `ccr-bd8d6ff8-74hs3e` (and the older `claude/quirky-planck-0896kr`). Default branch is `main`, so Release is hidden in Actions until the default is switched to the work branch.
+- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.0 (bumped 2026-12-10; its draft is not built yet). Signing secrets are in GitHub (updater key, Android keystore).
+- Repository (2026-12-05): made **public** temporarily because Actions jobs were blocked by a GitHub billing/spending limit; the user may make it private again. `main` is one empty commit (2f13152, no shared history, user's request); all code is on the work branch (see Session 4). Since 2026-12-10 the default branch is that work branch (the user switched it), so Release shows in the Actions tab.
 
 Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's first real test, Windows 10 PC + Android phone):
 - Host announces session end before capture cleanup (live banner stayed after disconnect).
@@ -38,7 +38,7 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..013), README, LICENSE.
 
 ## Next
-1. User retests on a real Windows PC after the next build: lock screen and UAC prompt during a session, cancel-then-reconnect on Android, first connect to Ubuntu.
+1. User starts Release 1.3.0 (Actions → Release → Run workflow, branch `claude/youthful-heisenberg-4i8do9`, version `1.3.0`). Then retests on real devices: lock screen and UAC prompt during a session, cancel-then-reconnect on Android, first connect to Ubuntu.
 2. User tests connecting before sign-in on a real Windows PC (ADR-013, built in session 4, never run on Windows): install, set an unattended password, turn on Settings → "Let people connect before anyone signs in" and "Start CrossDesk when I sign in", sign out, connect from the phone. If it fails, ask for `service.log` (in the SYSTEM profile: `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk\CrossDesk\data\sign-in\`, path not verified).
 3. Bring the code into `main` and switch releases on (ask before pushing to `main`).
 4. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.
