@@ -48,7 +48,7 @@
 
 - Windows: a normal user cannot OpenProcess a SYSTEM process, not even with PROCESS_QUERY_LIMITED_INFORMATION. To prove a pipe belongs to SYSTEM, set `O:SY` in its security descriptor and check the owner with GetSecurityInfo.
 - A fallback path that fails must log at warn level; a debug log per frame hid the lock-screen failure.
-- A timeout on one side must be longer than every wait the other side can make before answering (viewer 30 s vs. the Wayland portal dialog 120 s).
+- When one side gives up (timeout or Cancel) it must close the connection, and the other side must stop waiting and close any dialog it shows (consent prompt, Wayland portal via Session.Close). The user prefers short timeouts (30 s) with that over long ones.
 - The cloud container may lack mingw and the PipeWire headers: `apt-get update && apt-get install -y mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, `scripts/install-linux-deps.sh`.
 - An async result (connect answer, listener event) must carry the attempt it belongs to. Checking "is the state idle?" is not enough: a cancelled attempt can answer after a newer one is live and close its screen while the session keeps running.
 - A program that wires transport, storage and discovery together is a composition root: give it its own crate instead of growing an adapter crate (`crossdesk-service` left `cdrp-platform`).
@@ -57,3 +57,8 @@
 - CI's Desktop UI job runs Prettier (`pnpm format:check`) as well as ESLint; a passing lint does not mean the format check passes. Also for `.mjs` scripts.
 - A CI watcher that waits for a fixed number of check runs can hang: when a matrix job is skipped it shows as one check, not one per matrix entry. Wait for "no run pending" instead.
 - A job's own `defaults: run:` replaces the workflow's `defaults: run:` (it is not merged). The Windows leg of "Desktop bundle" lost `shell: bash`, ran `ci-step.sh` in PowerShell, and passed in under a second without building anything, from the start until 2026-12-10. A Windows step that finishes in a second is suspicious: read its log.
+- Hiding a "Connecting" screen is not cancelling: the in-flight connect kept the QUIC connection open, so the host kept its prompts. Give every async attempt a cancel handle (`ConnectAttempt`).
+- Announce a host session only after the screen is really shared; otherwise notifications and the Manage list show sessions that may never start.
+- Tauri's NSIS "Delete the application data" tick box only removes `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>`. Data under other folders (ours: `%APPDATA%\CrossDesk`) needs `NSIS_HOOK_POSTUNINSTALL` with `$DeleteAppDataCheckboxState`, guarded by `$UpdateMode <> 1`.
+- Tauri names the Debian package from productName in kebab case: `cross-desk`, not `crossdesk`. Check names in a built artifact (`dpkg-deb -f file.deb Package`) before documenting commands.
+- On Android and iOS, received files live inside the app's private folder and go away on uninstall.

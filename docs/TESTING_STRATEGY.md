@@ -38,9 +38,18 @@ Run on real machines with the release build.
 - [ ] With that switch off, nothing answers while nobody is signed in
 - [ ] At the sign-in screen an attended request (no password, device not trusted) is refused; a removed trusted device is refused
 - [ ] First host start downloads the Cisco codec; Settings → About credits Cisco
+- [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
+- [ ] Update over an installed version: settings, trusted devices and "connect before sign-in" survive
+
+**Every host (Windows, Ubuntu, Android)**
+- [ ] Connect without a password, then press Cancel while the host shows "Allow?": the host's prompt (and its Android notification) closes at once
+- [ ] Same while the host shows the GNOME screen-sharing dialog: the dialog closes; the host shows no session
+- [ ] After that, connect with the password: one session only; nothing stale is left to answer
 
 **Ubuntu 24.04 — GNOME Wayland and KDE Plasma Wayland**
 - [ ] First host start shows the portal dialog for screen and input; choosing "remember" skips it on the next start
+- [ ] Declining the portal dialog: the viewer reads "declined" instead of a protocol error
+- [ ] `sudo apt purge cross-desk` removes `~/.local/share/crossdesk` and the autostart entry; `~/Downloads/CrossDesk` is kept
 - [ ] Capture follows the chosen monitor; cursor visible
 - [ ] Remote input through the RemoteDesktop portal: typing, clicks, scrolling
 - [ ] Clipboard with a Wayland-native app and with an XWayland app
