@@ -110,6 +110,37 @@ jobs:
       # Unsigned check build: release signing happens only in the release workflow.
       - run: ../../scripts/ci-step.sh pnpm tauri build --no-bundle
 
+  scenarios:
+    name: Scenarios (headless GNOME)
+    needs: [rust-linux, desktop-ui]
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo ./scripts/install-linux-deps.sh
+      - name: Headless GNOME with the screen-sharing portal
+        run: >
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+          gnome-shell mutter xdg-desktop-portal xdg-desktop-portal-gnome pipewire wireplumber
+          at-spi2-core python3-pyatspi gir1.2-atspi-2.0 dbus-user-session
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: ./scripts/ci-step.sh bash -c "cd apps/desktop && pnpm install --frozen-lockfile && pnpm build"
+      - run: ./scripts/ci-step.sh cargo build -p crossdesk-desktop --features tauri/custom-protocol
+      - run: ./scripts/ci-step.sh cargo build -p cdrp-ffi --example phone
+      - run: ./scripts/ci-step.sh cargo test -p cdrp-platform --test wayland_portal --no-run
+      - name: Wayland screen-sharing portal
+        run: ./scripts/ci-step.sh scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
+      - name: Desktop app as host, phone-like viewer
+        run: ./scripts/ci-step.sh scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
+
   android:
     name: Android
     runs-on: ubuntu-24.04

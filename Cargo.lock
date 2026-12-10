@@ -793,6 +793,7 @@ dependencies = [
  "cdrp-protocol",
  "pipewire",
  "prost",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

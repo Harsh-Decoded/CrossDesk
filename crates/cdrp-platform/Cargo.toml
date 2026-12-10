@@ -45,6 +45,7 @@ x11rb = { version = "0.14", features = ["randr", "xtest"] }
 
 [dev-dependencies]
 cdrp-media = { workspace = true, features = ["test-codec"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -7,11 +7,25 @@
 | Unit | Domain rules, framing, crypto helpers, key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `ViewerLogicTest.kt`, `ViewerLogicTests.swift` | Yes |
 | Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored tests (`xvfb-run cargo test -- --ignored`) | Yes |
+| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
+| Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, decline, password, allow; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
 | Network (opt-in) | Real download and use of Cisco's OpenH264 | `cargo test -p cdrp-media -- --ignored` | No (needs internet) |
 | Agent protocol | Messages between the app and the Windows SYSTEM agent | `cdrp-platform` unit tests | Yes |
 | UI | React screens against the mock backend | `apps/desktop/src/**/*.test.tsx` | Yes |
 | End-to-end manual | Real devices, see checklist below | — | Before each release |
+
+## Headless GNOME
+
+`scripts/headless-gnome.sh` runs a command in a GNOME Wayland session without a screen, with PipeWire, the desktop portals and the accessibility bus. `scripts/portal-dialog.py` and `scripts/crossdesk-ui.py` look at and press the dialogs the way a person would. On Ubuntu 24.04:
+
+```bash
+sudo apt-get install -y gnome-shell xdg-desktop-portal-gnome pipewire wireplumber at-spi2-core python3-pyatspi
+scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
+(cd apps/desktop && pnpm build) && cargo build -p crossdesk-desktop --features tauri/custom-protocol
+cargo build -p cdrp-ffi --example phone
+scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
+```
 
 ## Rules
 
@@ -41,9 +55,8 @@ Run on real machines with the release build.
 - [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
 - [ ] Update over an installed version: settings, trusted devices and "connect before sign-in" survive
 
-**Every host (Windows, Ubuntu, Android)**
+**Windows and Android hosts** (the Ubuntu host is covered by the Scenarios job)
 - [ ] Connect without a password, then press Cancel while the host shows "Allow?": the host's prompt (and its Android notification) closes at once
-- [ ] Same while the host shows the GNOME screen-sharing dialog: the dialog closes; the host shows no session
 - [ ] After that, connect with the password: one session only; nothing stale is left to answer
 
 **Ubuntu 24.04 — GNOME Wayland and KDE Plasma Wayland**
