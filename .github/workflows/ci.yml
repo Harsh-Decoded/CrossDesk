@@ -37,7 +37,7 @@ jobs:
         run: ./scripts/ci-step.sh cargo clippy -p crossdesk-desktop --all-targets -- -D warnings
       - run: ./scripts/ci-step.sh cargo test --workspace
       - name: X11 adapter test
-        run: ./scripts/ci-step.sh xvfb-run -a cargo test -p cdrp-platform -- --ignored
+        run: ./scripts/ci-step.sh xvfb-run -a cargo test -p cdrp-platform --lib -- --ignored
 
   rust-windows:
     name: Rust (Windows)
