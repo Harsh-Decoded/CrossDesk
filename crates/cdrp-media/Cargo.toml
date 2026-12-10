@@ -1,0 +1,27 @@
+[package]
+name = "cdrp-media"
+description = "H.264 encoding and decoding adapters for CrossDesk (Cisco OpenH264)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cdrp-application.workspace = true
+cdrp-domain.workspace = true
+bzip2.workspace = true
+openh264.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+
+[features]
+# Codec compiled from source, for tests that must run offline. Never enable in release builds.
+test-codec = ["openh264/source"]
+
+[dev-dependencies]
+# Tests use the codec compiled from source so they run offline.
+openh264 = { workspace = true, features = ["source"] }
+
+[lints]
+workspace = true

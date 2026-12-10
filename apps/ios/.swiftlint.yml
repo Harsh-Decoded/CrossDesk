@@ -1,0 +1,18 @@
+included:
+  - CrossDesk
+  - CrossDeskTests
+excluded:
+  - Generated
+line_length:
+  warning: 120
+  error: 160
+identifier_name:
+  excluded: [x, y, dx, dy, id, ip]
+type_body_length:
+  warning: 300
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - empty_count
+  - first_where
+  - closure_spacing

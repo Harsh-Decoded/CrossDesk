@@ -1,0 +1,58 @@
+# Generate the Xcode project with: xcodegen generate
+# Build the Rust core first: ./scripts/build-core.sh
+name: CrossDesk
+options:
+  bundleIdPrefix: com.crossdesk
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CrossDesk:
+    type: application
+    platform: iOS
+    sources:
+      - CrossDesk
+      - Generated/Swift
+    dependencies:
+      - framework: Generated/CrossDeskCore.xcframework
+        embed: false
+      - sdk: SystemConfiguration.framework
+      - sdk: Security.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.crossdesk.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: CrossDesk/Info.plist
+      properties:
+        CFBundleDisplayName: CrossDesk
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: CrossDesk connects to computers and phones on your network so you can see and control them.
+        NSBonjourServices: [_cdrp._udp]
+        ITSAppUsesNonExemptEncryption: true
+    postCompileScripts:
+      - name: SwiftLint
+        basedOnDependencyAnalysis: false
+        script: |
+          if command -v swiftlint >/dev/null; then swiftlint --config "$PROJECT_DIR/.swiftlint.yml"; fi
+  CrossDeskTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [CrossDeskTests]
+    dependencies:
+      - target: CrossDesk
+schemes:
+  CrossDesk:
+    build:
+      targets:
+        CrossDesk: all
+    test:
+      targets: [CrossDeskTests]

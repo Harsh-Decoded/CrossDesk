@@ -1,0 +1,48 @@
+# Lessons learned
+
+- Workspace members listed before their folders exist break every cargo command. Use `members = ["crates/*"]` or create crates first.
+- `rustls::crypto::ring::default_provider` is deprecated (no post-quantum). Use aws-lc-rs (needs cmake + nasm; mingw for Windows cross builds).
+- rcgen 0.14: use `KeyPair::try_from(pkcs8)` and the `PublicKeyData` trait for `subject_public_key_info()`.
+- x11rb `sync()` lives in `x11rb::wrapper::ConnectionExt`.
+- Blocking adapter calls (portal consent, capture start) must run in `spawn_blocking`, never on an async task.
+- Closing a QUIC connection right after writing drops unsent data: finish the stream and wait briefly for the peer to close.
+- Test support modules are not `#[test]` code: add `#![allow(clippy::unwrap_used, ...)]` at the top.
+- Adding a field to a domain struct: grep every `Struct {` literal, including test helpers.
+- Accepting the Android SDK licence is the user's decision: ask first (the user approved it on 2026-12-04). The environment setup script now installs the SDK.
+- UniFFI Swift: flat errors become `case Invalid(message:)`; callback protocols are `AnyObject, Sendable` — use `@unchecked Sendable` classes in Swift 5 mode.
+- UniFFI library mode works from a static `.a` too, so iOS bindings can be generated from the device build.
+- iOS blocks raw multicast without a special entitlement: browse Bonjour with NWBrowser instead of the core's mdns-sd.
+- Sending input from one coroutine/Task per event can reorder button down/up. `send_input` never blocks: call it directly, in order.
+- Tauri updater with `createUpdaterArtifacts` needs the signing key at bundle time; CI check builds use `tauri build --no-bundle`.
+- RUSTSEC-2026-0620 (curve25519-dalek AVX-512) does not affect 4.x on stable; ignored in deny.toml with a reason. Remove when spake2 moves to dalek 5.
+- Verify numbers in docs against code before committing (bitrate min, timeouts, MAC layout were wrong in the first draft).
+- CI logs are not readable through the proxy (Actions API blocked). Wrap steps with `scripts/ci-step.sh` so failures become check-run annotations.
+- `rustup update` mid-build breaks running builds (missing targets for new toolchain); re-add targets after updating.
+- CI uses the newest stable Rust: update local stable before trusting a clean clippy.
+- `rustup show` no longer installs the toolchain; pushing cancels in-progress CI runs (concurrency) — wait for results first.
+- AGP 9: add generated dirs with `sourceSets[...].kotlin.directories.add(path)`; Compose 2026 libs need compileSdk 37.2 (`compileSdk { version = release(37) { minorApiLevel = 2 } }`).
+- Tauri externalBin must exist for any `cargo build` of the app on Windows: build.rs writes a placeholder.
+- A SYSTEM helper that injects input is a UAC-bypass oracle unless it verifies who the client is.
+- Disk allowance runs out with Android + Windows + release targets: delete target/<triple> dirs after use.
+
+- Windows IPv6 sockets are IPv6-only by default: bind QUIC with socket2 and set_only_v6(false), or IPv4 peers cannot connect.
+- This session cannot push tags or write GitHub API refs: releases start from the Actions tab (workflow_dispatch) and the workflow creates the tag.
+- Android MediaCodec in sync mode with `dequeueOutputBuffer(info, 0)` right after queueing never shows the last frame; hosts send nothing while the screen is still, so the viewer stays black. Use callback mode.
+- CSS grid `1fr` rows are `minmax(auto, 1fr)`: a large canvas grows the row past the window. Use `minmax(0, 1fr)`.
+- Compose `graphicsLayer` transforms do not move a SurfaceView's content; use TextureView (or size the view itself) for zoom.
+- Report state changes (session ended) to the UI before slow cleanup, never after it.
+- Tauri: create windows from async commands; a window label can be used to bind per-window state (pending connect requests) so secrets never go through URLs.
+- Maven Central may answer 429 to the container; retry the Gradle build after a short wait.
+- serde `rename_all` on a tagged enum renames only the variant names; fields inside struct variants need `rename_all_fields`. Test the JSON the UI reads.
+- Windows Graphics Capture on Windows 10 rejects border/cursor options it does not support: check `is_*_supported()` first and keep a GDI fallback. A failed video stream must end the session, not leave a black picture.
+- Settings that say "applied right away" must save on change; show the real OS state (autostart) and any error.
+- Android: hiding the system bars does not keep them hidden while the keyboard is open. Pad full-screen content with safe-drawing insets (also covers camera cutouts) and keep UI state such as "keyboard open" in sync with the real IME insets.
+- Look for a reported bug on every platform and fix the cause in the shared code where it lives (hardcoded host config on Android was the same clipboard bug).
+- CI jobs that fail in a few seconds with "recent account payments have failed" were never started: a billing block, not a code failure. Do not debug the code; tell the user.
+- A cloud session gets 403 on re-running jobs and on workflow_dispatch. Only a push starts CI; the user re-runs or starts Release in the Actions tab.
+- The Actions tab lists only workflows present on the default branch. An empty default branch hides Release.
+- Gradle "plugin was not found" on CI with unchanged build files is a download hiccup: re-run the failed job before changing anything.
+- Compose: in a `LaunchedEffect` keyed on a message, clear the message only after `showSnackbar` returns; clearing first restarts the effect and cancels the snackbar.
+- React lint forbids setState inside an effect; to reset state when data changes (e.g. close a dialog when its list empties), adjust it during render.
+- An "open" flag for a dialog or sheet whose content can vanish must be reset when the content goes, or it reappears by itself later.
+

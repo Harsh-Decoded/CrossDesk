@@ -1,0 +1,91 @@
+# Release process
+
+## Versioning
+
+Semantic Versioning. One version for the whole product, set in `Cargo.toml` (`workspace.package.version`), `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/android/app/build.gradle.kts` and `apps/ios/project.yml`.
+
+## One-time setup
+
+### Desktop update signing key
+
+The key pair exists: its public half is in `apps/desktop/src-tauri/tauri.conf.json` → `plugins.updater.pubkey`. Store the private key and its password as repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and keep an offline backup: losing it means installed apps can never update again.
+
+To replace the key (for example after a leak), generate a new pair, put the new public key in the config and ship one release signed with the old key first:
+
+```bash
+cd apps/desktop && pnpm tauri signer generate -w ~/.tauri/crossdesk.key
+```
+
+### Android signing key
+
+A release keystore exists (alias `crossdesk`, EC P-256). Add its secrets below. To make a new one:
+
+```bash
+keytool -genkeypair -v -keystore crossdesk-release.jks -keyalg EC -groupname secp256r1 -validity 10000 -alias crossdesk
+```
+
+Add `ANDROID_KEYSTORE_BASE64` (the file, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as secrets. Enrol in Play App Signing.
+
+### Google Play review
+
+The host uses an AccessibilityService (`RemoteControlService`) for remote input and MediaProjection for capture, so Play reviews it more strictly.
+
+Already in place:
+- `ScreenShareService` declares `foregroundServiceType="mediaProjection"` with `FOREGROUND_SERVICE_MEDIA_PROJECTION`.
+- The accessibility service has a description of what it does; a notification shows during sessions; every session needs consent.
+- Backups exclude device keys (`data_extraction_rules.xml`).
+
+Needed before the first submission:
+- **Prominent disclosure in the app.** Before opening Accessibility settings, show a dialog that says what the service does, what it accesses and that no data is collected, with Accept and Decline. A hint and a button are not enough (`HomeScreen.kt`).
+- **Accessibility API declaration** in Play Console (App content), with a short video of the disclosure, enabling the service and a remote session. Remote control is not an accessibility tool: do not set `isAccessibilityTool`.
+- **Justify `canRetrieveWindowContent`.** It is used only to find the focused text field for typed text.
+- **Foreground service declaration** for `mediaProjection`, with a video of starting screen sharing.
+- **Data safety form** and a **privacy policy URL**.
+
+Restricted settings (Android 13+): when the APK is installed from a browser or file manager, Android blocks turning on the accessibility service until the user allows it in App info → ⋮ → Allow restricted settings. Installs from Google Play are not restricted. An app cannot lift this itself; for sideloaded installs, explain the steps and open App info for the user.
+
+### Windows code signing
+
+SmartScreen warns about unsigned installers. Buy an OV/EV certificate or use Azure Trusted Signing and configure `bundle.windows.signCommand` in `tauri.conf.json`.
+
+### iOS
+
+Apple Developer Program membership, App Store Connect record `com.crossdesk.ios`, signing via Xcode automatic signing or Fastlane match. The Release workflow does not build iOS: archive in Xcode (`cd apps/ios && ./scripts/build-core.sh && xcodegen generate`, then Product → Archive) and send it to TestFlight.
+
+### Private repository limits
+
+While the repository is private:
+- **Auto-update does not work.** Installed apps fetch `latest.json` from GitHub without signing in, which a private repository refuses. Make the repository public, or host the release files on a public server and change `plugins.updater.endpoints`.
+- **Build attestations are skipped.** GitHub stores them only for public repositories or organization plans. The workflow turns them on automatically once the repository is public.
+- **Actions minutes are billed.** If a payment fails or the spending limit is reached, every job fails within seconds with "recent account payments have failed or your spending limit needs to be increased". That is not a code failure: fix billing, or make the repository public (standard runners are free there), then re-run.
+
+## Cutting a release
+
+1. Set the same version in the five files above.
+2. Run the manual checklist in [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+3. Start the Release workflow, either way:
+   - GitHub → **Actions** → **Release** → **Run workflow**, choose the branch, enter the version (for example `1.2.3`). The workflow creates the tag. GitHub lists only workflows that exist on the **default branch**: if Release is missing (for example while `main` is empty), make the branch that has `release.yml` the default (Settings → General → Default branch), run it, then switch back.
+   - Or push a tag from your computer: `git tag v1.2.3 && git push origin v1.2.3`.
+
+   The workflow stops at once if the version does not match the app.
+4. It builds Windows (MSI and NSIS, both with `crossdesk-service.exe`) and Linux (deb, AppImage) packages, signs the updater bundles, writes `latest.json`, builds a signed Android APK and AAB, and attaches an SPDX SBOM (plus build-provenance attestations on a public repository), all into a **draft** release.
+5. Check the draft, then **Publish**. Publishing creates the tag if the workflow was started from the Actions tab. Installed desktop apps find the update through `latest.json`.
+6. Upload the AAB to Google Play and the iOS archive to App Store Connect.
+
+If a run fails after the draft was created, delete the draft before running again so files are not mixed.
+
+## Release history
+
+| Version | Date | Notes |
+| --- | --- | --- |
+| 1.0.0 | 2026-12-04 | First release (draft built; Windows, Linux, Android). |
+| 1.1.0 | 2026-12-05 | Session windows, input modes for phones, codec fetched at install (draft built). |
+| 1.2.0 | 2026-12-05 | Picture on Windows 10, clipboard off really off, autostart, same pages on every app, phone buttons (draft built). |
+
+## Verifying a download
+
+Public repository only (see above):
+
+```bash
+gh attestation verify CrossDesk_1.2.3_x64_en-US.msi --repo Harsh-Decoded/CrossDesk
+```

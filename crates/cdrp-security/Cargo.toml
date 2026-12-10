@@ -1,0 +1,28 @@
+[package]
+name = "cdrp-security"
+description = "CrossDesk security primitives: device identity, password verifiers, SPAKE2 and SAS codes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cdrp-domain.workspace = true
+argon2.workspace = true
+hmac.workspace = true
+rand.workspace = true
+rcgen.workspace = true
+serde.workspace = true
+sha2.workspace = true
+spake2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+x509-parser.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

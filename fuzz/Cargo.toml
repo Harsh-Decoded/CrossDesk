@@ -1,0 +1,37 @@
+[package]
+name = "crossdesk-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+cdrp-domain = { path = "../crates/cdrp-domain" }
+cdrp-protocol = { path = "../crates/cdrp-protocol" }
+cdrp-security = { path = "../crates/cdrp-security" }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "wire_messages"
+path = "fuzz_targets/wire_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "untrusted_text"
+path = "fuzz_targets/untrusted_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pake_peer_message"
+path = "fuzz_targets/pake_peer_message.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

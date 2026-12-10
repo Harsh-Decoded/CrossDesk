@@ -1,0 +1,462 @@
+//! End-to-end host <-> viewer tests over real QUIC on localhost.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod support;
+
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use cdrp_application::ports::{ConsentDecision, HostEvent, TransferState, TrustStore, ViewerEvent};
+use cdrp_application::viewer::{ConnectError, ViewerCredentials};
+use cdrp_domain::{
+    CloseReason, DeviceFingerprint, InputEvent, NormalizedPoint, Permission, PermissionSet,
+};
+use support::*;
+
+const ACCEPT_ALL: ConsentDecision = ConsentDecision::Accept {
+    permissions: PermissionSet::all(),
+    trust_device: false,
+};
+
+fn mouse_move() -> InputEvent {
+    InputEvent::MouseMove(NormalizedPoint::new(0.5, 0.5).unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn password_login_streams_video_and_applies_input() {
+    let mut host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.expect("password login should succeed");
+    assert_eq!(session.host().fingerprint, host.fingerprint);
+    assert_eq!(session.monitors().len(), 1);
+
+    wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::Connected { .. })
+    })
+    .await;
+    let started = wait_for(&mut host.events, |e| {
+        matches!(e, HostEvent::SessionStarted { .. })
+    })
+    .await;
+    if let HostEvent::SessionStarted { viewer: device, .. } = started {
+        assert_eq!(device.fingerprint, viewer.fingerprint);
+    }
+
+    eventually(|| out.sink.frames.load(Ordering::SeqCst) >= 5).await;
+    assert!(out.sink.keyframes.load(Ordering::SeqCst) >= 1);
+
+    assert!(session.send_input(mouse_move()));
+    eventually(|| !host.input.events.lock().unwrap().is_empty()).await;
+
+    session.disconnect();
+    let ended = wait_for(&mut host.events, |e| {
+        matches!(e, HostEvent::SessionEnded { .. })
+    })
+    .await;
+    assert!(matches!(
+        ended,
+        HostEvent::SessionEnded {
+            reason: CloseReason::ViewerDisconnected,
+            ..
+        }
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn broken_screen_capture_ends_the_session_instead_of_showing_black() {
+    let broken = FakeVideo {
+        broken_capture: true,
+    };
+    let mut host = start_host_with_video(broken, |_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    session.expect("login itself works");
+
+    let ended = wait_for(&mut host.events, |e| {
+        matches!(e, HostEvent::SessionEnded { .. })
+    })
+    .await;
+    assert!(matches!(
+        ended,
+        HostEvent::SessionEnded {
+            reason: CloseReason::HostDisconnected,
+            ..
+        }
+    ));
+    wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::Disconnected { .. })
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_password_is_rejected_then_throttled() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+
+    for _ in 0..3 {
+        let (result, _) = connect(&viewer, request(host.address, password("wrong guess!"))).await;
+        assert!(matches!(
+            result,
+            Err(ConnectError::Rejected {
+                reason: CloseReason::AuthenticationFailed,
+                ..
+            })
+        ));
+    }
+    let (result, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    match result {
+        Err(ConnectError::Rejected {
+            reason: CloseReason::TooManyAttempts,
+            retry_after_secs,
+        }) => assert!(retry_after_secs > 0),
+        other => panic!("expected throttling, got {other:?}"),
+    }
+    assert!(!host.audit.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn password_login_fails_when_unattended_access_is_off() {
+    let host = start_host(
+        |policy| policy.unattended_password = None,
+        ConsentDecision::Deny,
+    );
+    let viewer = new_viewer();
+    let (result, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    assert!(matches!(result, Err(ConnectError::Rejected { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attended_consent_shows_matching_codes_and_can_enroll_device() {
+    let host = start_host(
+        |_| {},
+        ConsentDecision::Accept {
+            permissions: PermissionSet::all(),
+            trust_device: true,
+        },
+    );
+    let viewer = new_viewer();
+
+    let (session, mut out) =
+        connect(&viewer, request(host.address, ViewerCredentials::Attended)).await;
+    let session = session.expect("attended login should succeed");
+    let awaiting = wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::AwaitingApproval { .. })
+    })
+    .await;
+    let ViewerEvent::AwaitingApproval { short_auth_code } = awaiting else {
+        unreachable!()
+    };
+    assert_eq!(host.consent.codes.lock().unwrap()[0], short_auth_code);
+    assert_eq!(host.trust.list().len(), 1);
+    session.disconnect();
+
+    // Second login uses the enrolled key; no consent prompt.
+    let (again, _) = connect(
+        &viewer,
+        request(host.address, ViewerCredentials::TrustedDevice),
+    )
+    .await;
+    again.expect("trusted device login should succeed");
+    assert_eq!(host.consent.codes.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attended_denial_is_reported() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (result, _) = connect(&viewer, request(host.address, ViewerCredentials::Attended)).await;
+    assert!(matches!(
+        result,
+        Err(ConnectError::Rejected {
+            reason: CloseReason::ConsentDenied,
+            ..
+        })
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn untrusted_device_cannot_use_trusted_login() {
+    let host = start_host(|_| {}, ACCEPT_ALL);
+    let viewer = new_viewer();
+    let (result, _) = connect(
+        &viewer,
+        request(host.address, ViewerCredentials::TrustedDevice),
+    )
+    .await;
+    assert!(matches!(result, Err(ConnectError::Rejected { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn view_only_session_cannot_send_input() {
+    let host = start_host(
+        |_| {},
+        ConsentDecision::Accept {
+            permissions: PermissionSet::view_only(),
+            trust_device: false,
+        },
+    );
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, ViewerCredentials::Attended)).await;
+    let session = session.unwrap();
+    assert!(!session.permissions().allows(Permission::ControlInput));
+    assert!(!session.send_input(mouse_move()));
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(host.input.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn host_can_reduce_permissions_mid_session() {
+    let mut host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    let started = wait_for(&mut host.events, |e| {
+        matches!(e, HostEvent::SessionStarted { .. })
+    })
+    .await;
+    let HostEvent::SessionStarted { session_id, .. } = started else {
+        unreachable!()
+    };
+
+    assert!(
+        host.service
+            .set_session_permissions(&session_id, PermissionSet::view_only())
+    );
+    wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::PermissionsChanged { .. })
+    })
+    .await;
+    assert!(!session.permissions().allows(Permission::ControlInput));
+    assert!(!session.send_input(mouse_move()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clipboard_syncs_both_ways() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let _session = session.unwrap();
+
+    // Let both watchers record the starting (empty) clipboard first.
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+
+    viewer.clipboard.write_text_for_test("from viewer");
+    eventually(|| host.clipboard.text.lock().unwrap().as_deref() == Some("from viewer")).await;
+
+    *host.clipboard.text.lock().unwrap() = Some("from host".into());
+    eventually(|| viewer.clipboard.text.lock().unwrap().as_deref() == Some("from host")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clipboard_is_not_shared_when_disabled_by_host() {
+    let host = start_host(
+        |policy| policy.clipboard_enabled = false,
+        ConsentDecision::Deny,
+    );
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    assert!(!session.permissions().allows(Permission::Clipboard));
+
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    viewer.clipboard.write_text_for_test("secret");
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert!(host.clipboard.text.lock().unwrap().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn text_copied_while_viewer_sharing_is_off_is_never_sent() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+
+    session.set_clipboard_sync(false);
+    viewer.clipboard.write_text_for_test("copied while off");
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    session.set_clipboard_sync(true);
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert!(host.clipboard.text.lock().unwrap().is_none());
+
+    viewer.clipboard.write_text_for_test("copied while on");
+    eventually(|| host.clipboard.text.lock().unwrap().as_deref() == Some("copied while on")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_upload_and_download_with_verification() {
+    let mut host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+
+    let content: Vec<u8> = (0..2_000_000u32).map(|i| (i % 251) as u8).collect();
+    let source = tempfile::tempdir().unwrap();
+    let path = source.path().join("report.bin");
+    std::fs::write(&path, &content).unwrap();
+
+    let file = cdrp_storage::open_outgoing_file(&path).await.unwrap();
+    session
+        .send_file(file)
+        .await
+        .expect("upload should succeed");
+    let received = host.downloads.path().join("report.bin");
+    assert_eq!(std::fs::read(&received).unwrap(), content);
+    wait_for(
+        &mut host.events,
+        |e| matches!(e, HostEvent::Transfer(update) if update.state == TransferState::Completed),
+    )
+    .await;
+
+    let session_id = host.service.sessions()[0].session_id;
+    let back = cdrp_storage::open_outgoing_file(&received).await.unwrap();
+    host.service
+        .send_file(&session_id, back)
+        .await
+        .expect("download should succeed");
+    wait_for(
+        &mut out.events,
+        |e| matches!(e, ViewerEvent::Transfer(update) if update.state == TransferState::Completed),
+    )
+    .await;
+    assert_eq!(
+        std::fs::read(viewer.downloads.path().join("report.bin")).unwrap(),
+        content
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn upload_is_refused_without_file_permission() {
+    let host = start_host(
+        |policy| policy.file_transfer_enabled = false,
+        ConsentDecision::Deny,
+    );
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    assert!(!session.permissions().allows(Permission::FileTransfer));
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("x.txt");
+    std::fs::write(&path, b"data").unwrap();
+    let file = cdrp_storage::open_outgoing_file(&path).await.unwrap();
+    assert!(session.send_file(file).await.is_err());
+    assert_eq!(std::fs::read_dir(host.downloads.path()).unwrap().count(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoking_a_device_ends_its_session_and_blocks_future_logins() {
+    let host = start_host(
+        |_| {},
+        ConsentDecision::Accept {
+            permissions: PermissionSet::all(),
+            trust_device: true,
+        },
+    );
+    let viewer = new_viewer();
+    let (session, _) = connect(&viewer, request(host.address, ViewerCredentials::Attended)).await;
+    session.unwrap();
+    *host.consent.decision.lock().unwrap() = ConsentDecision::Deny;
+
+    let (trusted, mut out) = connect(
+        &viewer,
+        request(host.address, ViewerCredentials::TrustedDevice),
+    )
+    .await;
+    let trusted = trusted.unwrap();
+    assert!(host.service.revoke_device(&viewer.fingerprint).unwrap());
+    let event = wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::Disconnected { .. })
+    })
+    .await;
+    assert!(matches!(
+        event,
+        ViewerEvent::Disconnected {
+            reason: CloseReason::DeviceRevoked
+        }
+    ));
+    assert!(!trusted.is_active());
+
+    let (again, _) = connect(
+        &viewer,
+        request(host.address, ViewerCredentials::TrustedDevice),
+    )
+    .await;
+    assert!(again.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pinned_host_identity_mismatch_aborts() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let mut pinned = request(host.address, password(PASSWORD));
+    pinned.expected_host = Some(DeviceFingerprint::from_bytes([9; 32]));
+    let (result, _) = connect(&viewer, pinned).await;
+    assert!(matches!(
+        result,
+        Err(ConnectError::HostIdentityChanged { .. })
+    ));
+
+    let mut correct = request(host.address, password(PASSWORD));
+    correct.expected_host = Some(host.fingerprint);
+    let (result, _) = connect(&viewer, correct).await;
+    assert!(result.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn host_can_end_all_sessions() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    session.unwrap();
+    eventually(|| host.service.sessions().len() == 1).await;
+    host.service.end_all_sessions();
+    let event = wait_for(&mut out.events, |e| {
+        matches!(e, ViewerEvent::Disconnected { .. })
+    })
+    .await;
+    assert!(matches!(
+        event,
+        ViewerEvent::Disconnected {
+            reason: CloseReason::HostDisconnected
+        }
+    ));
+    eventually(|| host.service.sessions().is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn second_consent_request_is_declined_while_one_is_open() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    *host.consent.delay.lock().unwrap() = Duration::from_secs(2);
+    let first_viewer = new_viewer();
+    let second_viewer = new_viewer();
+
+    let first = connect(
+        &first_viewer,
+        request(host.address, ViewerCredentials::Attended),
+    );
+    let second = async {
+        eventually(|| host.consent.codes.lock().unwrap().len() == 1).await;
+        connect(
+            &second_viewer,
+            request(host.address, ViewerCredentials::Attended),
+        )
+        .await
+    };
+    let ((first, _), (second, _)) = tokio::join!(first, second);
+
+    for result in [first, second] {
+        assert!(matches!(
+            result,
+            Err(ConnectError::Rejected {
+                reason: CloseReason::ConsentDenied,
+                ..
+            })
+        ));
+    }
+    assert_eq!(host.consent.codes.lock().unwrap().len(), 1);
+}

@@ -1,0 +1,41 @@
+[package]
+name = "cdrp-ffi"
+description = "UniFFI bindings exposing the CrossDesk core to Kotlin (Android) and Swift (iOS)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "crossdesk_ffi"
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+async-trait.workspace = true
+cdrp-application.workspace = true
+cdrp-discovery.workspace = true
+cdrp-domain.workspace = true
+cdrp-security.workspace = true
+cdrp-storage.workspace = true
+cdrp-transport.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uniffi.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

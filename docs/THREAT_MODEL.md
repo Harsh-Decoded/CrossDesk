@@ -1,0 +1,40 @@
+# Threat model
+
+Method: STRIDE per trust boundary. Scope: CrossDesk 1.x on a local network.
+
+## Assets
+
+Screen contents, keyboard and mouse control, clipboard text, transferred files, device private keys, unattended password verifier, trust store, audit log.
+
+## Trust boundaries
+
+1. Network between viewer and host (untrusted LAN).
+2. Host process and the person sitting at the host.
+3. App process and other local users or apps.
+4. Update and release pipeline.
+
+## Threats and mitigations
+
+| STRIDE | Threat | Mitigation | Residual risk |
+| --- | --- | --- | --- |
+| Spoofing | Attacker pretends to be a trusted viewer | mTLS proves key possession; trust keyed by key fingerprint | Stolen private key from the viewer's disk |
+| Spoofing | Attacker pretends to be a saved host | Viewer pins the saved fingerprint and refuses a different key | First connection is trust-on-first-use; attended mode uses the 6-digit code |
+| Spoofing | Machine in the middle during first contact | SAS code from the TLS exporter, PAKE bound to the TLS exporter | Person ignores a code mismatch |
+| Tampering | Modified frames, input or files in transit | TLS 1.3 AEAD; files verified with SHA-256 | — |
+| Tampering | Malicious update | Signed updater packages; signing key only in CI secrets | Compromised CI secrets |
+| Repudiation | Viewer denies having connected | Audit log of sessions, auth failures, revocations, transfers | Local admin can edit the log |
+| Information disclosure | Offline password guessing from traffic | SPAKE2 reveals nothing testable offline | — |
+| Information disclosure | Secrets in logs or crash reports | Redacted `Debug`, review rule, no secrets in `tracing` fields | Developer mistakes; covered by review checklist |
+| Information disclosure | Clipboard or files leaking without consent | Separate permission bits, host switches, per-session toggles | — |
+| Information disclosure | Silent observation | Live banner, tray, notifications; sessions cannot be hidden | Host user not looking at the screen |
+| Denial of service | Password brute force | Per-IP throttle with exponential lockout | Many source IPs on the same LAN |
+| Denial of service | Flood of consent prompts or half-open sign-ins | One prompt at a time, declines throttled, max 8 pending sign-ins | A LAN attacker can keep the host busy; the host can stop sharing |
+| Elevation of privilege | Local malware uses the Windows SYSTEM agent to click UAC "Yes" | Agent serves only programs installed next to it in Program Files; pipe ACL limits it to SYSTEM and the signed-in user | Malware already running as the user could inject code into the CrossDesk process |
+| Denial of service | Oversized or malformed messages | Per-stream size caps, timeouts, protobuf validation | UDP flood at the network layer |
+| Elevation of privilege | Viewer exceeds granted permissions | Host checks permissions on every message; permission changes apply instantly | — |
+| Elevation of privilege | Path traversal through file names | Names sanitized, writes confined to the download folder via `.part` + rename | — |
+| Elevation of privilege | Webview script injection | Strict CSP, no remote content, typed commands with validated input | — |
+
+## Out of scope for 1.x
+
+Internet relay and NAT traversal, enterprise directory integration, protection against a fully compromised host OS.

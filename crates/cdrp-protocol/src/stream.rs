@@ -1,0 +1,58 @@
+/// First byte of every QUIC stream. Tells the receiver what the stream carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum StreamKind {
+    /// Bidirectional, opened once by the viewer. Carries `ControlMessage`.
+    Control = 0x01,
+    /// Unidirectional, viewer to host. Carries `InputMessage`.
+    Input = 0x02,
+    /// Unidirectional, host to viewer. Carries `VideoFrame`.
+    Video = 0x03,
+    /// Bidirectional, opened by whoever sends a file. Carries one file.
+    File = 0x04,
+}
+
+impl StreamKind {
+    pub const fn tag(self) -> u8 {
+        self as u8
+    }
+
+    pub const fn from_tag(tag: u8) -> Option<Self> {
+        match tag {
+            0x01 => Some(Self::Control),
+            0x02 => Some(Self::Input),
+            0x03 => Some(Self::Video),
+            0x04 => Some(Self::File),
+            _ => None,
+        }
+    }
+
+    /// Largest single message accepted on this stream. Protects against memory exhaustion.
+    pub const fn max_message_bytes(self) -> usize {
+        match self {
+            Self::Control => 2 * 1024 * 1024,
+            Self::Input => 4 * 1024,
+            Self::Video => 8 * 1024 * 1024,
+            Self::File => 512 * 1024,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags_round_trip() {
+        for kind in [
+            StreamKind::Control,
+            StreamKind::Input,
+            StreamKind::Video,
+            StreamKind::File,
+        ] {
+            assert_eq!(StreamKind::from_tag(kind.tag()), Some(kind));
+        }
+        assert_eq!(StreamKind::from_tag(0), None);
+        assert_eq!(StreamKind::from_tag(0xff), None);
+    }
+}

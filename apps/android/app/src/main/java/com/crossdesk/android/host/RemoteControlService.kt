@@ -1,0 +1,72 @@
+package com.crossdesk.android.host
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.os.Bundle
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Accessibility service that performs remote taps, swipes and typing. Android allows
+ * input injection only through this API; the user must turn it on in Settings.
+ */
+class RemoteControlService : AccessibilityService() {
+    override fun onServiceConnected() {
+        instance = this
+    }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+
+    fun screenSize(): Pair<Int, Int> = resources.displayMetrics.let { it.widthPixels to it.heightPixels }
+
+    fun stroke(
+        points: List<Pair<Float, Float>>,
+        durationMs: Long,
+    ) {
+        val first = points.firstOrNull() ?: return
+        val path = Path().apply { moveTo(first.first, first.second) }
+        points.drop(1).forEach { (x, y) -> path.lineTo(x, y) }
+        val gesture =
+            GestureDescription
+                .Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1)))
+                .build()
+        dispatchGesture(gesture, null, null)
+    }
+
+    /** Edits the focused text field: appends text, or removes the last character. */
+    fun editFocusedText(change: (String) -> String) {
+        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+        if (!node.isEditable) return
+        val current =
+            node.text
+                ?.toString()
+                .orEmpty()
+                .takeUnless { node.isShowingHintText }
+                .orEmpty()
+        val arguments =
+            Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, change(current))
+            }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+    }
+
+    fun pressEnter() {
+        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+        node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+
+    companion object {
+        @Volatile
+        var instance: RemoteControlService? = null
+            private set
+    }
+}

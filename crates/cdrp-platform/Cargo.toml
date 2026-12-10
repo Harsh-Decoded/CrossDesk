@@ -1,0 +1,54 @@
+[package]
+name = "cdrp-platform"
+description = "Operating-system adapters for CrossDesk: screen capture, input injection, clipboard."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cdrp-application.workspace = true
+cdrp-domain.workspace = true
+cdrp-media.workspace = true
+cdrp-protocol.workspace = true
+prost.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+arboard.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-capture = "2"
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-service = "0.8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "remote_desktop", "screencast"] }
+pipewire = "0.10"
+tokio = { workspace = true, features = ["rt"] }
+x11rb = { version = "0.14", features = ["randr", "xtest"] }
+
+[[bin]]
+name = "crossdesk-service"
+path = "src/bin/crossdesk-service.rs"
+
+[dev-dependencies]
+cdrp-media = { workspace = true, features = ["test-codec"] }
+
+[lints]
+workspace = true

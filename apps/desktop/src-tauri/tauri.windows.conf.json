@@ -1,0 +1,19 @@
+{
+  "build": {
+    "beforeBuildCommand": "pnpm build && node scripts/build-service.mjs"
+  },
+  "bundle": {
+    "externalBin": ["binaries/crossdesk-service"],
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "language": "en-US",
+        "fragmentPaths": ["windows/service.wxs"],
+        "componentRefs": ["CrossDeskServiceRegistration"]
+      }
+    }
+  }
+}

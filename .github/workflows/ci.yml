@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: ["dependabot/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTFLAGS: -D warnings
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rust-linux:
+    name: Rust (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries
+        run: sudo ./scripts/install-linux-deps.sh
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: ./scripts/ci-step.sh cargo fmt --all -- --check
+      - run: ./scripts/ci-step.sh cargo clippy --workspace --all-targets -- -D warnings
+      - name: Desktop clippy
+        run: ./scripts/ci-step.sh cargo clippy -p crossdesk-desktop --all-targets -- -D warnings
+      - run: ./scripts/ci-step.sh cargo test --workspace
+      - name: X11 adapter test
+        run: ./scripts/ci-step.sh xvfb-run -a cargo test -p cdrp-platform -- --ignored
+
+  rust-windows:
+    name: Rust (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ilammy/setup-nasm@v1
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: ./scripts/ci-step.sh cargo clippy --workspace --all-targets -- -D warnings
+      - run: ./scripts/ci-step.sh cargo clippy -p crossdesk-desktop --all-targets -- -D warnings
+      - run: ./scripts/ci-step.sh cargo test --workspace
+
+  desktop-ui:
+    name: Desktop UI
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - run: ../../scripts/ci-step.sh pnpm install --frozen-lockfile
+      - run: ../../scripts/ci-step.sh pnpm format:check
+      - run: ../../scripts/ci-step.sh pnpm lint
+      - run: ../../scripts/ci-step.sh pnpm typecheck
+      - run: ../../scripts/ci-step.sh pnpm test:coverage
+      - run: ../../scripts/ci-step.sh pnpm build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-ui-coverage
+          path: apps/desktop/coverage/lcov.info
+
+  desktop-bundle:
+    name: Desktop bundle (${{ matrix.os }})
+    needs: [rust-linux, rust-windows, desktop-ui]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo ../../scripts/install-linux-deps.sh
+      - if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@v1
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: ../../scripts/ci-step.sh pnpm install --frozen-lockfile
+      # Unsigned check build: release signing happens only in the release workflow.
+      - run: ../../scripts/ci-step.sh pnpm tauri build --no-bundle
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - name: Free disk space
+        working-directory: ${{ github.workspace }}
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          ../../scripts/ci-step.sh "$SDKMANAGER" "ndk;28.2.13676358" "platforms;android-37.2"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - run: ../../scripts/ci-step.sh rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Lint, test and build
+        run: ../../scripts/ci-step.sh ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug
+
+  ios:
+    name: iOS
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install xcodegen swiftlint
+      - run: ../../scripts/ci-step.sh swiftlint --strict
+      - run: ../../scripts/ci-step.sh env PROFILE=dev ./scripts/build-core.sh
+      - run: ../../scripts/ci-step.sh xcodegen generate
+      - name: Unit tests
+        run: >
+          ../../scripts/ci-step.sh xcodebuild test -project CrossDesk.xcodeproj -scheme CrossDesk
+          -destination 'platform=iOS Simulator,name=iPhone 16'
+          CODE_SIGNING_ALLOWED=NO
+
+  security:
+    name: Supply chain and secrets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: ./scripts/ci-step.sh cargo deny check
+      - name: npm audit
+        working-directory: apps/desktop
+        run: ../../scripts/ci-step.sh npx --yes pnpm@10 audit --prod --audit-level high
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sonar:
+    name: SonarQube Cloud
+    needs: [desktop-ui]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check for token
+        id: token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: echo "present=${{ env.SONAR_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.token.outputs.present == 'true'
+        run: sudo ./scripts/install-linux-deps.sh
+      - if: steps.token.outputs.present == 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - if: steps.token.outputs.present == 'true'
+        run: ./scripts/ci-step.sh cargo llvm-cov --workspace --lcov --output-path rust-lcov.info
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-ui-coverage
+          path: apps/desktop/coverage
+      - if: steps.token.outputs.present == 'true'
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -1,0 +1,299 @@
+//! Host use cases: accept viewers, authorize them and run their sessions.
+
+mod admission;
+mod policy;
+mod registry;
+mod session;
+
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
+
+use cdrp_domain::transfer::TransferDirection;
+use cdrp_domain::{
+    AuthThrottle, CloseReason, DeviceFingerprint, Permission, PermissionSet, SessionId,
+    TrustedDevice,
+};
+use cdrp_protocol::StreamKind;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+
+pub use policy::HostPolicy;
+pub use registry::ActiveSessionInfo;
+
+use self::admission::{admit, unix_now};
+use self::registry::{SessionHandle, SessionRegistry};
+use self::session::HostSession;
+use crate::control::{ControlReader, ControlWriter};
+use crate::error::SessionError;
+use crate::ports::{
+    AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent, HostObserver,
+    IncomingStream, InputInjector, Listener, OutgoingFile, PeerConnection, StorageError,
+    TrustStore, VideoSourceFactory,
+};
+use crate::transfer::{TransferContext, send_file};
+
+const FIRST_STREAM_TIMEOUT: Duration = Duration::from_secs(10);
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
+const MAX_SESSIONS: usize = 4;
+const MAX_PENDING_ADMISSIONS: usize = 8;
+
+/// Adapters the host needs. Built once by the app (composition root).
+pub struct HostDependencies {
+    pub video: Arc<dyn VideoSourceFactory>,
+    pub input: Arc<dyn InputInjector>,
+    pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    pub consent: Arc<dyn ConsentPrompt>,
+    pub trust: Arc<dyn TrustStore>,
+    pub downloads: Arc<dyn DownloadStore>,
+    pub audit: Arc<dyn AuditLog>,
+    pub observer: Arc<dyn HostObserver>,
+}
+
+impl std::fmt::Debug for HostDependencies {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostDependencies").finish_non_exhaustive()
+    }
+}
+
+pub(crate) struct HostContext {
+    deps: HostDependencies,
+    policy: RwLock<HostPolicy>,
+    throttle: Mutex<AuthThrottle<IpAddr>>,
+    registry: SessionRegistry,
+    /// Limits viewers that are still signing in, so nobody can exhaust the host.
+    admissions: Arc<Semaphore>,
+    /// Only one consent prompt is shown at a time.
+    consent_prompt: tokio::sync::Mutex<()>,
+}
+
+impl HostContext {
+    fn policy(&self) -> HostPolicy {
+        match self.policy.read() {
+            Ok(policy) => policy.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+}
+
+/// Entry point for everything the host side does.
+#[derive(Clone)]
+pub struct HostService {
+    context: Arc<HostContext>,
+}
+
+impl std::fmt::Debug for HostService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostService").finish_non_exhaustive()
+    }
+}
+
+impl HostService {
+    pub fn new(deps: HostDependencies, policy: HostPolicy) -> Self {
+        Self {
+            context: Arc::new(HostContext {
+                deps,
+                policy: RwLock::new(policy),
+                throttle: Mutex::new(AuthThrottle::new()),
+                registry: SessionRegistry::default(),
+                admissions: Arc::new(Semaphore::new(MAX_PENDING_ADMISSIONS)),
+                consent_prompt: tokio::sync::Mutex::new(()),
+            }),
+        }
+    }
+
+    pub fn policy(&self) -> HostPolicy {
+        self.context.policy()
+    }
+
+    /// Applies new settings. Running sessions lose permissions that are now switched off.
+    pub fn update_policy(&self, policy: HostPolicy) {
+        let cap = policy.permission_cap();
+        if let Ok(mut current) = self.context.policy.write() {
+            *current = policy;
+        }
+        self.context.registry.cap_all(cap);
+        self.context.deps.audit.record(AuditEvent::SettingsChanged {
+            what: "host policy".to_owned(),
+        });
+    }
+
+    /// Accepts viewers until the listener shuts down.
+    pub async fn serve(&self, listener: Arc<dyn Listener>) {
+        while let Some(accepted) = listener.accept().await {
+            let connection = match accepted {
+                Ok(connection) => connection,
+                Err(error) => {
+                    tracing::debug!(%error, "incoming connection failed");
+                    continue;
+                }
+            };
+            let admission_slot = Arc::clone(&self.context.admissions).try_acquire_owned();
+            let Ok(admission_slot) = admission_slot else {
+                connection.close(CloseReason::HostDisconnected);
+                continue;
+            };
+            if self.context.registry.count() >= MAX_SESSIONS {
+                connection.close(CloseReason::HostDisconnected);
+                continue;
+            }
+            tokio::spawn(handle_connection(
+                Arc::clone(&self.context),
+                connection,
+                admission_slot,
+            ));
+        }
+        self.end_all_sessions();
+    }
+
+    pub fn sessions(&self) -> Vec<ActiveSessionInfo> {
+        self.context.registry.list()
+    }
+
+    pub fn end_session(&self, session_id: &SessionId) -> bool {
+        self.context
+            .registry
+            .close(session_id, CloseReason::HostDisconnected)
+    }
+
+    pub fn end_all_sessions(&self) {
+        self.context
+            .registry
+            .close_where(CloseReason::HostDisconnected, |_| true);
+    }
+
+    /// Changes what a running session may do. Viewing the screen is always kept.
+    pub fn set_session_permissions(
+        &self,
+        session_id: &SessionId,
+        permissions: PermissionSet,
+    ) -> bool {
+        let capped = permissions
+            .intersect(self.context.policy().permission_cap())
+            .with(Permission::ViewScreen);
+        self.context.registry.set_permissions(session_id, capped)
+    }
+
+    pub fn trusted_devices(&self) -> Vec<TrustedDevice> {
+        self.context.deps.trust.list()
+    }
+
+    /// Removes a device from the trusted list and ends its sessions.
+    pub fn revoke_device(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
+        let removed = self.context.deps.trust.remove(fingerprint)?;
+        self.context
+            .registry
+            .close_device(fingerprint, CloseReason::DeviceRevoked);
+        if removed {
+            self.context.deps.audit.record(AuditEvent::DeviceRevoked {
+                device: *fingerprint,
+            });
+        }
+        Ok(removed)
+    }
+
+    /// Sends a file from the host to the viewer of a session.
+    pub async fn send_file(
+        &self,
+        session_id: &SessionId,
+        file: OutgoingFile,
+    ) -> Result<(), SessionError> {
+        let (connection, permissions) = self
+            .context
+            .registry
+            .connection(session_id)
+            .ok_or(SessionError::UnknownSession)?;
+        if !permissions.allows(Permission::FileTransfer) {
+            return Err(SessionError::NotPermitted);
+        }
+        let observer = Arc::clone(&self.context.deps.observer);
+        let context = TransferContext {
+            session_id: *session_id,
+            direction: TransferDirection::Download,
+            on_update: Arc::new(move |update| observer.on_host_event(HostEvent::Transfer(update))),
+        };
+        send_file(connection.as_ref(), file, &context).await
+    }
+}
+
+async fn handle_connection(
+    context: Arc<HostContext>,
+    connection: Arc<dyn PeerConnection>,
+    admission_slot: OwnedSemaphorePermit,
+) {
+    let first = tokio::time::timeout(FIRST_STREAM_TIMEOUT, connection.accept_stream()).await;
+    let Ok(Ok(IncomingStream::Bidirectional {
+        kind: StreamKind::Control,
+        send,
+        recv,
+    })) = first
+    else {
+        connection.close(CloseReason::ProtocolViolation);
+        return;
+    };
+    let mut reader = ControlReader::new(recv);
+    let mut writer = ControlWriter::new(send);
+
+    let admitted = admit(&context, connection.as_ref(), &mut reader, &mut writer).await;
+    drop(admission_slot);
+    let admission = match admitted {
+        Ok(admission) => admission,
+        Err(reason) => {
+            writer.finish().await;
+            let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
+            connection.close(reason);
+            return;
+        }
+    };
+
+    let session_id = SessionId::new();
+    let (permissions_tx, permissions_rx) = watch::channel(admission.permissions);
+    let (close_tx, close_rx) = watch::channel(None);
+    let info = ActiveSessionInfo {
+        session_id,
+        viewer: admission.viewer.clone(),
+        method: admission.method,
+        permissions: admission.permissions,
+        address: connection.peer_address().to_string(),
+    };
+    context.registry.insert(SessionHandle {
+        info: info.clone(),
+        connection: Arc::clone(&connection),
+        permissions: permissions_tx,
+        close: close_tx,
+    });
+    if admission.method == cdrp_domain::AuthMethod::TrustedDevice {
+        context
+            .deps
+            .trust
+            .mark_seen(&admission.viewer.fingerprint, unix_now());
+    }
+    context.deps.audit.record(AuditEvent::SessionStarted {
+        viewer: admission.viewer.fingerprint,
+        viewer_name: admission.viewer.name.as_str().to_owned(),
+        address: info.address.clone(),
+        method: admission.method,
+        permissions: admission.permissions,
+    });
+    context
+        .deps
+        .observer
+        .on_host_event(HostEvent::SessionStarted {
+            session_id,
+            viewer: admission.viewer.clone(),
+            method: admission.method,
+            permissions: admission.permissions,
+        });
+
+    let session = HostSession {
+        context: Arc::clone(&context),
+        connection: Arc::clone(&connection),
+        session_id,
+        viewer: admission.viewer.clone(),
+        permissions: permissions_rx,
+        close_requests: close_rx,
+    };
+    let reason = session.run(reader, writer).await;
+
+    let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
+    connection.close(reason);
+}

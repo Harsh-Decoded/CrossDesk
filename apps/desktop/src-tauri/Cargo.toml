@@ -1,0 +1,45 @@
+[package]
+name = "crossdesk-desktop"
+description = "CrossDesk desktop app (Windows and Linux): Tauri shell and composition root."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "crossdesk_desktop_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+async-trait.workspace = true
+cdrp-application.workspace = true
+cdrp-discovery.workspace = true
+cdrp-domain.workspace = true
+cdrp-media.workspace = true
+cdrp-platform.workspace = true
+cdrp-protocol.workspace = true
+cdrp-security.workspace = true
+cdrp-storage.workspace = true
+cdrp-transport.workspace = true
+if-addrs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
