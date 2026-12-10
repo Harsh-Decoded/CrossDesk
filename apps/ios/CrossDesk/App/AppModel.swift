@@ -27,6 +27,9 @@ final class AppModel: ObservableObject {
     private let core: CrossDeskCore
     private let browser = NearbyBrowser()
     private var session: RemoteSession?
+    /// Counts connection attempts. An answer or event from an earlier attempt (cancelled, or
+    /// replaced by a new one) must never change the state of the current one.
+    private var attempt = 0
 
     init() throws {
         core = try CrossDeskCore(
@@ -42,22 +45,25 @@ final class AppModel: ObservableObject {
 
     /// `address` may also be the device ID of a device found nearby or connected to before.
     func connect(address typed: String, password: String = "") {
+        // One session at a time: starting a new one ends whatever was there before.
+        disconnect()
+        let attempt = attempt
         message = nil
         clipboardSync = true
         state = .connecting(address: typed)
         let method = authMethod(forPassword: password)
         let secret: String? = password.isEmpty ? nil : password
         let address = DeviceTarget.resolve(typed, nearby: nearby, saved: saved)
-        let listener = SessionListener(model: self, renderer: renderer)
+        let listener = SessionListener(model: self, renderer: renderer, attempt: attempt)
         let core = core
         Task.detached {
             do {
                 let session = try core.connect(
                     address: address, method: method, password: secret, remember: true, listener: listener
                 )
-                await self.didConnect(session)
+                await self.didConnect(session, attempt: attempt)
             } catch {
-                await self.didFail(readableMessage(error))
+                await self.didFail(readableMessage(error), attempt: attempt)
             }
         }
     }
@@ -81,6 +87,7 @@ final class AppModel: ObservableObject {
     }
 
     func disconnect() {
+        attempt += 1
         session?.disconnect()
         session = nil
         state = .idle
@@ -91,7 +98,8 @@ final class AppModel: ObservableObject {
         saved = savedByRecency()
     }
 
-    fileprivate func handle(_ event: FfiViewerEvent) {
+    fileprivate func handle(_ event: FfiViewerEvent, attempt: Int) {
+        guard attempt == self.attempt else { return }
         switch event {
         case .awaitingApproval(let code):
             if case .connecting(let address) = state {
@@ -110,9 +118,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func didConnect(_ connected: RemoteSession) {
-        guard state != .idle else {
-            // The person cancelled while we were waiting.
+    private func didConnect(_ connected: RemoteSession, attempt: Int) {
+        guard attempt == self.attempt else {
+            // The person cancelled or started another connection while we were waiting.
             connected.disconnect()
             return
         }
@@ -122,7 +130,8 @@ final class AppModel: ObservableObject {
         saved = savedByRecency()
     }
 
-    private func didFail(_ text: String) {
+    private func didFail(_ text: String, attempt: Int) {
+        guard attempt == self.attempt else { return }
         state = .idle
         message = text
     }
@@ -145,10 +154,12 @@ final class AppModel: ObservableObject {
 private final class SessionListener: ViewerListener, @unchecked Sendable {
     private weak var model: AppModel?
     private let renderer: VideoRenderer
+    private let attempt: Int
 
-    init(model: AppModel, renderer: VideoRenderer) {
+    init(model: AppModel, renderer: VideoRenderer, attempt: Int) {
         self.model = model
         self.renderer = renderer
+        self.attempt = attempt
         renderer.onNeedKeyframe = { [weak model] in
             Task { @MainActor in model?.requestKeyframe() }
         }
@@ -159,6 +170,6 @@ private final class SessionListener: ViewerListener, @unchecked Sendable {
     }
 
     func onEvent(event: FfiViewerEvent) {
-        Task { @MainActor [weak model] in model?.handle(event) }
+        Task { @MainActor [weak model, attempt] in model?.handle(event, attempt: attempt) }
     }
 }

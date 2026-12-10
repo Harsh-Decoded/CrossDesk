@@ -20,6 +20,7 @@ import uniffi.crossdesk_ffi.FfiSessionInfo
 import uniffi.crossdesk_ffi.FfiViewerEvent
 import uniffi.crossdesk_ffi.RemoteSession
 import uniffi.crossdesk_ffi.ViewerListener
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed interface ViewerState {
     data object Idle : ViewerState
@@ -60,33 +61,45 @@ class ViewerViewModel(
     @Volatile var frameSink: ((FfiFrame) -> Unit)? = null
     private var session: RemoteSession? = null
 
-    private val listener =
+    /**
+     * Counts connection attempts. An answer or event from an earlier attempt (cancelled, or
+     * replaced by a new one) must never change the state of the current one.
+     */
+    private val attempts = AtomicInteger()
+
+    private fun isCurrent(attempt: Int) = attempt == attempts.get()
+
+    private fun listenerFor(attempt: Int) =
         object : ViewerListener {
             override fun onFrame(frame: FfiFrame) {
-                frameSink?.invoke(frame)
+                if (isCurrent(attempt)) frameSink?.invoke(frame)
             }
 
             override fun onEvent(event: FfiViewerEvent) {
-                when (event) {
-                    is FfiViewerEvent.AwaitingApproval -> {
-                        val current = _state.value
-                        if (current is ViewerState.Connecting) {
-                            _state.value = ViewerState.Awaiting(current.address, event.shortAuthCode)
-                        }
-                    }
-                    is FfiViewerEvent.PermissionsChanged -> {
-                        val current = _state.value
-                        if (current is ViewerState.Live) _state.value = current.copy(permissions = event.permissions)
-                    }
-                    is FfiViewerEvent.Disconnected -> {
-                        session = null
-                        _state.value = ViewerState.Idle
-                        _message.value = event.reason
-                    }
-                    is FfiViewerEvent.Transfer, FfiViewerEvent.ClipboardReceived -> Unit
-                }
+                if (isCurrent(attempt)) handle(event)
             }
         }
+
+    private fun handle(event: FfiViewerEvent) {
+        when (event) {
+            is FfiViewerEvent.AwaitingApproval -> {
+                val current = _state.value
+                if (current is ViewerState.Connecting) {
+                    _state.value = ViewerState.Awaiting(current.address, event.shortAuthCode)
+                }
+            }
+            is FfiViewerEvent.PermissionsChanged -> {
+                val current = _state.value
+                if (current is ViewerState.Live) _state.value = current.copy(permissions = event.permissions)
+            }
+            is FfiViewerEvent.Disconnected -> {
+                session = null
+                _state.value = ViewerState.Idle
+                _message.value = event.reason
+            }
+            is FfiViewerEvent.Transfer, FfiViewerEvent.ClipboardReceived -> Unit
+        }
+    }
 
     init {
         runCatching {
@@ -108,14 +121,17 @@ class ViewerViewModel(
         address: String,
         password: String = "",
     ) {
+        // One session at a time: starting a new one ends whatever was there before.
+        disconnect()
+        val attempt = attempts.get()
         _message.value = null
         _state.value = ViewerState.Connecting(address)
         val target = DeviceTarget.resolve(address, _nearby.value, _saved.value)
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { core.connect(target, authMethodFor(password), password.ifEmpty { null }, true, listener) }
+            runCatching { core.connect(target, authMethodFor(password), password.ifEmpty { null }, true, listenerFor(attempt)) }
                 .onSuccess { connected ->
-                    if (_state.value == ViewerState.Idle) {
-                        // The person cancelled while we were waiting.
+                    if (!isCurrent(attempt)) {
+                        // The person cancelled or started another connection while we were waiting.
                         connected.disconnect()
                         return@onSuccess
                     }
@@ -124,6 +140,7 @@ class ViewerViewModel(
                     _state.value = ViewerState.Live(info, info.permissions)
                     _saved.value = savedByRecency()
                 }.onFailure { error ->
+                    if (!isCurrent(attempt)) return@onFailure
                     _state.value = ViewerState.Idle
                     _message.value = error.message ?: "Could not connect."
                 }
@@ -150,6 +167,7 @@ class ViewerViewModel(
     }
 
     fun disconnect() {
+        attempts.incrementAndGet()
         session?.disconnect()
         session = null
         _state.value = ViewerState.Idle

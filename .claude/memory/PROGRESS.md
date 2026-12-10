@@ -51,6 +51,7 @@ Session 4 (2026-12-10):
 - User confirmed: 1.2.0 tested and works on Windows 10 + Android; Wayland works. The repo is made public only while CI runs.
 - Work branch is now `claude/youthful-heisenberg-4i8do9` (the old work branch merged into it; it also contains the empty `main` commit).
 - Lock screen showed no picture: the app verified the agent with OpenProcess on the SYSTEM process, which a normal user is denied, so every agent request failed silently. Now the agent sets SYSTEM as the pipe owner (`O:SY`) and the app checks the owner (`token::owner_is_local_system`). Agent failures are logged as warnings. Folder check ignores letter case.
+- Leftover session (Android → Ubuntu): a cancelled connect kept running; when it failed later it reset the screen of the newer live session without ending it, so the session stayed alive with no window and a reconnect made a second one. Android `ViewerViewModel` and iOS `AppModel` now number each attempt and ignore answers and events from older ones; a new connect ends the previous session. Not built locally (no Android SDK or Xcode in the container): check CI. Desktop was not affected (one window per session).
 - Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. Viewer now waits 150 s (`SESSION_START_TIMEOUT`).
 
 ## Known gaps

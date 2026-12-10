@@ -50,3 +50,4 @@
 - A fallback path that fails must log at warn level; a debug log per frame hid the lock-screen failure.
 - A timeout on one side must be longer than every wait the other side can make before answering (viewer 30 s vs. the Wayland portal dialog 120 s).
 - The cloud container may lack mingw and the PipeWire headers: `apt-get update && apt-get install -y mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, `scripts/install-linux-deps.sh`.
+- An async result (connect answer, listener event) must carry the attempt it belongs to. Checking "is the state idle?" is not enough: a cancelled attempt can answer after a newer one is live and close its screen while the session keeps running.
