@@ -28,6 +28,13 @@
       ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c rmdir /s /q &quot;[INSTALLDIR]codecs&quot;" />
     <CustomAction Id="CrossDeskServiceDelete" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
       ExeCommand="&quot;[System64Folder]sc.exe&quot; delete CrossDeskService" />
+    <!-- The service's copies of the device key and settings (ADR-013): removed on uninstall, kept on upgrade. -->
+    <CustomAction Id="CrossDeskRemoveServiceData" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
+      ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c rmdir /s /q &quot;[System64Folder]config\systemprofile\AppData\Roaming\CrossDesk&quot; &amp; rmdir /s /q &quot;[System64Folder]config\systemprofile\AppData\Local\CrossDesk&quot;" />
+    <!-- msiexec /x CrossDesk.msi DELETEAPPDATA=1 also removes the uninstalling user's data
+         (an MSI uninstall from Settings shows no dialog, so it cannot offer a tick box). -->
+    <CustomAction Id="CrossDeskRemoveUserData" Directory="INSTALLDIR" Execute="deferred" Impersonate="no" Return="ignore"
+      ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c rmdir /s /q &quot;[AppDataFolder]CrossDesk&quot; &amp; rmdir /s /q &quot;[LocalAppDataFolder]CrossDesk&quot;" />
 
     <InstallExecuteSequence>
       <Custom Action="CrossDeskServiceStop" Before="StopServices">Installed</Custom>
@@ -39,6 +46,8 @@
       <Custom Action="CrossDeskServiceDelete" After="CrossDeskServiceStop">REMOVE="ALL"</Custom>
       <Custom Action="CrossDeskFirewallRemove" After="CrossDeskServiceDelete">REMOVE="ALL"</Custom>
       <Custom Action="CrossDeskRemoveCodec" After="CrossDeskFirewallRemove">REMOVE="ALL"</Custom>
+      <Custom Action="CrossDeskRemoveServiceData" After="CrossDeskRemoveCodec">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="CrossDeskRemoveUserData" After="CrossDeskRemoveServiceData">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND DELETEAPPDATA="1"</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

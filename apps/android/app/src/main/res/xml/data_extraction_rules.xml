@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Device keys and trust lists must never leave the device through backups. -->
+<!-- Nothing leaves the phone through backups or a move to a new phone: device keys and trust
+     lists must not, and uninstalling must remove CrossDesk's data for good. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="file" path="." />
+        <exclude domain="root" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="file" path="." />
+        <exclude domain="root" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>

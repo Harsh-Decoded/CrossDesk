@@ -34,6 +34,7 @@ The third option.
 - Sessions at the sign-in screen are recorded in the service's own activity log, not in the app's Activity page.
 - The installers add an inbound firewall rule for `crossdesk-service.exe` (UDP, private and work networks, not public ones).
 - The service writes `service.log` in its data folder, because none of this can show a window.
+- Uninstalling (not updating) always removes the service's data folder, with its copy of the device key.
 
 ## Security implications
 

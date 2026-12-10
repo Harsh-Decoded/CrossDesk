@@ -21,6 +21,16 @@ The Windows and Ubuntu installers also fetch the video codec from Cisco (see bel
 
 **Android says "App not installed"**: an older CrossDesk signed with a different key (for example a debug build) is still installed. Uninstall it, then install the new `.apk`. If Google Play Protect warns about an unknown app, choose **More details → Install anyway**: CrossDesk asks for Accessibility access to let you control the phone, which Play Protect flags for apps from outside the Play Store.
 
+## Uninstall
+
+Updates never delete anything. On Windows and Ubuntu, files you received stay in `Downloads/CrossDesk`.
+
+- **Windows, `-setup.exe`**: tick **Delete the application data** in the uninstaller to also remove your settings, device key, trusted devices and activity log. The copies kept by the CrossDesk service for the sign-in screen are always removed.
+- **Windows, `.msi`**: an uninstall from Settings has no options, so your data stays; the service's copies are always removed. To remove your data as well: `msiexec /x CrossDesk_<version>_x64_en-US.msi DELETEAPPDATA=1`.
+- **Ubuntu, `.deb`**: `sudo apt remove cross-desk` keeps settings for a reinstall. `sudo apt purge cross-desk` removes everything CrossDesk saved, for every user on the computer.
+- **Ubuntu, AppImage**: delete the file, then `~/.local/share/crossdesk`.
+- **Android and iOS**: uninstalling removes all of CrossDesk's data, files you received included: save the ones you need elsewhere first. Nothing is kept in backups, so a reinstall starts fresh.
+
 ## Repository
 
 ```
