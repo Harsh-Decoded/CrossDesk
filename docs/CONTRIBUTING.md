@@ -26,7 +26,7 @@ cargo test --workspace
 ```
 
 ```bash
-cd apps/desktop && pnpm install && pnpm lint && pnpm typecheck && pnpm test
+cd apps/desktop && pnpm install && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
 ```
 
 ```bash
@@ -35,10 +35,10 @@ cd apps/desktop && pnpm tauri dev
 
 Set `CROSSDESK_TEST_PATTERN=1` to share a moving test picture instead of the real screen. The first host start downloads Cisco's H.264 codec, so it needs internet access once.
 
-Check the Windows code from Linux (needs `rustup target add x86_64-pc-windows-gnu` and MinGW):
+Check the Windows code from Linux (needs `rustup target add x86_64-pc-windows-gnu` and MinGW; the desktop backend needs `apps/desktop/dist`, so run `pnpm build` there first):
 
 ```bash
-cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media --all-targets -- -D warnings
+cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media -p crossdesk-service -p crossdesk-desktop --all-targets -- -D warnings
 ```
 
 Fuzz the network parsers:
@@ -46,6 +46,8 @@ Fuzz the network parsers:
 ```bash
 cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60
 ```
+
+Run the host scenarios against a real GNOME desktop without a screen (the Wayland portal, and the desktop app as host): see [Headless GNOME](TESTING_STRATEGY.md#headless-gnome).
 
 Android: open `apps/android` in Android Studio, or run `./gradlew assembleDebug`. Gradle builds the Rust core and Kotlin bindings for you.
 

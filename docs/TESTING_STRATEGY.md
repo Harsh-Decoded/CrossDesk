@@ -5,7 +5,7 @@
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | Domain rules, framing, crypto helpers, key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `ViewerLogicTest.kt`, `ViewerLogicTests.swift` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, cancelling (the host's question closes), one connection per phone app | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
 | Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, decline, password, allow; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
@@ -27,11 +27,14 @@ cargo build -p cdrp-ffi --example phone
 scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
 ```
 
+If `python3` has no Atspi bindings, point `CROSSDESK_PYTHON` at a Python that has them (in the cloud container: `/usr/bin/python3.12`). The phone-like viewer stays open after Cancel, as the app does: a viewer that quits at once may never send its QUIC close, and the host then waits for the 30 s idle timeout.
+
 ## Rules
 
 - Every bug fix starts with a failing test.
 - Security rules get negative tests (wrong password, revoked device, missing permission, oversized message).
 - Tests do not depend on timing where avoidable; when they must, they use generous timeouts.
+- A test that fails now and then is a finding: repeat it (20 rounds or more, with temporary logs) until the cause is known.
 - Coverage target: 80 % of new code (Sonar quality gate). Domain and security crates aim for 90 %.
 
 ## Release checklist (manual)

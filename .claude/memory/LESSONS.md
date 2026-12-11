@@ -39,7 +39,7 @@
 - Android: hiding the system bars does not keep them hidden while the keyboard is open. Pad full-screen content with safe-drawing insets (also covers camera cutouts) and keep UI state such as "keyboard open" in sync with the real IME insets.
 - Look for a reported bug on every platform and fix the cause in the shared code where it lives (hardcoded host config on Android was the same clipboard bug).
 - CI jobs that fail in a few seconds with "recent account payments have failed" were never started: a billing block, not a code failure. Do not debug the code; tell the user.
-- A cloud session gets 403 on re-running jobs and on workflow_dispatch. Only a push starts CI; the user re-runs or starts Release in the Actions tab.
+- Early cloud sessions got 403 on re-running jobs and on workflow_dispatch. Since 2026-12-10 (repo public) `gh api -X POST .../actions/runs/<id>/rerun-failed-jobs` works; starting Release stays with the user (Actions tab).
 - The Actions tab lists only workflows present on the default branch. An empty default branch hides Release.
 - Gradle "plugin was not found" on CI with unchanged build files is a download hiccup: re-run the failed job before changing anything.
 - Compose: in a `LaunchedEffect` keyed on a message, clear the message only after `showSnackbar` returns; clearing first restarts the effect and cancels the snackbar.
@@ -48,16 +48,16 @@
 
 - Windows: a normal user cannot OpenProcess a SYSTEM process, not even with PROCESS_QUERY_LIMITED_INFORMATION. To prove a pipe belongs to SYSTEM, set `O:SY` in its security descriptor and check the owner with GetSecurityInfo.
 - A fallback path that fails must log at warn level; a debug log per frame hid the lock-screen failure.
-- When one side gives up (timeout or Cancel) it must close the connection, and the other side must stop waiting and close any dialog it shows (consent prompt, Wayland portal via Session.Close). The user prefers short timeouts (30 s) with that over long ones.
+- When one side gives up (timeout or Cancel) it must close the connection, and the other side must stop waiting and close any dialog it shows (consent prompt via `ConsentPrompt::dismiss`, Wayland portal via `Request.Close`). The user prefers short timeouts (30 s) with that over long ones.
 - The cloud container may lack mingw and the PipeWire headers: `apt-get update && apt-get install -y mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, `scripts/install-linux-deps.sh`.
-- An async result (connect answer, listener event) must carry the attempt it belongs to. Checking "is the state idle?" is not enough: a cancelled attempt can answer after a newer one is live and close its screen while the session keeps running.
+- An async result (connect answer, listener event) must carry the attempt it belongs to. Checking "is the state idle?" is not enough: a cancelled attempt can answer after a newer one is live and close its screen while the session keeps running. For the phones this lives once in `cdrp-ffi` (`Viewing`), not in each app.
 - A program that wires transport, storage and discovery together is a composition root: give it its own crate instead of growing an adapter crate (`crossdesk-service` left `cdrp-platform`).
 - Code that only compiles on Windows is not checked by Linux clippy: run the `x86_64-pc-windows-gnu` clippy for every crate with `cfg(target_os = "windows")` code, including the desktop backend (needs `apps/desktop/dist` to exist).
 - New RustSec advisories fail the "Supply chain" job without any code change: run `cargo deny check` and `cargo update -p <crate>`.
 - CI's Desktop UI job runs Prettier (`pnpm format:check`) as well as ESLint; a passing lint does not mean the format check passes. Also for `.mjs` scripts.
 - A CI watcher that waits for a fixed number of check runs can hang: when a matrix job is skipped it shows as one check, not one per matrix entry. Wait for "no run pending" instead.
 - A job's own `defaults: run:` replaces the workflow's `defaults: run:` (it is not merged). The Windows leg of "Desktop bundle" lost `shell: bash`, ran `ci-step.sh` in PowerShell, and passed in under a second without building anything, from the start until 2026-12-10. A Windows step that finishes in a second is suspicious: read its log.
-- Hiding a "Connecting" screen is not cancelling: the in-flight connect kept the QUIC connection open, so the host kept its prompts. Give every async attempt a cancel handle (`ConnectAttempt`).
+- Hiding a "Connecting" screen is not cancelling: the in-flight connect kept the QUIC connection open, so the host kept its prompts. Give every async attempt a cancel handle (a `CancellationToken`; phones: `cdrp-ffi::Viewing`).
 - Announce a host session only after the screen is really shared; otherwise notifications and the Manage list show sessions that may never start.
 - Tauri's NSIS "Delete the application data" tick box only removes `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>`. Data under other folders (ours: `%APPDATA%\CrossDesk`) needs `NSIS_HOOK_POSTUNINSTALL` with `$DeleteAppDataCheckboxState`, guarded by `$UpdateMode <> 1`.
 - Tauri names the Debian package from productName in kebab case: `cross-desk`, not `crossdesk`. Check names in a built artifact (`dpkg-deb -f file.deb Package`) before documenting commands.
@@ -72,3 +72,5 @@
 - A QUIC close is sent later by quinn's connection driver. A process that quits right after `close()` (dropping its Tokio runtime) may never send it, and the other side only notices at the 30 s idle timeout. Test viewers (examples/phone.rs) must stay open after Cancel, as the apps do. A scenario that fails 1 time in 10 is a finding: loop it (20+ rounds) with temporary logs until the cause is proven.
 - Before pushing, run every CI step as CI writes it, not only `cargo test --workspace`. The X11 step ran `cargo test -p cdrp-platform -- --ignored`, which silently picked up the new Wayland tests (ignored, need GNOME) and failed CI. Select tests precisely (`--lib`, `--test name`).
 - Adding a case to an FFI enum (`FfiError::Cancelled`) breaks every exhaustive Swift `switch` over it in the iOS app, and Swift cannot be compiled here. Before pushing, grep the iOS app (Swift `switch`) and the Android app (Kotlin `when` used as an expression) for every match on the changed type.
+- iOS job failing with "Unable to find a device matching the provided destination specifier … iPhone 16", with only placeholder destinations listed: the macOS runner had no simulators. Re-run the failed job; the code is not at fault.
+- Do not leave a prepared commit (a version bump) uncommitted while CI runs: the Stop hook makes you commit and push it, and the push cancels the running CI (concurrency). Bump the version once CI is green.

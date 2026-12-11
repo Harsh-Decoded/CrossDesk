@@ -754,3 +754,8 @@ Confirm TechStack and protocol name with recommanded way to me and clarification
 - Code must be beginner friendly and easy to read.
 - Only necessary comments.
 - Ask clarifying questions only before prototyping.
+- Test every reported scenario in the cloud container before delivering; a bug seen on one platform may exist on all of them (2026-12-10).
+- Business logic stays common in the shared core; only platform-specific code differs; no quick or dirty fixes (2026-12-10).
+- Finish each round of work with a complete code review (2026-12-10).
+- Short waits (30 s), with the other side closing its dialogs when one side gives up, rather than long timeouts (2026-12-10).
+- Uninstall removes all CrossDesk data: always on phones; desktops ask with a tick box (2026-12-10).

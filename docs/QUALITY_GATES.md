@@ -8,6 +8,7 @@ A pull request merges only when every gate is green.
 | Lint | clippy (`-D warnings`), ESLint, detekt, SwiftLint `--strict` | Zero warnings |
 | Types | rustc, `tsc --noEmit` | Zero errors |
 | Tests | cargo test, Vitest, Gradle unit tests, XCTest | All pass on Linux, Windows, Android and iOS |
+| Scenarios | Headless GNOME (`scripts/headless-gnome.sh`) | Wayland portal tests and the desktop host scenarios pass |
 | Supply chain | cargo-deny, pnpm audit | No known vulnerability (high or above), only approved licences, crates.io only |
 | Secrets | gitleaks | No findings |
 | Fuzzing | cargo-fuzz (weekly workflow) | No crashes; a crash input is uploaded as an artifact and must get a regression test |

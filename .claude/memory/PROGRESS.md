@@ -1,9 +1,9 @@
 # Progress
 
-Last updated: 2026-12-10 (session 4)
+Last updated: 2026-12-11 (end of session 4)
 
 ## State
-- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.2 (bumped 2026-12-10 for round 3; draft not built yet). The 1.3.1 draft was built and tested by the user on 2026-12-10. The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
+- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.2 (bumped 2026-12-10 for round 3; draft not built yet; CI green on every job at `32d6941`, iOS after one re-run). The 1.3.1 draft was built and tested by the user on 2026-12-10. The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
 - Repository (2026-12-05): made **public** temporarily because Actions jobs were blocked by a GitHub billing/spending limit; the user may make it private again. `main` is one empty commit (2f13152, no shared history, user's request); all code is on the work branch (see Session 4). Since 2026-12-10 the default branch is that work branch (the user switched it), so Release shows in the Actions tab.
 
 Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's first real test, Windows 10 PC + Android phone):
@@ -26,7 +26,7 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
   - Mobile apps do not ship OpenH264, so their About has no Cisco line (desktop keeps it).
 
 ## Done
-- Rust workspace: domain, protocol, security, transport, application, storage, discovery, media, platform, ffi + desktop backend. 166 tests, clippy clean (Linux + `x86_64-pc-windows-gnu`), `cargo deny check` green.
+- Rust workspace: domain, protocol, security, transport, application, storage, discovery, media, platform, ffi + desktop backend. 198 tests (plus 6 ignored ones that need X11, GNOME or internet), clippy clean (Linux + `x86_64-pc-windows-gnu`), `cargo deny check` green.
 - Desktop (Tauri 2 + React 19): tray, consent dialog, live banner, sessions, trusted devices, activity log, settings, signed updater (public key set), About credits Cisco.
 - Codec: Cisco OpenH264 downloaded on first use and hash-checked (`cdrp-media::CodecLibrary`); tests use the `test-codec` feature. Real download verified (`cargo test -p cdrp-media -- --ignored`).
 - Windows secure desktop: `CrossDeskService` (LocalSystem) + SYSTEM agent over a named pipe (ADR-011). Agent serves only programs installed next to it; app checks the pipe server is LocalSystem. NSIS + MSI register the service.
@@ -34,11 +34,11 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 - Android (Compose): viewer + MediaProjection host. Builds locally (debug + signed release), detekt/ktlint/unit tests pass. compileSdk 37.2, JDK 21.
 - iOS (SwiftUI): viewer only, NWBrowser discovery. Builds and tests on the CI macOS runner.
 - Security review: pending sign-ins capped (8), one consent prompt at a time, declines throttled, typed text hidden from Debug. cargo-fuzz targets in `fuzz/` (about 20 M runs, no crashes), weekly fuzz workflow.
-- CI/CD: `ci.yml` (all platforms, cargo-deny, pnpm audit, gitleaks, SonarQube Cloud when SONAR_TOKEN set), `release.yml` (tag push or Actions tab → draft release), `fuzz.yml`, Dependabot. `scripts/ci-step.sh` turns failures into readable check annotations.
+- CI/CD: `ci.yml` (all platforms, cargo-deny, pnpm audit, gitleaks, SonarQube Cloud when SONAR_TOKEN set, Scenarios job in a headless GNOME), `release.yml` (tag push or Actions tab → draft release), `fuzz.yml`, Dependabot. `scripts/ci-step.sh` turns failures into readable check annotations.
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..013), README, LICENSE.
 
 ## Next
-1. User starts Release 1.3.2 (Actions → Release → Run workflow, version `1.3.2`) and tests round 3 (see below) on Windows and Android hosts: cancel at "Allow?" (the user reported in 1.3.1 that this closed the prompt only on the Linux host; not reproducible here, see round 3), then reconnect with the password. The Ubuntu host scenarios are now automated (Scenarios CI job).
+1. User starts Release 1.3.2 (Actions → Release → Run workflow, version `1.3.2`) and retests round 3 (docs/TESTING_STRATEGY.md, "Windows and Android hosts" and the Ubuntu list): cancel at "Allow?" on Windows and Android hosts (in 1.3.1 it closed the prompt only on Linux; fixed in the core, never run on real Windows or Android), cancel during GNOME's dialog, password connect several times in a row, cancel then reconnect at once (one session only). The Ubuntu host scenarios also run in the Scenarios CI job. A prompt that stays open after the viewer app was swiped away or lost its network is the 30 s idle timeout, not a bug.
 2. Tested and working (user, 2026-12-10): lock screen + UAC prompt (1.3.0), connect before sign-in (1.3.0), uninstall tick box on Windows and `apt purge cross-desk` (1.3.1).
 3. Bring the code into `main` and switch releases on (ask before pushing to `main`).
 4. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.
@@ -51,12 +51,12 @@ Session 4 (2026-12-10):
 - User confirmed: 1.2.0 tested and works on Windows 10 + Android; Wayland works. The repo is made public only while CI runs.
 - Work branch is now `claude/youthful-heisenberg-4i8do9` (the old work branch merged into it; it also contains the empty `main` commit).
 - Lock screen showed no picture: the app verified the agent with OpenProcess on the SYSTEM process, which a normal user is denied, so every agent request failed silently. Now the agent sets SYSTEM as the pipe owner (`O:SY`) and the app checks the owner (`token::owner_is_local_system`). Agent failures are logged as warnings. Folder check ignores letter case.
-- Leftover session (Android → Ubuntu): a cancelled connect kept running; when it failed later it reset the screen of the newer live session without ending it, so the session stayed alive with no window and a reconnect made a second one. Android `ViewerViewModel` and iOS `AppModel` now number each attempt and ignore answers and events from older ones; a new connect ends the previous session. Not built locally (no Android SDK or Xcode in the container): check CI. Desktop was not affected (one window per session).
+- Leftover session (Android → Ubuntu): a cancelled connect kept running; when it failed later it reset the screen of the newer live session without ending it, so the session stayed alive with no window and a reconnect made a second one. Android `ViewerViewModel` and iOS `AppModel` now number each attempt and ignore answers and events from older ones; a new connect ends the previous session. Not built locally (no Android SDK or Xcode in the container): check CI. Desktop was not affected (one window per session). (Replaced in round 3: the rule now lives in `cdrp-ffi` `Viewing`.)
 - Connecting before sign-in on Windows (ADR-013): new crate `crates/crossdesk-service` (service, agent and `--sign-in-host` in one program; moved out of `cdrp-platform`). Setting `sign_in_access` (off by default), switch in desktop Settings (Windows only). The app sends copies of settings, device key and trusted devices to the agent (`AgentRequest::SignInAccess`), which stores them in the SYSTEM profile. The service starts the host while nobody is signed in; it exits at sign-in. Installers add a firewall rule for the service. Password/trusted devices only; no clipboard or files.
 - 1.3.0 tested by the user (2026-12-10): lock screen + UAC prompt worked; connect before sign-in worked; cancel-then-reconnect worked except a stale "Allow" question (see round 2).
 - Session 4, round 2 (after the user's 1.3.0 test):
-  - Viewer Cancel now closes the connection: `ViewerService::connect(.., &CancellationToken)`, FFI `ConnectAttempt` (Android/iOS cancel it in `disconnect()`), desktop cancels when the session window closes (`SessionWindows::start_connecting`).
-  - Host opens the screen (`open_screen`) before registering/announcing the session, racing `connection.closed()`; `VideoSourceFactory::create(&CancellationToken)`; Wayland portal closes its session (dismisses GNOME's dialog) when cancelled; the shared `PortalHub` no longer opens a dialog for a viewer who already left. Refusing the screen reads as `ConsentDenied` on the viewer (Goodbye before SessionStarted).
+  - Viewer Cancel now closes the connection: `ViewerService::connect(.., &CancellationToken)`, FFI `ConnectAttempt` (Android/iOS cancel it in `disconnect()`; removed in round 3), desktop cancels when the session window closes (`SessionWindows::start_connecting`).
+  - Host opens the screen (`open_screen`) before registering/announcing the session, racing `connection.closed()`; `VideoSourceFactory::create(&CancellationToken)`; Wayland portal closed its session when cancelled (that left GNOME's dialog open; round 3 closes the portal request instead); the shared `PortalHub` no longer opens a dialog for a viewer who already left. Refusing the screen reads as `ConsentDenied` on the viewer (Goodbye before SessionStarted).
   - Host Allow prompt closes when its request ends: desktop event `consent-closed` (React dropped its own 55 s timer); FFI `ConsentHandler::dismiss(id)`, `FfiConsentRequest.id`; Android `ConsentBroker` also clears its notification.
   - Viewer waits 30 s for `SessionStarted` again (user's choice; the host now closes its dialogs when the viewer gives up).
   - Uninstall: NSIS POSTUNINSTALL removes the service's SYSTEM-profile folder always and `%APPDATA%\CrossDesk` when "Delete the application data" is ticked (Tauri's own tick box only removed `com.crossdesk.desktop`); MSI removes the service folder always and user data with `DELETEAPPDATA=1`; deb postrm purge removes every user's CrossDesk data; Android backup/transfer rules exclude all domains. Debian package name is `cross-desk`.
@@ -71,14 +71,15 @@ Session 4 (2026-12-10):
   - First CI run of round 3 failed: the X11 step's `-- --ignored` also ran the Wayland tests (now `--lib`), and iOS `readableMessage` missed `FfiError.Cancelled` (fixed).
   - A 1-in-10 scenario flake was the test phone quitting right after Cancel, before quinn sent the QUIC close (the host then waits for the 30 s idle timeout). `examples/phone.rs` now stays open until its input closes, as the apps do; 30/30 loop rounds and 3 full runs passed afterwards.
 - Dependency audit: serde_json 1.0.157 and serde 1.0.230 (three RUSTSEC advisories, yanked serde).
-- Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. Viewer now waits 150 s (`SESSION_START_TIMEOUT`).
+- Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. The viewer waited 150 s for a while (`SESSION_START_TIMEOUT`); back to 30 s in round 2 at the user's request.
 
 ## Known gaps
 - Internet use: no rendezvous/relay yet (YAGNI in blueprint). Device ID only resolves LAN-discovered or saved devices. ADR-012 (uncommitted, 2026-12-05): keep native UIs, move text/logic/tokens into the core.
-- Windows secure-desktop agent: first real test (1.2.0) failed on the lock screen; fix untested on real Windows. Ctrl+Alt+Del cannot be sent (needs SendSAS).
-- Connecting before sign-in exists only on Windows and is untested on real hardware. Signing in ends the session (the viewer reconnects to the user's app).
-- The host shows "session started" before its screen capture is open.
-- Wayland portal path untested (no portal in container).
+- Windows secure desktop: lock screen and UAC prompt work (user test of 1.3.0). Ctrl+Alt+Del cannot be sent (needs SendSAS).
+- Connecting before sign-in exists only on Windows (works, user test of 1.3.0). Signing in ends the session (the viewer reconnects to the user's app).
+- Wayland portal tested on GNOME only (headless GNOME 46 in CI, the user's Ubuntu 24.04); KDE Plasma's portal is untested.
+- A viewer that disappears without closing (app killed, network lost) keeps the host's prompt or GNOME dialog open until the 30 s QUIC idle timeout.
+- Kotlin and Swift changes are compiled first by CI: this session's container had no Android SDK and no Xcode.
 - Auto-update and attestations do not work while the repo is private (make it public or host releases elsewhere).
 - Windows installers not Authenticode-signed (user chose to skip for now).
 - X11 capture uses GetImage (no MIT-SHM).
