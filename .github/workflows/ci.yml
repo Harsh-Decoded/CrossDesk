@@ -208,7 +208,7 @@ jobs:
         working-directory: apps/desktop
         run: ../../scripts/ci-step.sh npx --yes pnpm@10 audit --prod --audit-level high
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
