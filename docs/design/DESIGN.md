@@ -4,7 +4,7 @@ This file tells you how to keep, change and extend the CrossDesk design without 
 
 - **The design** is a clickable canvas with every screen: <https://claude.ai/artifact/A7Cy9K2wfadQcSEtgsmV6y> (private to the owner).
 - **Its source** is this folder. The canvas is built from it, so a change starts here.
-- **The apps** do not have this design yet. The owner asked for design only. Do not change app code (`apps/`, `crates/`) for the design until the owner asks for it; then follow section 9.
+- **The apps** do not have this design yet. The owner approved it on 2026-12-22 and wants it built later, not now. Do not change app code (`apps/`, `crates/`) for the design until the owner asks for it; then follow section 9.
 
 | Folder | What is in it |
 | --- | --- |
