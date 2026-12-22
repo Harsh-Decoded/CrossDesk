@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-22 (session 4, continued)
+Last updated: 2026-12-22 (session 5: new design, approved; merged into the default branch)
 
 ## State
 - v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.2: its draft was built on 2026-12-11 from `32d6941` (Release run 48731088309, 12 assets; CI green on every job there). The 1.3.1 draft was built and tested by the user on 2026-12-10. The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
@@ -24,6 +24,12 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
   - Android code: `HostViewModel` (host settings, password, trusted, sessions, activity), screens `HomeScreen`, `DevicesScreen`, `ActivityScreen`, `SettingsScreen`, `PasswordDialog`, `HostUi` (banner, Manage sheet, consent), `session/PhoneNavBar`. iOS: `DevicesView`, `DeviceRow.swift`, phone nav bar in `SessionView`.
   - Manage list closes when everyone has left (desktop + Android), so it does not reopen for the next person.
   - Mobile apps do not ship OpenH264, so their About has no Cisco line (desktop keeps it).
+
+Session 5 (2026-12-22), new design, **design only: the user asked for no app code changes**:
+- The user wanted a new design: minimal, driven by real data, few borders, not AI-looking, native feel (Mac, Windows and Linux only as a reference, one design for all), a calm running session with several people in the list instead of the title bar, and any company's brand with small changes.
+- Result: 70 screens for desktop, session window, tray, Android (also held sideways) and iPhone, in light and dark, with a brand page and five invented example companies. Canvas: https://claude.ai/artifact/A7Cy9K2wfadQcSEtgsmV6y (private to the user). Source, checks and the instruction for agents: `docs/design/` (start with `DESIGN.md`; `check/all.sh` runs every check).
+- The user **approved the design on 2026-12-22, but does not want it built yet**. CI was green on every platform for its commit. When the user asks for it: take the design into the apps in the order of DESIGN.md section 9 (brand file and colour roles in the core first, as ADR-012 says). That section also lists what the core still lacks for it.
+- The design came from branch `claude/serene-planck-vw2vgz`. The user agreed on 2026-12-22 to merge it into the default branch, so the design and this memory are in one place again.
 
 ## Done
 - Rust workspace: domain, protocol, security, transport, application, storage, discovery, media, platform, ffi + desktop backend. 198 tests (plus 6 ignored ones that need X11, GNOME or internet), clippy clean (Linux + `x86_64-pc-windows-gnu`), `cargo deny check` green.
@@ -71,7 +77,7 @@ Session 4 (2026-12-10):
   - Code review (xhigh, 7 findings, all fixed): Android dismiss-before-ask race (`ConsentBroker.dismissedEarly`); React queue removed requests by position (now by id); desktop cancel token registered after awaits (`start_connecting` before `connect_to`); app bind racing the exiting sign-in host at Windows sign-in (startup retries 5 × 1 s); no audit when a login's screen was not shared (`AuditEvent::ScreenNotShared`); MAX_SESSIONS re-checked before registering; FFI `connect` checks the thread before ending the current session.
   - First CI run of round 3 failed: the X11 step's `-- --ignored` also ran the Wayland tests (now `--lib`), and iOS `readableMessage` missed `FfiError.Cancelled` (fixed).
   - A 1-in-10 scenario flake was the test phone quitting right after Cancel, before quinn sent the QUIC close (the host then waits for the 30 s idle timeout). `examples/phone.rs` now stays open until its input closes, as the apps do; 30/30 loop rounds and 3 full runs passed afterwards.
-- 2026-12-22: the weekly Fuzz workflow failed on 2026-12-14 and 2026-12-21 before fuzzing anything: install-action has no `cargo-fuzz` and falls back to cargo-binstall, which installs the musl build; that cargo-fuzz builds for musl by default, and the sanitizers refuse musl's static libc. Reproduced here with a musl-built cargo-fuzz 0.13.2, then fixed with `--target x86_64-unknown-linux-gnu` (all three targets fuzzed, no crashes). `fuzz/Cargo.lock` still had our crates at 1.0.0 (separate workspace); RELEASE_PROCESS now refreshes it. First CI proof: the next weekly run (Monday) or a manual start of Fuzz in the Actions tab.
+- 2026-12-22: the weekly Fuzz workflow failed on 2026-12-14 and 2026-12-21 before fuzzing anything: install-action has no `cargo-fuzz` and falls back to cargo-binstall, which installs the musl build; that cargo-fuzz builds for musl by default, and the sanitizers refuse musl's static libc. Reproduced here with a musl-built cargo-fuzz 0.13.2, then fixed with `--target x86_64-unknown-linux-gnu` (all three targets fuzzed, no crashes). `fuzz/Cargo.lock` still had our crates at 1.0.0 (separate workspace); RELEASE_PROCESS now refreshes it. Proven in CI on 2026-12-22: a manual start of Fuzz passed all three targets (run 51056785120).
 - Dependency audit: serde_json 1.0.157 and serde 1.0.230 (three RUSTSEC advisories, yanked serde).
 - Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. The viewer waited 150 s for a while (`SESSION_START_TIMEOUT`); back to 30 s in round 2 at the user's request.
 

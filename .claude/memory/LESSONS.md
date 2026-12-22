@@ -78,3 +78,6 @@
 - `fuzz/` is a Cargo workspace of its own: a version bump must also run `cargo update -w --manifest-path fuzz/Cargo.toml`.
 - After a container restart `/run/dbus/system_bus_socket` was left without a daemon. The rig started a system bus only when the file was missing, so gnome-shell crashed at start (accountsservice needs the system bus) and every scenario failed at once. The rig now checks that the bus answers. When everything fails at once, run the rig with no CrossDesk code first.
 - Dependabot PRs run without the repository's secrets: a green job that needs one (SonarQube) skipped its real work. Re-verify the merged branch, not only each PR.
+- Design drawings can promise things the app cannot do (a phone sending files to a visitor, "before sign-in" on Linux). Check every control on a screen against the code before drawing it, and list what is missing (docs/design/DESIGN.md section 9).
+- Before calling written instructions finished, let a fresh agent follow them on a small task in a separate copy. It found about thirty gaps in docs/design/DESIGN.md (a step that broke the build, 13 missing phone messages) that re-reading had not shown.
+- Compare a design with every screen and sentence of the real apps, not only with the list of screens: "held sideways", "only watching" on a phone and Android's own permission question were missing.
