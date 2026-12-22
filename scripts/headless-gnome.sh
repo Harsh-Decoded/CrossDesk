@@ -8,9 +8,12 @@
 # python3-pyatspi (see docs/TESTING_STRATEGY.md).
 set -euo pipefail
 
-# GNOME Shell needs a system bus. Desktops have one; containers may not.
-if [ ! -S /run/dbus/system_bus_socket ]; then
+# GNOME Shell needs a system bus. Desktops have one; containers may not, or may keep the
+# socket of a bus that died with an earlier run.
+if ! dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+  org.freedesktop.DBus.GetId >/dev/null 2>&1; then
   mkdir -p /run/dbus
+  rm -f /run/dbus/system_bus_socket /run/dbus/pid
   dbus-uuidgen --ensure=/etc/machine-id
   dbus-daemon --system --fork
 fi
