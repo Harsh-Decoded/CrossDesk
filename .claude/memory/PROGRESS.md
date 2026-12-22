@@ -1,9 +1,9 @@
 # Progress
 
-Last updated: 2026-12-11 (end of session 4)
+Last updated: 2026-12-22 (session 4, continued)
 
 ## State
-- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.2 (bumped 2026-12-10 for round 3; draft not built yet; CI green on every job at `32d6941`, iOS after one re-run). The 1.3.1 draft was built and tested by the user on 2026-12-10. The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
+- v1.0.0: the user said it was released, but on 2026-12-10 GitHub still showed v1.0.0, v1.1.0 and v1.2.0 as drafts (no tags). Drafts built from branch `ccr-bd8d6ff8-74hs3e`: 1.1.0 and 1.2.0 (2026-12-05, CI green on every platform incl. iOS). App version in the files is 1.3.2: its draft was built on 2026-12-11 from `32d6941` (Release run 48731088309, 12 assets; CI green on every job there). The 1.3.1 draft was built and tested by the user on 2026-12-10. The 1.3.0 draft was built on 2026-12-10 (Windows installers grew by 1–2 MB: the service now carries networking). Signing secrets are in GitHub (updater key, Android keystore).
 - Repository (2026-12-05): made **public** temporarily because Actions jobs were blocked by a GitHub billing/spending limit; the user may make it private again. `main` is one empty commit (2f13152, no shared history, user's request); all code is on the work branch (see Session 4). Since 2026-12-10 the default branch is that work branch (the user switched it), so Release shows in the Actions tab.
 
 Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's first real test, Windows 10 PC + Android phone):
@@ -33,17 +33,18 @@ Work on branch `ccr-bd8d6ff8-74hs3e` since 1.0.0 (round 1–2 from the user's fi
 - Transport: explicit dual-stack sockets (Windows IPv6 sockets are v6-only by default).
 - Android (Compose): viewer + MediaProjection host. Builds locally (debug + signed release), detekt/ktlint/unit tests pass. compileSdk 37.2, JDK 21.
 - iOS (SwiftUI): viewer only, NWBrowser discovery. Builds and tests on the CI macOS runner.
-- Security review: pending sign-ins capped (8), one consent prompt at a time, declines throttled, typed text hidden from Debug. cargo-fuzz targets in `fuzz/` (about 20 M runs, no crashes), weekly fuzz workflow.
+- Security review: pending sign-ins capped (8), one consent prompt at a time, declines throttled, typed text hidden from Debug. cargo-fuzz targets in `fuzz/` (about 20 M runs, no crashes), weekly fuzz workflow (it never built in CI until the 2026-12-22 fix, see Session 4).
 - CI/CD: `ci.yml` (all platforms, cargo-deny, pnpm audit, gitleaks, SonarQube Cloud when SONAR_TOKEN set, Scenarios job in a headless GNOME), `release.yml` (tag push or Actions tab → draft release), `fuzz.yml`, Dependabot. `scripts/ci-step.sh` turns failures into readable check annotations.
 - Docs: `docs/` (architecture, CDRP spec, security, threat model, standards, contributing, testing, quality gates, dependency policy, release, DoD, ADR-001..013), README, LICENSE.
 
 ## Next
-1. User starts Release 1.3.2 (Actions → Release → Run workflow, version `1.3.2`) and retests round 3 (docs/TESTING_STRATEGY.md, "Windows and Android hosts" and the Ubuntu list): cancel at "Allow?" on Windows and Android hosts (in 1.3.1 it closed the prompt only on Linux; fixed in the core, never run on real Windows or Android), cancel during GNOME's dialog, password connect several times in a row, cancel then reconnect at once (one session only). The Ubuntu host scenarios also run in the Scenarios CI job. A prompt that stays open after the viewer app was swiped away or lost its network is the 30 s idle timeout, not a bug.
-2. Tested and working (user, 2026-12-10): lock screen + UAC prompt (1.3.0), connect before sign-in (1.3.0), uninstall tick box on Windows and `apt purge cross-desk` (1.3.1).
-3. Bring the code into `main` and switch releases on (ask before pushing to `main`).
-4. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.
-5. Google Play prep (docs/RELEASE_PROCESS.md): disclosure dialog, declarations, privacy policy.
-6. ADR-012 is a document only; not implemented.
+1. User tests the 1.3.2 draft (built 2026-12-11) for round 3 (docs/TESTING_STRATEGY.md, "Windows and Android hosts" and the Ubuntu list): cancel at "Allow?" on Windows and Android hosts (in 1.3.1 it closed the prompt only on Linux; fixed in the core, never run on real Windows or Android), cancel during GNOME's dialog, password connect several times in a row, cancel then reconnect at once (one session only). The Ubuntu host scenarios also run in the Scenarios CI job. A prompt that stays open after the viewer app was swiped away or lost its network is the 30 s idle timeout, not a bug.
+2. Eight Dependabot PRs target the work branch (#18 gitleaks-action 3, #19 setup-node 7, #22 if-addrs 0.16, #23 sonarqube-scan-action 9, #24 ktlint plugin 15, #25 Gradle wrapper 9.9.4, #26 Rust group, #27 desktop web group): all mergeable; CI green on all but #19, whose only failure was the iOS runner without simulators (re-run requested 2026-12-22). Merging is the user's call; #22 and #26 both change `Cargo.lock`, so Dependabot rebases the second.
+3. Tested and working (user, 2026-12-10): lock screen + UAC prompt (1.3.0), connect before sign-in (1.3.0), uninstall tick box on Windows and `apt purge cross-desk` (1.3.1).
+4. Bring the code into `main` and switch releases on (ask before pushing to `main`).
+5. SonarQube: user runs self-hosted Community Build 26.12; CI is written for SonarQube Cloud (`sonar.organization`, no `SONAR_HOST_URL`). Adapt only if the user wants it.
+6. Google Play prep (docs/RELEASE_PROCESS.md): disclosure dialog, declarations, privacy policy.
+7. ADR-012 is a document only; not implemented.
 
 Skipped by the user for now (2026-12-10): iOS TestFlight (no Apple Developer account), external penetration test, lawyer review of LICENSE.
 
@@ -70,6 +71,7 @@ Session 4 (2026-12-10):
   - Code review (xhigh, 7 findings, all fixed): Android dismiss-before-ask race (`ConsentBroker.dismissedEarly`); React queue removed requests by position (now by id); desktop cancel token registered after awaits (`start_connecting` before `connect_to`); app bind racing the exiting sign-in host at Windows sign-in (startup retries 5 × 1 s); no audit when a login's screen was not shared (`AuditEvent::ScreenNotShared`); MAX_SESSIONS re-checked before registering; FFI `connect` checks the thread before ending the current session.
   - First CI run of round 3 failed: the X11 step's `-- --ignored` also ran the Wayland tests (now `--lib`), and iOS `readableMessage` missed `FfiError.Cancelled` (fixed).
   - A 1-in-10 scenario flake was the test phone quitting right after Cancel, before quinn sent the QUIC close (the host then waits for the 30 s idle timeout). `examples/phone.rs` now stays open until its input closes, as the apps do; 30/30 loop rounds and 3 full runs passed afterwards.
+- 2026-12-22: the weekly Fuzz workflow failed on 2026-12-14 and 2026-12-21 before fuzzing anything: install-action has no `cargo-fuzz` and falls back to cargo-binstall, which installs the musl build; that cargo-fuzz builds for musl by default, and the sanitizers refuse musl's static libc. Reproduced here with a musl-built cargo-fuzz 0.13.2, then fixed with `--target x86_64-unknown-linux-gnu` (all three targets fuzzed, no crashes). `fuzz/Cargo.lock` still had our crates at 1.0.0 (separate workspace); RELEASE_PROCESS now refreshes it. First CI proof: the next weekly run (Monday) or a manual start of Fuzz in the Actions tab.
 - Dependency audit: serde_json 1.0.157 and serde 1.0.230 (three RUSTSEC advisories, yanked serde).
 - Android viewer → Ubuntu Wayland stuck at "Connecting" once: the viewer waited 30 s for `SessionStarted`, but the host opens capture first and GNOME's share dialog can take longer the first time. The viewer waited 150 s for a while (`SESSION_START_TIMEOUT`); back to 30 s in round 2 at the user's request.
 
