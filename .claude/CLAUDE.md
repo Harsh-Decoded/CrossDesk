@@ -7,6 +7,7 @@ Cross-platform remote desktop. Rust core + CDRP protocol over QUIC. Desktop: Tau
 - `.claude/memory/PROGRESS.md` — what is done, what is next. Update it at the end of every work session.
 - `.claude/memory/LESSONS.md` — mistakes made before. Read before coding; add new ones when something breaks.
 - `docs/` — product docs (architecture, protocol spec, security, ADRs).
+- `docs/design/DESIGN.md` — read before any work on screens, colours, wording or company branding. The design lives in `docs/design/`; the apps do not have it yet.
 
 ## Rules
 - Clean + Hexagonal architecture. Domain has no I/O. Application talks to the world only through port traits in `cdrp-application::ports`. Adapters live in `cdrp-platform`, `cdrp-media`, `cdrp-storage`, `cdrp-transport`.
@@ -22,6 +23,7 @@ Cross-platform remote desktop. Rust core + CDRP protocol over QUIC. Desktop: Tau
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+docs/design/check/all.sh   # after a change in docs/design
 cd apps/desktop && pnpm install && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
 cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media -p crossdesk-service -p crossdesk-desktop --all-targets -- -D warnings
 cd apps/android && ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug   # needs ANDROID_HOME, ANDROID_NDK_HOME

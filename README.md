@@ -62,7 +62,7 @@ Android, iOS and release builds: see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md
 
 ## Documentation
 
-[Architecture](docs/ARCHITECTURE.md) · [CDRP protocol](docs/CDRP_PROTOCOL_SPEC.md) · [Security](docs/SECURITY.md) · [Threat model](docs/THREAT_MODEL.md) · [Coding standards](docs/CODING_STANDARDS.md) · [Testing](docs/TESTING_STRATEGY.md) · [Quality gates](docs/QUALITY_GATES.md) · [Dependencies](docs/DEPENDENCY_POLICY.md) · [Releases](docs/RELEASE_PROCESS.md) · [Definition of Done](docs/DEFINITION_OF_DONE.md) · [ADRs](docs/adr/)
+[Architecture](docs/ARCHITECTURE.md) · [CDRP protocol](docs/CDRP_PROTOCOL_SPEC.md) · [Security](docs/SECURITY.md) · [Threat model](docs/THREAT_MODEL.md) · [Coding standards](docs/CODING_STANDARDS.md) · [Testing](docs/TESTING_STRATEGY.md) · [Quality gates](docs/QUALITY_GATES.md) · [Dependencies](docs/DEPENDENCY_POLICY.md) · [Releases](docs/RELEASE_PROCESS.md) · [Definition of Done](docs/DEFINITION_OF_DONE.md) · [Design](docs/design/DESIGN.md) · [ADRs](docs/adr/)
 
 ## Licence
 
