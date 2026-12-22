@@ -20,6 +20,8 @@ lcov.info
 fuzz/target
 fuzz/corpus
 fuzz/artifacts
+docs/design/build
+__pycache__
 .claude/settings.local.json
 apps/desktop/dist
 fuzz/corpus

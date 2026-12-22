@@ -1,0 +1,376 @@
+# CrossDesk design: instructions for AI agents
+
+This file tells you how to keep, change and extend the CrossDesk design without breaking it. Read all of it before you touch a screen, a colour, a word on a screen, or the brand. It is written for any AI agent and for people.
+
+- **The design** is a clickable canvas with every screen: <https://claude.ai/artifact/A7Cy9K2wfadQcSEtgsmV6y> (private to the owner).
+- **Its source** is this folder. The canvas is built from it, so a change starts here.
+- **The apps** do not have this design yet. The owner approved it on 2026-12-22 and wants it built later, not now. Do not change app code (`apps/`, `crates/`) for the design until the owner asks for it; then follow section 9.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/` | The screens `desktop`, `session`, `phone`, `tray` and `brand_page`: the `.py` file says how it looks, the `.js` file what it does. Their parts (`parts.py`), the brand and colour rules (`brand.js`), the words they share (`words.js`), sample data (`data.js`), the list of all screens (`boards.py`) and the build (`make.py`) |
+| `check/` | The automatic checks. `check/all.sh` runs them all in about 20 seconds |
+| `build/` | The finished screens and pictures. Made by the build, not in git |
+
+Whose word counts, in this order:
+
+1. The owner's newest message.
+2. Section 2 of this file. If the owner asks for something against it, explain the risk in one sentence and ask first.
+3. The rest of this file.
+4. Your own taste. It never overrules 1 to 3.
+
+When the owner decides something that lasts (how things look, sound or behave), write it into this file in the same piece of work. A single new feature is not such a decision.
+
+## 1. What the owner decided
+
+Do not undo these, and do not ask about them again.
+
+- Minimal, driven by real data, easy to use without instructions.
+- Few borders. Things are separated by space, text size and soft fills.
+- It must look like finished software, not like a poster and not like something an AI made (section 8 has the list of signs).
+- It feels native to people who use Mac, Windows or Linux. But there is **one design for every system**, not one version per system.
+- A running session is shown calmly. No coloured bar, no large alert.
+- Connected people are **not** shown in the title bar, because several can be connected at once. They are normal rows in the list.
+- Any company can put its brand on it, at any time, with small changes. No screen may depend on one font, one colour or one logo.
+- Layout and colour follow what Apple, Google, Microsoft and Meta do in their products. From UltraViewer and VNC it keeps what people know: your ID and the field to connect are on the first screen.
+
+## 2. Rules that protect people
+
+These are the same in every brand, language and version.
+
+1. **Who is connected is always visible.** On a computer: the group "Connected now" at the top of the list, and the tray icon, which turns into the amber screen with the number of people. On a phone: a line at the bottom of every page, a small amber screen with the number at the top during a session, and a lasting notice outside the app. Calm is fine, hidden is not.
+2. **Ending a session is always one step away**: "End" beside each person, "End all" when there are several, in the tray menu, and in the phone's lasting notice.
+3. **Amber means one thing: a person is connected to this device.** It is never used for anything else and a brand cannot change it. Words always say the same beside it; only the small number during a session on a phone stands alone, and a tap on it names the people. On a frame that is itself yellow or orange the picture is turned round: a dark screen with an amber sign.
+4. **Asking for permission is never softened.** The dialog names the device, its system, ID and address, shows the code and says to decline if the codes differ. "Decline" and "Allow" have the same size. Pressing Enter must not allow by accident, so the first focus is on the title. Closing it means decline.
+5. **Seeing the screen cannot be switched off during a session**, so it is shown as "Always", not as a switch that lies.
+6. **Never claim what the app cannot know.** A saved device that is not on the network is grey. It is not "offline": it may be switched on somewhere else.
+7. **Never show or log** passwords, clipboard text or file contents.
+8. **If the other device is not the one that was saved**, say so plainly and do not offer to continue.
+9. **Licence lines stay.** On computers the About section always has the exact line "OpenH264 Video Codec provided by Cisco Systems, Inc.". While an app still uses Lucide icons, "Icons from Lucide (ISC licence)." stays too.
+
+## 3. How it looks
+
+### Layout
+
+- **Computer:** a frame (title bar 44 high, device list 240 to 288 wide) and one page beside it with a rounded top left corner. The list shows, from top to bottom: the field to connect, Connected now, This computer, On your network, Saved; at the bottom an update that is ready, help and Settings. Window 1120 by 740, never smaller than 760 by 520. The content of a page is at most 760 wide.
+- **Phone:** the same things, one page at a time. Lists are blocks on a tinted page. Sheets slide up from below.
+- **Phone held sideways, and tablets:** the same pages, at most 600 wide, in the middle. During a session the tools move to the right side, so a wide screen gets the full height.
+- **Session:** the other screen gets all the space. One toolbar, every tool with an icon **and** a word. In full screen on a computer it slides in from the top edge.
+- **Before and after a session:** one message in the middle: what happens, and one next step.
+
+### Surfaces
+
+There are four levels, each a little different in brightness: frame, page, group, control. Rows that belong together share one soft block and have a gap of 2 pixels between them. No outlines and no lines. Only things that float (menus, dialogs, notices) have a shadow.
+
+### Colours are roles
+
+Never write a colour into a screen. Write what it is for. `src/brand.js` works out every role from the company's colours and makes sure it can be read.
+
+| Role on the page | For |
+| --- | --- |
+| `c.sheet`, `c.page` | The page on a computer, dialogs and sheets; the page on a phone |
+| `c.group`, `c.card` | A block of rows on `c.sheet`; a block of rows on a phone's page |
+| `c.button` | Quiet buttons and choices |
+| `c.ink`, `c.muted`, `c.pageMuted` | Text; second lines and values; the same on a phone's page |
+| `c.fill` with `c.onFill` | The one strong button, ticks |
+| `c.link` | Text that opens something |
+| `c.lit` with `c.onLit` | Devices on the network, switches that are on, bars of a chart |
+| `c.unlit`, `c.track`, `c.rest` | Devices not seen now; switches that are off; empty days and progress |
+| `c.live` with `c.onLive` | A connected person. Always amber |
+| `c.danger` | Removing something, and problems. Not for ending a session |
+
+A text field differs from what it lies on: `c.group` on a page of the computer, in a dialog or a sheet, `c.sheet` inside a block, `c.card` on a phone's page.
+
+The frame can have any colour, even a dark one on a light page, so it has its own set: `c.f.bg`, `c.f.ink`, `c.f.muted`, `c.f.picked` (selected row), `c.f.field`, `c.f.main`, `c.f.lit`, `c.f.live` and so on. On the frame use only `c.f.…`, on the page never. One exception: a phone's page has the colour of the frame unless that is dark, so pictures directly on it take `onPage` in `phone.js`.
+
+### Text
+
+| | Computer | Phone |
+| --- | --- | --- |
+| Normal text | 14 on 20 | 16 on 22 |
+| Second line, caption | 12 on 16 | 14 on 20 |
+| Word below an icon | | 12 on 16 |
+| Title of a section | 15 on 20, bold | 14 on 20, bold |
+| Title of a page, a dialog or a message | 20 on 26, bold | 20 on 26, bold |
+| Your own ID | 24 on 32, bold | 20 on 26, bold |
+| The code to compare | 24 on 32, bold | 28 on 36, bold |
+
+No other sizes, and two weights only: 400 and 600. The text font is the one each system already uses, unless the company has its own. Titles, IDs and codes use the heading font. Numbers in columns line up (`tabular-nums`).
+
+### Sizes
+
+- Computer: rows 46 to 48 high, up to 64 with a large value; buttons 32, in the list 28; nothing to click is lower than 24.
+- Phone: rows 56 to 68 high; buttons 48, in a row 44; nothing to tap is lower than 44. Everything must also fit on a phone of 360 by 640.
+- Heights are minimums (`min-height`), so a larger font makes things grow instead of cutting them.
+- Space: 2 between rows of a group, 8 between buttons, 16 at the side of a row, 24 between sections (18 on a phone).
+- Corners come from the brand: `b.corner` for buttons, fields and list rows, `b.outer` for groups, menus and dialogs. On a phone `round`.
+
+### Pictures
+
+- The small screen is the main sign of this app. Its colour says the state: brand colour is on your network, grey is not seen now, amber is connected. Its inner sign says the system. The words beside it say the same.
+- Other icons are thin lines on a grid of 20. An icon stands alone only where everybody knows it: close, back, Settings on a phone.
+- No decoration: no emoji, gradients, illustrations or coloured dots.
+
+### Data
+
+- Show only what the app knows (section 5). No scores, no greetings, no invented numbers.
+- One chart: minutes connected per day. One colour, thin bars, a caption with the unit and the longest day, no legend, no grid. The table below holds the same facts. Pointing at a bar changes the caption.
+- A new chart needs a question it answers. Choose its form first and its colour last.
+
+### Behaviour
+
+- One click or Enter on a device opens its page; a double click connects. Typing in the field filters the list. Enter there connects to what was typed. (The canvas does not show the double click.)
+- A password is asked for only when it is needed: after nobody answered, or while waiting.
+- Settings work at once. In the app a text field saves when you leave it. There is no Save button except for a password.
+- Cancel changes nothing: a choice that led to a question goes back to what it was.
+- If something cannot be saved, the control goes back to its old state and one line in `c.danger` below it says so: "This could not be saved. Try again."
+- A forgotten device stays in the list only while it is on the network, and then it is like new.
+- An answer appears where the action was: "Copy" turns into "Copied". No messages that fly in and vanish.
+- Someone who **asks** brings the window to the front. Someone who **is connected** does not: a notice and the tray icon are enough.
+- Escape closes a menu or dialog. The system's own focus ring is never hidden.
+- Nothing moves by itself, except the bar while connecting.
+
+## 4. Words
+
+- Say what happens, in the shortest normal sentence. Sentence case. British spelling.
+- One name for one thing, everywhere:
+
+| Say | Not |
+| --- | --- |
+| Connect | start a session, remote in |
+| End session, End, End all (the device that is seen) | kick, terminate, stop hosting |
+| Disconnect (the person who controls) | close, exit |
+| Controls, Watches; Only watching (on the watcher's side) | full access, view only |
+| Let in without asking; Make it ask | trusted device; revoke, ask again |
+| Who can connect; with a password | attended and unattended access |
+| On your network; Saved | online, offline, nearby, remembered |
+| This computer, This phone | local host |
+| Forget this device | delete |
+
+- Never on a screen: host, viewer, peer, fingerprint, handshake, protocol, token.
+- A problem has a title (what happened) and one line (what to do). It does not apologise and does not blame.
+- A second line exists only if it tells something new. Delete lines that explain the obvious.
+- Three dots at the end of a button mean that a question or another window follows: "Forget this device…".
+- Time in a list: "08:40" today, "Mon" this week, "16 Dec" before that. In the log: "Today 09:14", "Yesterday 17:52", "18 Dec 16:03". Alone on a page, in full: "Today at 08:40", "Monday at 15:22", "18 December at 08:02".
+- Use the name of a device. Use its address only when there is no name.
+- The app is called `{{ b.company }}`, never "CrossDesk", also in sentences.
+
+Sentences that more than one screen shows are written once: in `src/words.js`, or at the top of `src/parts.py`.
+
+Notices drawn by the system:
+
+| When | Title | Text | Button |
+| --- | --- | --- | --- |
+| Someone asks | Karim's PC wants to connect | Open *company* to allow or decline. | |
+| Computer: someone connected | Ana's laptop is connected | It can use the mouse and keyboard. *or* It can only watch. | |
+| Computer: started at sign-in | *Company* is running | It started when you signed in. Open it from the tray. | |
+| Phone: others can reach it (stays) | Others can reach this phone | Open *company* to change who can connect. | Turn off |
+| Phone: someone is connected (stays) | Ana's laptop is connected *or* 3 connected | It can tap and type. *or* It can only watch. *or* 1 controls, 2 watch | End session *or* End all |
+| Phone: Android stopped it | Nobody can connect any more | Android stopped sharing this screen. Open *company* to turn it on again. | |
+
+Two messages have no screen on the canvas: without a network the row of the own address says "No network", and an app that cannot start says "*Company* could not start. Open it again. If this keeps happening, install it again."
+
+## 5. The screens and their data
+
+`src/boards.py` lists every screen with the state it shows. Each app has all its states inside, so a screen is only an app plus some values.
+
+| App | Screens |
+| --- | --- |
+| `desktop` (Main) | This computer; another computer; first start; finding; cannot be shared; someone asks; one, several, and files during a visit; let in without asking; password; forget; activity; settings |
+| `session` | All 16 messages before and after a session; live; view, keys, files; only watching; a phone; full screen |
+| `phone` | The same for Android, on pages and sheets, and a session held sideways. For iPhone without ID, visitors and activity, because an iPhone cannot be shared |
+| `tray` | What the system shows while the app is closed: tray menu and notice on a computer, the notices on a phone |
+| `brand_page` | Where a company sets its brand and sees the result |
+
+Not every state has its own board. The switches in the canvas's panel show the rest: "state" (session window) and "screen" (phone) go through all messages, "people" from 0 to 4 visitors, and every screen has "brand" and "dark".
+
+Where the shown facts come from in today's app:
+
+| On the screen | From |
+| --- | --- |
+| Own ID, name, system, address | `Overview`. With several addresses, one row each. On a phone the address is in Settings |
+| On your network | `NearbyDevice` |
+| Saved, last time you connected | `SavedHost` that is not in `NearbyDevice`; `lastConnectedUnix` |
+| Let in without asking | `TrustedDevice`: permissions, last seen |
+| Connected now (4 at most) | `HostSession` |
+| Visits, chart, activity | The last 200 `AuditRecord`s. A visit is a "Session started" and the next "Session ended" of the same device. The log only covers visits **to** this device |
+| Files | `Transfer` |
+| During a session | `ViewerSessionInfo` |
+
+"Who can connect" is one choice made of three settings:
+
+| Choice | Hosting | People may ask | Password set |
+| --- | --- | --- | --- |
+| Anyone I allow | on | yes | no |
+| Anyone I allow, or with a password | on | yes | yes |
+| Only with a password | on | no | yes |
+| Nobody | off | | |
+
+Hosting on, nobody may ask and no password set is possible in old settings: show "Only with a password" and say in the password row that none is set yet.
+
+On Android every choice but "Nobody" makes Android ask its own question. If the person says no, the choice goes back to "Nobody" and the page says so. The same happens without a question after a restart of the phone, or when Android stops the sharing.
+
+The messages before and after a session (`NOTES` in `src/words.js`) and their reasons in the core: `noanswer` ConsentTimedOut, `declined` ConsentDenied, `password` AuthenticationFailed, `toomany` TooManyAttempts, `unreachable` Unreachable, `noscreen` ScreenUnavailable, `version` VersionMismatch, `removed` DeviceRevoked, `different` HostIdentityChanged, `notproven` HostNotVerified, `failed` ProtocolViolation, `ended` ended here, `endedthere` HostDisconnected, `lost` NetworkLost.
+
+## 6. The brand of a company
+
+A company fills in one small file. Only the name is required.
+
+```json
+{
+  "name": "Fennick Logistics",
+  "logo": "fennick.svg",
+  "color": "#F06A1D",
+  "frame": "#1E2B33",
+  "corners": 2,
+  "font": "Barlow",
+  "headingFont": "Barlow Condensed",
+  "help": "Depot IT, 0113 496 0021",
+  "privacy": "fennick.example/privacy",
+  "can": "both"
+}
+```
+
+| Value | Without it | Notes |
+| --- | --- | --- |
+| `logo` | The name alone | A one-colour symbol shown beside the name, or a wide logo that replaces both. The tray shows the symbol; without one, a plain small screen |
+| `color` | CrossDesk's | Any colour, also very light or very dark |
+| `frame` | `light` | `light`, `grey`, `color` (the main colour) or any colour |
+| `corners` | 6 | 0 to 16 |
+| `font`, `headingFont` | Each system's own | The company needs the licence for its font |
+| `help`, `privacy` | Not shown | One line; an address |
+| `can` | `both` | `connect`: only connect to others, so nothing about visitors is shown. `help`: only get help, so there is no field and no list of devices |
+
+What every brand shares: section 2, the layout and the words.
+
+- **To change how CrossDesk itself looks,** change its entry in `COMPANIES` in `src/brand.js`. Nothing else.
+- **Never solve a brand problem in a screen.** If a colour looks wrong, improve the rule in `src/brand.js`, so that every company gets the better result.
+- **Orange, gold and yellow** brands get other colours for their device screens (`looksLikeLive`), so that amber still stands apart.
+- **To try a company:** use the brand page on the canvas. To keep it, add it to `COMPANIES` in `src/brand.js`, its name to `BRANDS` and a new font to `FONTS` in `src/parts.py`. If the check then says that `Brand` is too high for its frame, raise the last number in `src/brand_page.py`.
+- **The five example companies are invented** and extreme on purpose: a dark frame, a serif font, square corners, a very light colour, a very long name. Keep them for the checks. Do not put a real company's logo there without its permission.
+- **To add a new brand value:** give it a default that keeps every brand as it is, add it to `brandOf`, to the brand page and its file, to the table above, and to one example company.
+- **What a brand file cannot change:** what the system shows outside the app. The app's name, icon, installer, app ID, signing and update address need one build per company.
+- The symbol on the screens is a one-colour version of the current CrossDesk icon. The icon files of the apps are unchanged.
+
+## 7. How to change the design
+
+| The owner wants | Change |
+| --- | --- |
+| Another look for CrossDesk itself, or a company's brand | Section 6. No screen changes |
+| Other words | The text in `src/`, everywhere it says the same, and the table in section 4 |
+| Everything calmer, larger or closer together | The shared styles and parts in `src/parts.py` and at the top of `src/phone.py`, and the sizes in section 3. Not screen by screen |
+| A new fact, button or screen | "A new kind of data" and "A new screen" below |
+| A screen less | Its line in `BOARDS` and its name in `PAGES`; take its file off the canvas |
+| "This looks bad", without a reason | Look at the picture, compare it with section 1 and the list of signs in section 8, say in one sentence what you think is meant, change it, and show before and after |
+| The design in the real app | Section 9 |
+
+1. **Understand.** Read the owner's message again. Change what was asked, everywhere it applies, and nothing else. Do not ask what this file already answers. If you find another mistake on the way, fix it when it breaks section 2 or is on the screen you are changing; otherwise only tell the owner.
+2. **Look for hand edits.** The owner can edit the canvas directly. Ask for its live version (`get_artifact`). If it is the one noted below, nobody did. If it is another one, compare. The number can also change without an edit, and then the comparison prints nothing. Save the canvas's files (`list_files`, then `read_file` with `paths`) into a folder, and compare them with the last commit:
+
+   ```bash
+   sent=$(mktemp -d) && git archive HEAD docs/design | tar -x -C "$sent"
+   python3 "$sent/docs/design/src/make.py"
+   diff -r FOLDER_WITH_THE_CANVAS_FILES "$sent/docs/design/build"
+   ```
+
+   What differs in more than spaces, order or quotes is the owner's: put it into `src/` first. Never overwrite it.
+3. **Change the source.** Use the parts in `src/parts.py` and `src/phone.py` before you write new HTML. If a pattern or a sentence appears a second time, make it a part. `$name` is filled in by the build, `{{ name }}` by the screen's `.js` file. An element can use `onClick`, `onChange`, `onSubmit`, `onMouseEnter` and `onMouseLeave`.
+4. **Format and check.** The last command must end with "All checks passed."
+
+   ```bash
+   black -q -l 100 docs/design
+   npx --yes prettier@3 --print-width 100 --write "docs/design/{src,check}/*.js"
+   docs/design/check/all.sh
+   ```
+
+5. **Look** at every screen you changed, in every brand, light and dark. This puts them into `docs/design/build/pictures/` (every build empties that folder):
+
+   ```bash
+   node docs/design/check/render.js Computer --brands
+   ```
+
+   Then go through section 8.
+6. **Update the canvas** (below) and look at it there. The checks use a simple stand-in for the program that shows the canvas, so they are not the last word.
+7. **Write it down.** Update this file when a rule, a screen, a word or a brand value changed, and `.claude/memory/PROGRESS.md`. Commit with a Conventional Commit such as `docs(design): …`. Do not commit `build/`.
+8. **Tell the owner** what changed on the screens in plain words, show pictures, and name what is not checked or not possible yet.
+
+**A new screen:** first ask whether a row or a state of an existing page is enough. If not: add the state to the app (`.py` for how it looks, `.js` for its values), one line to `BOARDS` and its name to `PAGES` in `src/boards.py`, and its steps to `check/clicks.js`. Do computer, Android and iPhone together. If one is left out, say why in a comment beside the line in `BOARDS`.
+
+**A new kind of data:** first find where the app gets it, and add it to the table in section 5. If the app does not have it, draw it only when the owner asked for it, add it to "cannot do yet" in section 9, and tell the owner that the app has to learn it first.
+
+**Updating the canvas with Claude's artifact tools:** the slug is `49c0160a-48ec-4d2c-a56a-bda5c37a42ea`. Never create a second canvas. **On it now: version `1797944486-f4b5`, built from the sources in this commit.** Write the new version here each time and commit the sources in the same piece of work, so that the canvas and the last commit always show the same. To update it, get the current version with `get_artifact`, then call `publish_files` once with `mode: "patch"`, that `base_version`, and every changed file of `build/` as `project/<file name>`, `canvas.json` included. Files of removed screens go into `remove`. If it is refused because it "would undo recent changes": when the live version is still the one you sent last, those lines are your own, so send it again with `!` after the version. Otherwise somebody else changed the files: read them again and go back to step 2. To see the canvas as the owner does, use the `artifact-emulator` skill. The canvas stays private; only the owner shares it.
+
+## 8. The checks
+
+| Command | Finds |
+| --- | --- |
+| `check/rules.py` | In the sources: fixed colours, fonts, text sizes, weights or company names; lines; capital letters; hidden focus; a company or font that is not listed |
+| `check/contrast.js` | Pairs of colour roles that cannot be told apart, in 1,206 brands, light and dark |
+| `check/render.js` | On the finished screens: text that cannot be read, is cut or does not fit; buttons that are too small; fields that cannot be seen; missing values; technical words; the wrong company name. With `--brands` in every brand (and for a company that gave only its name), light and dark. With `--small` in the smallest window and on a small phone, with `--long` also with names of 64 characters |
+| `check/clicks.js` | The same after every click of about 50 small stories, and buttons, choices and fields that do not do what they should. Change its steps when you change what a screen does |
+
+They cannot see whether something is beautiful, clear or true. They also do not test a screen reader, text made larger in the system, or a language other than English. Nobody has tested these three yet.
+
+If a check fails, fix the design. Do not loosen the check, and do not add an exception, without the owner's yes.
+
+By eye, for every screen you changed:
+
+- [ ] Is it clear within a few seconds what this is and what to do?
+- [ ] Is there exactly one strong button, and is it the most likely next step?
+- [ ] Could a line of text, an icon, a box or a colour go without losing anything? Then remove it.
+- [ ] Is every fact real, and does the same thing have the same name everywhere?
+- [ ] Is "Connected now" easy to see and still calm, with one person and with four?
+- [ ] Does it work in dark mode, with a dark frame, and with a long company name?
+- [ ] Can it be used with the keyboard alone, and does every field have a name?
+- [ ] On a phone: does it also work held sideways?
+
+Signs of AI-made design. If you see one, redo it:
+
+- purple or blue gradients, cream paper with a serif font, near-black with one neon colour
+- everything in cards with the same corners and shadow; coloured bars at the side of a card
+- small capitals above titles, dots or arrows between words, "Label: slogan" headings
+- pills and badges everywhere, dots that blink, icons beside every word
+- giant numbers without a reason, texts that praise the product, invented statistics
+- the same weight for everything, so nothing leads the eye
+
+## 9. Taking it into the apps
+
+Only when the owner asks for it. ADR-012 already decided how: the apps keep their native screens, and everything that is not layout lives in the core.
+
+1. **Brand and colours first.** Move the rules of `src/brand.js` into the core: read the brand file, apply the defaults, work out the roles for light and dark. Test it with the same brands as `check/contrast.js`; both must give the same colours. The apps then only read roles. Today the colours are written in `apps/desktop/src/styles/app.css`, `ui/Theme.kt` and `UI/Theme.swift`, and the name "CrossDesk" is typed in more than 80 files.
+2. **Words** come from the core, as in section 4.
+3. **Screens**, one at a time, each finished on every platform: the list with Connected now, the pages, asking for permission, the session window, settings and activity, tray and notices, phones.
+4. Keep the rules of `.claude/CLAUDE.md`: domain without I/O, permission checks on the host, no secrets in logs.
+
+A component library may be used, but its look must come from the roles.
+
+What the screens show and the app cannot do yet:
+
+| On the screen | Missing in the app |
+| --- | --- |
+| Everything in section 6 | There is no brand file |
+| Connecting to a **name** | `resolve_target` finds IDs and addresses only. If two devices have the same name, show both and let the person choose |
+| "since 09:14" | `HostSession` has no start time |
+| Columns of the activity page | A log entry is one sentence. The name, what was allowed, how and from where are needed as separate values |
+| "Cancel" while a file is sent | The core cannot stop a transfer |
+| "Update ready" in the list | The app looks for updates only when someone presses the button in Settings |
+| Tray: end one person's session, amber screen with a number | Today there is only "End all remote sessions" and one icon |
+| Calm start of a visit | Today the main window comes to the front each time someone connects |
+| Several people on one Android phone | It can show its screen to one at a time (`ScreenShareService`: `inUse`). The next one is told that it cannot share its screen |
+| "End session" in the phone's lasting notice | Today it has "Stop sharing", which also stops others from connecting |
+
+Already possible, needs only new screens: connected people on every page of the phone and during its session (today it even hides the phone's status bar then), typing the password while waiting (a new attempt with the password replaces the waiting one), minutes per day, visits of one device, quality on phones.
+
+Not drawn, because the app cannot do it: a phone that sends a file to a visitor, being connected to an iPhone, a button inside a notice on a computer. "Connect before anyone signs in" exists only on Windows, so only Windows shows it.
+
+## 10. Where it comes from
+
+Read these again when a new kind of screen is needed, and look at real products before you invent something.
+
+- Windows: [typography](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography), [list and details](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/list-details), [settings pages](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)
+- Apple: [branding](https://developer.apple.com/design/human-interface-guidelines/branding), [colour](https://developer.apple.com/design/human-interface-guidelines/color), [typography](https://developer.apple.com/design/human-interface-guidelines/typography)
+- GNOME: [boxed lists](https://developer.gnome.org/hig/patterns/containers/boxed-lists.html), [sidebars](https://developer.gnome.org/hig/patterns/nav/sidebars.html)
+- Google: [colour roles](https://developer.android.com/design/ui/mobile/guides/styles/color), [Google Account redesign](https://9to5google.com/2025/07/16/google-account-expressive-redesign/)
+- Accessibility: [size of targets, WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
+- Remote desktop apps: [UltraViewer](https://www.ultraviewer.net/EN/200000124-ultraviewer-remote-desktop-software-5-important-features.html), [UltraVNC viewer](https://uvnc.com/docs/ultravnc-viewer/71-ultravnc-viewer-gui.html), [VNC Viewer](https://magazine.raspberrypi.com/articles/vnc-raspberry-pi), [AnyDesk custom clients](https://support.anydesk.com/docs/create-custom-client)
+- [Signs of AI-made design](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design)
