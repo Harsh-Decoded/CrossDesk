@@ -44,7 +44,7 @@ cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media -p cr
 Fuzz the network parsers:
 
 ```bash
-cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60
+cd fuzz && cargo +nightly fuzz run -O --target x86_64-unknown-linux-gnu wire_messages -- -max_total_time=60
 ```
 
 Run the host scenarios against a real GNOME desktop without a screen (the Wayland portal, and the desktop app as host): see [Headless GNOME](TESTING_STRATEGY.md#headless-gnome).

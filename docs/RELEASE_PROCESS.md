@@ -61,7 +61,7 @@ While the repository is private:
 
 ## Cutting a release
 
-1. Set the same version in the five files above.
+1. Set the same version in the five files above, then refresh both lockfiles: `cargo update -w` and `cargo update -w --manifest-path fuzz/Cargo.toml` (the fuzz targets are a workspace of their own).
 2. Run the manual checklist in [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 3. Start the Release workflow, either way:
    - GitHub → **Actions** → **Release** → **Run workflow**, choose the branch, enter the version (for example `1.2.3`). The workflow creates the tag. GitHub lists only workflows that exist on the **default branch**: if Release is missing (for example while `main` is empty), make the branch that has `release.yml` the default (Settings → General → Default branch), run it, then switch back.

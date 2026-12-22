@@ -25,7 +25,7 @@ cargo test --workspace
 cd apps/desktop && pnpm install && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
 cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media -p crossdesk-service -p crossdesk-desktop --all-targets -- -D warnings
 cd apps/android && ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug   # needs ANDROID_HOME, ANDROID_NDK_HOME
-cd fuzz && cargo +nightly fuzz run -O wire_messages -- -max_total_time=60
+cd fuzz && cargo +nightly fuzz run -O --target x86_64-unknown-linux-gnu wire_messages -- -max_total_time=60
 xvfb-run -a cargo test -p cdrp-platform --lib -- --ignored   # X11 adapter test
 scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored   # packages: docs/TESTING_STRATEGY.md
 (cd apps/desktop && pnpm build) && cargo build -p crossdesk-desktop --features tauri/custom-protocol && cargo build -p cdrp-ffi --example phone
