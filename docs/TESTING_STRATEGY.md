@@ -86,6 +86,22 @@ Run on real machines with the release build.
 - [ ] Two computers that show each other: one hears, the other says why it does not
 - [ ] A device that was let in without asking before 1.5.0, and an old password: no "Sound" until it is allowed again
 
+**Sound on phones** (Android 10, 11, one newer, and 17; iPhone; ADR-022). Nobody has tried it on a phone yet
+- [ ] Android, Settings → "Share the sound": Android asks about audio or the microphone. "No": the switch goes back, the page says why, and its button opens the settings of the app. Allow it there and come back: the switch is on
+- [ ] Then connect from a computer and play a video on the phone (a browser, a music app, a game): it is heard, without cracks, and fits the lips. Speak beside the phone: nothing of it is heard
+- [ ] An app that refuses (Netflix), a phone call and the ringtone: the visitor hears nothing, and the session goes on
+- [ ] Android 11: open other apps while the sound is shared. Is it still heard?
+- [ ] "Only this time" in Android's question: use other apps for some minutes while nobody is connected, then open CrossDesk again: "Share the sound" is off and the page says why
+- [ ] Android 17: switch on "Share the sound", then turn sharing on: the question for the screen offers the sound too. The same in the other order, with sharing on already: note what happens
+- [ ] Android, the question of a visitor and the window for a password: the tick for hearing is there only while "Share the sound" is on
+- [ ] A phone that listens to a computer: More → "Sound" off and on, several times. The volume keys change it. Headphones and a Bluetooth speaker: the sound follows when they come. When they go, the loudspeaker stays quiet and "Sound" is off
+- [ ] A call comes in while the phone listens: silence during the call, and the sound is back by itself after it. The same with an alarm
+- [ ] Start music in another app, and come back: "Sound" is off on Android. Music that played before the session goes on after the session on an iPhone
+- [ ] Leave the app, or lock the phone: silence at once. Come back: the sound is there again
+- [ ] An iPhone with its switch on silent: the other device is heard, as in a video app
+- [ ] The delay on a phone, with a video that shows somebody speaking. With Bluetooth headphones it is larger: note how much
+- [ ] A phone and a computer that show each other: one hears, the other says why it does not
+
 **Windows 10 and 11**
 - [ ] The title bar: Close is red under the mouse. The button beside it shows two windows and says "Restore" while the window is maximised: with the button, a double click on the bar, Win+Up, and dragging the window to the top edge. The same in a session window
 - [ ] Close the main window, move the mouse away, and open it from the tray: Close is not red

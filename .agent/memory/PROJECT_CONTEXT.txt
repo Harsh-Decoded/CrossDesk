@@ -4,7 +4,7 @@ Last updated: 2026-12-23
 
 WHAT IT IS
   CrossDesk is a remote desktop app for the local network: see and control one device from
-  another, with clipboard and file transfer, and sound (built for computers, not yet in a release).
+  another, with clipboard and file transfer, and sound (not yet in a release).
   Windows, Linux and Android can be controlled and can control others. iOS can only control others,
   because Apple does not allow the rest.
   For people who want to reach their own devices, or help someone, without accounts or a cloud.

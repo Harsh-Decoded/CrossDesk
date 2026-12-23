@@ -181,3 +181,7 @@
 - WASAPI loopback records what all users of a Windows PC play, also after "Switch user". Ask Windows whether the own session is the active one.
 - A rule about rights in a page protects only that page. The phones save what the core offers them, so the core must check.
 - Test the network with a relay that carries only so many kilobits per second and one that stops for seconds. On the local computer everything is fast enough.
+- iOS: several calls of `AVAudioEngine` and its player node end the app with an Objective-C exception that Swift cannot catch. `AudioQueue` returns error codes for the same work.
+- UniFFI: let every function of a trait that the app implements return a `Result`, with an error made from `UnexpectedUniFFICallbackError`. Otherwise an exception in Kotlin or Swift is a panic in the core.
+- Android: the permission `RECORD_AUDIO` can go away without a word ("Only this time", or in Android's settings). Look at it each time the app comes to the front.
+- Android 17: `MediaProjectionConfig` decides whether the screen is shared with its sound. Without `setAudioRequested(true)` a recording of what other apps play may fail.

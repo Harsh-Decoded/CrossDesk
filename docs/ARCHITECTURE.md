@@ -41,8 +41,8 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | `VideoSourceFactory`, `VideoSource` | Encoded frames of one monitor | Capture + Cisco OpenH264, fetched by the installer or on first use (desktop), MediaProjection + MediaCodec (Android) |
 | `InputInjector` | Inject mouse, keys and text | SendInput, XTEST, RemoteDesktop portal, Android accessibility |
 | `ClipboardPort` | Read and write clipboard text | arboard, Android and iOS bridges |
-| `SoundRecorder` | What the device plays, never a microphone | PipeWire, WASAPI loopback |
-| `SoundPlayer` | Play the sound of another device on the standard output | PipeWire, WASAPI |
+| `SoundRecorder` | What the device plays, never a microphone | PipeWire, WASAPI loopback, AudioPlaybackCapture (Android, through `SoundSource` in `cdrp-ffi`) |
+| `SoundPlayer` | Play the sound of another device on the standard output | PipeWire, WASAPI, AudioTrack and AudioQueue (Android and iOS, through `SoundOutput` in `cdrp-ffi`) |
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |
 | `DownloadStore` | Where received files are written | `FolderDownloadStore` |
 | `AuditLog` | Security events | `JsonlAuditLog` |
@@ -77,5 +77,5 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 - Phones keep one connection at a time. The rule lives in `cdrp-ffi` (`viewer.rs`): a new connection or `disconnect` ends the one before, and its screen hears nothing more. On the desktop each session window owns its connection and cancels it when closed.
 - All viewers of a shared Wayland screen use one PipeWire stream (`linux/pipewire_capture.rs`), because the desktop tells the shape of the mouse pointer only once. Every stream has a PipeWire connection of its own. As long as nobody hides the pointer, the desktop draws it. After that the desktop tells it apart from the picture, and each viewer's thread draws it into its own copy, or leaves it out (ADR-018).
 - Up to four people see one Android phone. The phone captures and encodes its screen once, and `cdrp-ffi` (`shared_screen.rs`) hands every frame to each of them.
-- A device records its sound once, on one blocking thread, for everybody who listens (`host/recording.rs`). It goes on for half a second after the last listener left. Each viewer plays on a blocking thread that runs only while there is something to hear. The callbacks of the sound card take their data from `SoundBuffer`, which never waits for the network.
+- A device records its sound once, on one blocking thread, for everybody who listens (`host/recording.rs`). It goes on for half a second after the last listener left. Each viewer plays on a blocking thread that runs only while there is something to hear. The callbacks of the sound card take their data from `SoundBuffer`, which never waits for the network. On phones that thread asks the app for each 10 ms (`cdrp-ffi/src/sound.rs`, ADR-022).
 - Capture and encoding run on a dedicated thread per session that keeps only the newest frame, so a slow network gets fewer frames. The ones that are already encoded wait in the QUIC stream (up to 1.25 MB) and come late (ADR-019).
