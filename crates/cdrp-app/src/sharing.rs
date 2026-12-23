@@ -110,7 +110,7 @@ impl App {
 
     /// Lets others connect again, if that was chosen before the app was closed.
     pub fn resume_sharing(&self) {
-        let changing = self.changing();
+        let changing = self.settings.changing();
         let settings = self.settings();
         if !settings.hosting_enabled || self.host().is_none() || self.is_reachable() {
             return;

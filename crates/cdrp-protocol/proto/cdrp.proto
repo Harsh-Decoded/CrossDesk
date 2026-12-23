@@ -56,6 +56,7 @@ message ControlMessage {
     Ping ping = 12;
     Pong pong = 13;
     Goodbye goodbye = 14;
+    ShowPointer show_pointer = 15;
   }
 }
 
@@ -122,6 +123,8 @@ message SessionStarted {
   repeated Monitor monitors = 2;
   uint32 active_monitor = 3;
   uint32 permissions = 4;
+  // The host understands ShowPointer. Versions up to 1.4.0 do not, and end the session.
+  bool can_hide_pointer = 5;
 }
 
 message ClipboardUpdate {
@@ -138,6 +141,11 @@ message VideoQuality {
 }
 
 message RequestKeyframe {}
+
+// Whether the host's own mouse pointer is in the picture. It is until the viewer asks otherwise.
+message ShowPointer {
+  bool shown = 1;
+}
 
 message PermissionsUpdate {
   uint32 permissions = 1;

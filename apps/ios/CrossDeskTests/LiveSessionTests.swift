@@ -70,6 +70,15 @@ final class LiveSessionTests: XCTestCase {
         XCTAssertEqual(live(FakeSession(.computer)).input.mode, .touch)
     }
 
+    func testTheOtherPointerCanBeHidden() {
+        let live = live(FakeSession(.computer))
+        XCTAssertEqual(live.showsPointer, true)
+        live.showPointer(false)
+        XCTAssertEqual(live.showsPointer, false)
+        XCTAssertEqual(core.pointers, [false])
+        XCTAssertNil(self.live(FakeSession(.phone)).showsPointer, "a phone has no pointer")
+    }
+
     func testTheChoicesOfMoreReachTheOtherDevice() {
         let session = FakeSession(.computer)
         let live = live(session)

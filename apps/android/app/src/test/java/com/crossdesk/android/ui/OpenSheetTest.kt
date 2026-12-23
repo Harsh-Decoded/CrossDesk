@@ -1,5 +1,6 @@
 package com.crossdesk.android.ui
 
+import com.crossdesk.android.FakeCore
 import com.crossdesk.android.note
 import com.crossdesk.android.overview
 import com.crossdesk.android.person
@@ -17,7 +18,7 @@ import uniffi.crossdesk_ffi.NoteKind
 
 class OpenSheetTest {
     private val someone = overview(persons = listOf(person("s1", "AAAA")))
-    private val live = SessionView.Live(LiveSession(FakeSession(), PictureFeed(), InputModeChoice(InputMode.MOUSE) {}))
+    private val live = SessionView.Live(LiveSession(FakeCore(), FakeSession(), PictureFeed(), InputModeChoice(InputMode.MOUSE) {}))
     private val ended = SessionView.Message(Target("AAAA", "Front desk", "windows"), note(NoteKind.ENDED_THERE, "Session ended"))
 
     @Test

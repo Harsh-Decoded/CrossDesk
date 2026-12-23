@@ -345,6 +345,8 @@ export interface RemoteScreen {
   screens: { id: number; label: string }[];
   /** The ID of the screen that a session shows at the start. */
   firstScreen: number | null;
+  /** Whether its mouse pointer is seen. `null` when that cannot be chosen there. */
+  showsPointer: boolean | null;
   keys: KeyAction[];
   buttons: KeyAction[];
 }

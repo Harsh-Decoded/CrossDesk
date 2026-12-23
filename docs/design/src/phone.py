@@ -951,6 +951,11 @@ def more_tools():
             row(words("Screen"), drop_down("Screen", "monitor", "pickMonitor", "monitors")),
             shown=True,
         ),
+        when(
+            "mayHidePointer",
+            switch("on.theirPointer", "Show the other mouse pointer", big=True),
+            shown=True,
+        ),
     ).replace("{{ c.card }}", "{{ c.group }}")
     return sheet(
         "moreOpen",

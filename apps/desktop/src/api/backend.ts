@@ -70,6 +70,8 @@ export interface Backend {
   pressKeys(codes: number[]): Promise<void>;
   setQuality(quality: Quality): Promise<void>;
   selectScreen(screenId: number): Promise<void>;
+  /** Later sessions start like that, too. */
+  showPointer(shown: boolean): Promise<void>;
   requestKeyframe(): Promise<void>;
   shareClipboard(on: boolean): Promise<void>;
   sendFileToDevice(path: string): Promise<void>;

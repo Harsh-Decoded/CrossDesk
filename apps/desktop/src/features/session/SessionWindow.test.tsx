@@ -386,6 +386,49 @@ describe("during a session", () => {
     expect(backend.selectScreen).toHaveBeenCalledWith(2);
   });
 
+  it("hides the other mouse pointer and shows it again", async () => {
+    const { backend, user } = await open();
+    const choice = (name: string) => {
+      const group = within(screen.getByRole("group", { name: "Other mouse pointer" }));
+      return group.getByRole("menuitemradio", { name });
+    };
+    await user.click(button("View"));
+    expect(choice("Show")).toBeChecked();
+    await user.click(choice("Hide"));
+    expect(backend.showPointer).toHaveBeenLastCalledWith(false);
+    await user.click(button("View"));
+    expect(choice("Hide")).toBeChecked();
+    expect(choice("Show")).not.toBeChecked();
+    await user.click(choice("Show"));
+    expect(backend.showPointer).toHaveBeenLastCalledWith(true);
+  });
+
+  it.each(["watching", "phone"])("does not offer to hide a mouse pointer (%s)", async (remote) => {
+    const { user } = await open({ remote });
+    await user.click(button("View"));
+    expect(screen.getByRole("group", { name: "Quality" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Other mouse pointer" })).not.toBeInTheDocument();
+  });
+
+  it("offers no pointer to hide once control is taken away", async () => {
+    const { tell, user } = await open();
+    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    await user.click(button("View"));
+    expect(screen.queryByRole("group", { name: "Other mouse pointer" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the keyboard in the menu when the chosen entry disappears", async () => {
+    const { backend, tell, user } = await open();
+    await user.click(button("View"));
+    await user.keyboard("{End}");
+    expect(screen.getByRole("menuitemradio", { name: "Hide" })).toHaveFocus();
+    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    expect(screen.getByRole("menuitemradio", { name: "Fit to window" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(backend.sendInput).not.toHaveBeenCalled();
+  });
+
   it("ticks the screen that the other device shows first", async () => {
     const { backend, user } = await open({ note: "noAnswer" });
     const { backend: other } = createSampleCore();

@@ -145,6 +145,8 @@ const PHONE_KEYS = {
   "Power menu": "",
 };
 const QUALITIES = ["Smooth motion", "Balanced", "Sharp text"];
+// The mouse pointer of the computer that is seen. A phone has none, and who only watches needs it.
+const THEIR_POINTER = "Other mouse pointer";
 
 // ---------------------------------------------------------------- access, activity and settings
 

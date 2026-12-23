@@ -1,5 +1,6 @@
 package com.crossdesk.android.viewer
 
+import com.crossdesk.android.FakeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,9 +9,10 @@ import uniffi.crossdesk_ffi.FfiInputEvent
 import uniffi.crossdesk_ffi.Quality
 
 class LiveSessionTest {
+    private val core = FakeCore()
     private val session = FakeSession()
     private val saved = mutableListOf<InputMode>()
-    private val live = LiveSession(session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it })
+    private val live = LiveSession(core, session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it })
 
     @Test
     fun startsWithTheMainScreenAndTheSharedClipboard() {
@@ -31,6 +33,16 @@ class LiveSessionTest {
         assertEquals(listOf("quality SHARP", "screen 3", "clipboard false"), session.calls)
         assertEquals(3u, live.tools.value.screenId)
         assertFalse(live.tools.value.sharesClipboard)
+    }
+
+    @Test
+    fun hidesTheOtherPointerNowAndInLaterSessions() {
+        assertEquals(true, live.tools.value.showsPointer)
+
+        live.showPointer(false)
+
+        assertEquals(listOf("pointer false"), core.calls)
+        assertEquals(false, live.tools.value.showsPointer)
     }
 
     @Test

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cdrp_app::{ConnectFailure, Connected};
 use cdrp_application::CancellationToken;
+use cdrp_application::viewer::ViewerSession;
 use cdrp_domain::InputEvent;
 use cdrp_presentation::{Note, Quality, RemoteScreen};
 use tokio::runtime::Handle;
@@ -37,6 +38,10 @@ pub struct RemoteSession {
 impl RemoteSession {
     pub(crate) fn new(connected: Connected, runtime: Handle) -> Self {
         Self { connected, runtime }
+    }
+
+    pub(crate) fn connection(&self) -> &ViewerSession {
+        &self.connected.session
     }
 }
 

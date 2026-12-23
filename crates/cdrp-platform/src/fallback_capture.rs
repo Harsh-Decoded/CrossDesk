@@ -82,6 +82,16 @@ impl ScreenCapture for FallbackCapture {
     fn stop(&mut self) {
         self.active().stop();
     }
+
+    /// Asked before the first start, when nobody knows yet whether the preferred one works.
+    fn can_hide_pointer(&self) -> bool {
+        self.preferred.can_hide_pointer()
+    }
+
+    /// The fallback never draws the pointer.
+    fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        self.preferred.show_pointer(shown)
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +135,9 @@ mod tests {
             }))
         }
         fn stop(&mut self) {}
+        fn show_pointer(&mut self, _shown: bool) -> Result<(), MediaError> {
+            Err(MediaError::CaptureUnavailable("refused".into()))
+        }
     }
 
     #[test]
@@ -140,6 +153,15 @@ mod tests {
         let mut capture = FallbackCapture::new(Fake::boxed(true), Fake::boxed(false));
         capture.start(3).unwrap();
         assert!(capture.using_fallback);
+        assert!(capture.next_frame(Duration::ZERO).unwrap().is_some());
+    }
+
+    #[test]
+    fn stays_with_the_preferred_capture_when_the_pointer_cannot_be_hidden() {
+        let mut capture = FallbackCapture::new(Fake::boxed(false), Fake::boxed(true));
+        capture.start(3).unwrap();
+        assert!(capture.show_pointer(false).is_err());
+        assert!(!capture.using_fallback);
         assert!(capture.next_frame(Duration::ZERO).unwrap().is_some());
     }
 

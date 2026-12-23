@@ -44,6 +44,7 @@ pub use sign_in::SignInService;
 use downloads::Downloads;
 use files::Files;
 use known_devices::Nearby;
+use settings::KeptSettings;
 use sharing::{Door, Host};
 
 /// What an app is told while it runs.
@@ -81,10 +82,7 @@ pub struct App {
     presenter: Arc<Presenter>,
     listener: Arc<dyn AppListener>,
     runtime: Handle,
-    settings_store: SettingsStore,
-    settings: Mutex<AppSettings>,
-    /// See [`Self::changing`].
-    changing: Mutex<()>,
+    settings: Arc<KeptSettings>,
     sign_in_service: Option<Arc<dyn SignInService>>,
     identity: DeviceIdentity,
     clipboard: Option<Arc<dyn ClipboardPort>>,
@@ -158,8 +156,7 @@ impl App {
             audit: Arc::new(JsonlAuditLog::new(paths.audit_log_file())),
             nearby: Arc::new(Nearby::new(identity.fingerprint())),
             trust: Arc::new(trust),
-            settings: Mutex::new(settings),
-            changing: Mutex::default(),
+            settings: Arc::new(KeptSettings::new(settings_store, settings)),
             sign_in_service,
             host: Mutex::new(None),
             door: Mutex::default(),
@@ -170,7 +167,6 @@ impl App {
             presenter,
             listener,
             runtime,
-            settings_store,
             identity,
             clipboard,
             downloads,
@@ -204,10 +200,7 @@ impl App {
     }
 
     pub fn settings(&self) -> AppSettings {
-        match self.settings.lock() {
-            Ok(settings) => settings.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        }
+        self.settings.now()
     }
 
     pub(crate) fn trusted_devices(&self) -> Vec<TrustedDevice> {
