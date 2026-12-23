@@ -26,8 +26,33 @@ class Typing(
 
     fun backspace() = keys.press(KeyMap.BACKSPACE)
 
-    /** A key of a real keyboard goes down or up. */
-    fun move(
+    /**
+     * A key of a real keyboard goes down or up. The answer is no if this is nothing for the other device now.
+     * Plain text is such a case: the text field makes it out of the keys, with accents and other scripts.
+     */
+    fun handle(key: HardwareKey): Boolean {
+        val evdev = KeyMap.toEvdev(key.code) ?: return false
+        return if (key.isDown) press(evdev, key) else release(evdev)
+    }
+
+    private fun press(
+        evdev: Int,
+        key: HardwareKey,
+    ): Boolean {
+        val isRightAltHeld = KeyMap.ALT_RIGHT in pressed && ModifierKey.ALT.evdev !in pressed
+        if (key.isText(isRightAltHeld)) return false
+        if (keys.hasHeldModifiers && !KeyMap.isModifier(evdev)) keys.press(evdev) else move(evdev, isDown = true)
+        return true
+    }
+
+    /** What went down as a key also goes up as one, whatever is held by then. */
+    private fun release(evdev: Int): Boolean {
+        if (evdev !in pressed) return false
+        move(evdev, isDown = false)
+        return true
+    }
+
+    private fun move(
         evdev: Int,
         isDown: Boolean,
     ) {

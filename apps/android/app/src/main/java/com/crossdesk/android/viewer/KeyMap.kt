@@ -23,6 +23,7 @@ enum class ModifierKey(
 object KeyMap {
     const val BACKSPACE = 14
     const val ENTER = 28
+    const val ALT_RIGHT = 100
 
     val extraKeys =
         listOf(
@@ -80,7 +81,7 @@ object KeyMap {
             KeyEvent.KEYCODE_SPACE to 57,
             KeyEvent.KEYCODE_CAPS_LOCK to 58,
             KeyEvent.KEYCODE_CTRL_RIGHT to 97,
-            KeyEvent.KEYCODE_ALT_RIGHT to 100,
+            KeyEvent.KEYCODE_ALT_RIGHT to ALT_RIGHT,
             KeyEvent.KEYCODE_MOVE_HOME to 102,
             KeyEvent.KEYCODE_DPAD_UP to 103,
             KeyEvent.KEYCODE_PAGE_UP to 104,
@@ -96,11 +97,10 @@ object KeyMap {
             KeyEvent.KEYCODE_SYSRQ to 99,
         )
 
-    /** Letters, digits and space arrive through the text field; other keys go as key presses. */
-    fun isText(keyCode: Int): Boolean =
-        keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ||
-            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
-            keyCode == KeyEvent.KEYCODE_SPACE
+    /** Shift, Ctrl, Alt and the Windows key, on both sides. */
+    private val modifiers = setOf(42, 54, 29, 97, 56, ALT_RIGHT, 125, 126)
+
+    fun isModifier(evdev: Int) = evdev in modifiers
 
     fun toEvdev(keyCode: Int): Int? =
         when (keyCode) {

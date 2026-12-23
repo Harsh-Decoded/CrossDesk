@@ -12,17 +12,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.crossdesk.android.viewer.KeyMap
+import com.crossdesk.android.viewer.HardwareKey
 import com.crossdesk.android.viewer.SpecialKeys
 import com.crossdesk.android.viewer.Typing
 import uniffi.crossdesk_ffi.FfiInputEvent
@@ -34,6 +39,16 @@ import uniffi.crossdesk_ffi.FfiInputEvent
 private const val SENTINEL = " "
 
 private fun sentinelValue() = TextFieldValue(SENTINEL, TextRange(SENTINEL.length))
+
+private fun KeyEvent.asHardwareKey() =
+    HardwareKey(
+        code = key.nativeKeyCode,
+        isDown = type == KeyEventType.KeyDown,
+        character = utf16CodePoint,
+        isCtrlHeld = isCtrlPressed,
+        isAltHeld = isAltPressed,
+        isMetaHeld = isMetaPressed,
+    )
 
 /** An invisible text field: it opens the soft keyboard and forwards what is typed. */
 @Composable
@@ -53,13 +68,11 @@ fun KeyboardCatcher(
             value = sentinelValue()
         },
         modifier =
-            Modifier.size(1.dp).focusRequester(focus).onKeyEvent { event ->
-                // Hardware keyboards: keys that are not text go as key presses.
-                val evdev = KeyMap.toEvdev(event.key.nativeKeyCode) ?: return@onKeyEvent false
-                if (KeyMap.isText(event.key.nativeKeyCode)) return@onKeyEvent false
-                typing.move(evdev, isDown = event.type == KeyEventType.KeyDown)
-                true
-            },
+            Modifier
+                .size(1.dp)
+                .focusRequester(focus)
+                // Before the field: it would use the arrow keys and Ctrl+C for itself.
+                .onPreviewKeyEvent { typing.handle(it.asHardwareKey()) },
     )
     LaunchedEffect(Unit) {
         focus.requestFocus()

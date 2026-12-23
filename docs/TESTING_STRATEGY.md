@@ -96,6 +96,8 @@ Run on real machines with the release build.
 - [ ] Android 10 or 11: an app that shows itself over others (a screen dimmer, a chat bubble) lies over "wants to connect": "Allow" does nothing and the question says why; without that app it works. Android 12 or newer: the other app is hidden while the question is open and comes back after it. A small video window (picture in picture) over the question stays, and "Allow" does nothing until it is closed
 - [ ] The question can be answered with TalkBack, and while a notice of Android slides in from above
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
+- [ ] Viewer with a real keyboard: arrows, Home, End, Page up and down, Delete, Ctrl+C, Ctrl+V and Alt+F do on the computer what they say; letters, punctuation and @ arrive once
+- [ ] Viewer with the keyboard of the phone: suggestions, swiping over the letters, emoji, Backspace held down, and another script such as Japanese
 
 **iOS 16 and latest**
 - [ ] Local network permission prompt, Bonjour discovery
