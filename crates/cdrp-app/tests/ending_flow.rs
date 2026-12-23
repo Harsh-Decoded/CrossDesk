@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
+use cdrp_app::{
+    Answer, AppError, Change, ConnectFailure, Connected, NewPassword, SessionNews, send_file,
+};
 use cdrp_application::viewer::ViewerSession;
 use cdrp_presentation::{Access, FileAction, FileRow, NoteKind, Rights};
 use support::{ALL_RIGHTS, Device, PASSWORD, Screen, eventually, free_port};
@@ -328,7 +330,7 @@ const YES: Answer = Answer {
 };
 
 /// Someone asks, the person at the desk changes something, and then says yes.
-async fn yes_after(change: impl Fn(&Device)) -> (Device, Device, Result<Rights, NoteKind>) {
+async fn yes_after(change: impl Fn(&Device)) -> (Device, Device, Result<Connected, NoteKind>) {
     let desk = Device::new("Front desk PC");
     let laptop = Device::new("Ana's laptop");
     desk.app
@@ -342,16 +344,12 @@ async fn yes_after(change: impl Fn(&Device)) -> (Device, Device, Result<Rights, 
         desk.app.answer(&ask.id, YES);
     };
     let ((connected, _), ()) = tokio::join!(laptop.connect(&address, None), answering);
-    let result = match connected {
-        Ok(connected) => Ok(connected.remote.rights),
-        Err(failure) => Err(why(failure)),
-    };
-    (desk, laptop, result)
+    (desk, laptop, connected.map_err(why))
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_is_switched_off_during_a_question_is_not_given() {
-    let (desk, _laptop, rights) = yes_after(|desk| {
+    let (desk, _laptop, connected) = yes_after(|desk| {
         desk.app.change(Change::ShareClipboard(false)).unwrap();
         desk.app.change(Change::ShareFiles(false)).unwrap();
     })
@@ -360,7 +358,8 @@ async fn what_is_switched_off_during_a_question_is_not_given() {
         control: true,
         ..Rights::default()
     };
-    assert_eq!(rights, Ok(only_control));
+    let connected = connected.unwrap();
+    assert_eq!(connected.remote.rights, only_control);
     assert_eq!(desk.overview().people.persons[0].rights, only_control);
 }
 
@@ -370,7 +369,7 @@ async fn a_yes_does_not_count_once_nobody_is_asked_any_more() {
         desk.app.set_access(Access::OnlyPassword, None).unwrap();
     })
     .await;
-    assert_eq!(result, Err(NoteKind::NeedsPassword));
+    assert_eq!(result.unwrap_err(), NoteKind::NeedsPassword);
     assert!(desk.overview().ask.is_none());
     assert!(desk.overview().devices.trusted.is_empty());
 }
@@ -381,7 +380,7 @@ async fn a_yes_does_not_count_once_nobody_may_connect() {
         desk.app.set_access(Access::Nobody, None).unwrap();
     })
     .await;
-    assert_eq!(result, Err(NoteKind::Declined));
+    assert_eq!(result.unwrap_err(), NoteKind::Declined);
     assert!(desk.overview().people.persons.is_empty());
     assert!(desk.overview().devices.trusted.is_empty());
 }
