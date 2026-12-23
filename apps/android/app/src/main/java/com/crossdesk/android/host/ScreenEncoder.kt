@@ -72,7 +72,7 @@ class ScreenEncoder(
         // The encoder shares out the data for this many frames, but a phone draws up to 120 a second.
         setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, KEYFRAME_INTERVAL_SECONDS)
-        // Keeps frames coming while the screen is still, so new viewers get a picture.
+        // Repeats the last picture for a moment. A screen that stays still sends nothing more (KI-32).
         setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_AFTER_US)
     }
 

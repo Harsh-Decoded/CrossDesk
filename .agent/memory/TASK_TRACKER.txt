@@ -11,7 +11,7 @@ CD-005 | Correct outdated documents | todo | - | 2026-12-23 | 2026-12-23 | KNOWN
 CD-006 | Prepare for Google Play | todo | - | 2026-12-05 | 2026-12-22 | docs/RELEASE_PROCESS.md "Google Play review" | Disclosure dialog before the accessibility settings (a feature: needs a brief), declarations with videos, data safety form, privacy policy.
 CD-007 | Settle the differences from the engineering standard | todo | - | 2026-12-23 | 2026-12-23 | addendum section 7, Q-003, Q-005, Q-006, Q-009 | Next step for an agent: put these questions to the owner in one message, with a recommendation for each.
 CD-013 | Adapt CI to the owner's self-hosted SonarQube (Community Build 26.12) | todo | - | 2026-12-10 | 2026-12-23 | docs/QUALITY_GATES.md, KI-10 | Only if the owner wants it. CI is written for SonarQube Cloud (sonar.organization, no SONAR_HOST_URL).
-CD-020 | Clean picture while windows open and move | in review | Claude | 2026-12-23 | 2026-12-23 | ADR-019, KI-29, branch claude/project-thread-nvtox7 | The owner saw "very visual transition effects" from desktop to phone. Fixed for computers and phones that share. Merging is the owner's decision. Left: a look on real devices.
+CD-020 | Clean picture while windows open and move | in review | Claude | 2026-12-23 | 2026-12-23 | ADR-019, KI-29, KI-32, PR 33 | The owner saw "very visual transition effects" from desktop to phone. Fixed for computers and phones that share. Merging is the owner's decision. Left: a look on real devices.
 
 DEFERRED BY THE OWNER FOR NOW (do not start; raise again only when a release needs it)
 CD-009 | iOS through TestFlight | deferred | owner | 2026-12-10 | 2026-12-10 | docs/RELEASE_PROCESS.md "iOS" | No Apple Developer account.

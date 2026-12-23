@@ -73,4 +73,4 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 - Exception: the Wayland portal adapter keeps its own runtime for the life of the process. ashpd shares one D-Bus connection across the process, and that connection works only while the runtime that opened it runs.
 - Phones keep one connection at a time. The rule lives in `cdrp-ffi` (`viewer.rs`): a new connection or `disconnect` ends the one before, and its screen hears nothing more. On the desktop each session window owns its connection and cancels it when closed.
 - Up to four people see one Android phone. The phone captures and encodes its screen once, and `cdrp-ffi` (`shared_screen.rs`) hands every frame to each of them.
-- Capture and encoding run on a dedicated thread per session that keeps only the newest frame, so slow networks drop frames instead of adding delay.
+- Capture and encoding run on a dedicated thread per session that keeps only the newest frame, so a slow network gets fewer frames. The ones that are already encoded wait in the QUIC stream (up to 1.25 MB) and come late (ADR-019).

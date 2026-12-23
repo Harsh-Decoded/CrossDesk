@@ -9,6 +9,8 @@ DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-020
 DONE: The shared picture stays clean while windows open, move and fade, see ADR-019. Reproduced first:
   with the pipeline of the desktop app and drawn pictures, and in a real X11 session under Xvfb
   (168 to 301 wrong blocks before, 0 after). For phones only simulated with x264.
+  A second review by other agents found that a phone that cannot do 60 pictures a second ended every
+  session, and that a video with "Smooth motion" needed four times the data. Both are fixed.
 IN PROGRESS: nothing half done.
 NEXT STEP: The owner merges the pull request and looks at it on real devices (the new lines in
   docs/TESTING_STRATEGY.md).
