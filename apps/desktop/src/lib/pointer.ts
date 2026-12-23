@@ -7,10 +7,15 @@ export interface Box {
   height: number;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 /**
  * Converts a pointer position inside an element that shows the remote screen
  * with `object-fit: contain` into 0..1 coordinates on the remote screen.
- * Returns null when the pointer is over the letterbox bars.
+ * Returns null when the pointer is not over the picture, for example over the letterbox bars.
  */
 export function toRemotePoint(
   clientX: number,
@@ -18,7 +23,34 @@ export function toRemotePoint(
   element: Box,
   screenWidth: number,
   screenHeight: number,
-): { x: number; y: number } | null {
+): Point | null {
+  const point = toScreenOrBeyond(clientX, clientY, element, screenWidth, screenHeight);
+  const isInside = point && isInRange(point.x) && isInRange(point.y);
+  return isInside ? point : null;
+}
+
+/** Like `toRemotePoint`, but beside the picture it gives the nearest point of its edge. */
+export function toNearestRemotePoint(
+  clientX: number,
+  clientY: number,
+  element: Box,
+  screenWidth: number,
+  screenHeight: number,
+): Point | null {
+  const point = toScreenOrBeyond(clientX, clientY, element, screenWidth, screenHeight);
+  return point && { x: intoRange(point.x), y: intoRange(point.y) };
+}
+
+const isInRange = (value: number) => value >= 0 && value <= 1;
+const intoRange = (value: number) => Math.min(Math.max(value, 0), 1);
+
+function toScreenOrBeyond(
+  clientX: number,
+  clientY: number,
+  element: Box,
+  screenWidth: number,
+  screenHeight: number,
+): Point | null {
   if (element.width <= 0 || element.height <= 0 || screenWidth <= 0 || screenHeight <= 0) {
     return null;
   }
@@ -27,23 +59,24 @@ export function toRemotePoint(
   const shownHeight = screenHeight * scale;
   const offsetX = element.left + (element.width - shownWidth) / 2;
   const offsetY = element.top + (element.height - shownHeight) / 2;
-  const x = (clientX - offsetX) / shownWidth;
-  const y = (clientY - offsetY) / shownHeight;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return { x, y };
+  return { x: (clientX - offsetX) / shownWidth, y: (clientY - offsetY) / shownHeight };
 }
 
-const BUTTONS: Record<number, MouseButtonName> = {
-  0: "left",
-  1: "middle",
-  2: "right",
-  3: "back",
-  4: "forward",
-};
-
-export function buttonName(button: number): MouseButtonName | null {
-  return BUTTONS[button] ?? null;
+interface MouseButton {
+  name: MouseButtonName;
+  /** What `MouseEvent.button` says when this button changes. */
+  number: number;
+  /** The bit in `MouseEvent.buttons` while it is down. */
+  bit: number;
 }
+
+export const MOUSE_BUTTONS: MouseButton[] = [
+  { name: "left", number: 0, bit: 1 },
+  { name: "middle", number: 1, bit: 4 },
+  { name: "right", number: 2, bit: 2 },
+  { name: "back", number: 3, bit: 8 },
+  { name: "forward", number: 4, bit: 16 },
+];
 
 const PIXELS_PER_LINE = 40;
 

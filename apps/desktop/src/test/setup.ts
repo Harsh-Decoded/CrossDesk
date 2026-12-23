@@ -7,3 +7,6 @@ HTMLDialogElement.prototype.showModal = function showModal() {
 HTMLDialogElement.prototype.close = function close() {
   this.open = false;
 };
+
+// jsdom has no pointer that could be captured.
+HTMLElement.prototype.setPointerCapture = () => undefined;

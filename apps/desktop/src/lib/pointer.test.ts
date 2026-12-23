@@ -1,4 +1,4 @@
-import { WheelAccumulator, buttonName, toRemotePoint } from "./pointer";
+import { WheelAccumulator, toNearestRemotePoint, toRemotePoint } from "./pointer";
 
 const box = { left: 0, top: 0, width: 400, height: 300 };
 
@@ -15,11 +15,14 @@ describe("toRemotePoint", () => {
   });
 });
 
-describe("buttonName", () => {
-  it("maps DOM buttons", () => {
-    expect(buttonName(0)).toBe("left");
-    expect(buttonName(2)).toBe("right");
-    expect(buttonName(9)).toBeNull();
+describe("toNearestRemotePoint", () => {
+  it("stays on the edge of the picture for a pointer beside it", () => {
+    expect(toNearestRemotePoint(200, 10, box, 1920, 1080)).toEqual({ x: 0.5, y: 0 });
+    expect(toNearestRemotePoint(-50, 900, box, 1920, 1080)).toEqual({ x: 0, y: 1 });
+  });
+
+  it("returns null with no picture", () => {
+    expect(toNearestRemotePoint(10, 10, box, 0, 0)).toBeNull();
   });
 });
 
