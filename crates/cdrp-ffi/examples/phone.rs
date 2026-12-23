@@ -43,7 +43,7 @@ impl SessionScreen for Screen {
         match news {
             SessionNews::Waiting(note) => println!("awaiting {}", note.code.unwrap_or_default()),
             SessionNews::Ended(note) => println!("ended {}", note.title),
-            SessionNews::Rights(_) | SessionNews::ClipboardReceived => {}
+            SessionNews::Rights(_) | SessionNews::ClipboardReceived | SessionNews::NoSound(_) => {}
         }
     }
 }

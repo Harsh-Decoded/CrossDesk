@@ -6,6 +6,8 @@ use cdrp_presentation::{AndroidHints, Ask, Notice, People, Person, Right, Rights
 /// What a connected person may do. Seeing the screen is always part of it.
 #[uniffi::remote(Record)]
 pub struct Rights {
+    /// Hear what the device plays. Never its microphone.
+    pub hear: bool,
     pub control: bool,
     pub clipboard: bool,
     pub files: bool,
@@ -14,6 +16,7 @@ pub struct Rights {
 /// One of the `Rights`.
 #[uniffi::remote(Enum)]
 pub enum Right {
+    Hear,
     Control,
     Clipboard,
     Files,
@@ -35,6 +38,9 @@ pub struct Ask {
     pub code_hint: String,
     /// What they ask for.
     pub rights: Rights,
+    /// There is a tick for hearing this device. Not for an older version of the app, and not while
+    /// the sound is not shared at all.
+    pub can_hear: bool,
 }
 
 /// The answer of the person at this device to an `Ask`.
@@ -68,6 +74,8 @@ pub struct Person {
     pub address: String,
     /// What it was allowed to do.
     pub rights: Rights,
+    /// It can be allowed to hear this device. An older version of the app cannot.
+    pub can_hear: bool,
     /// It really can tap and type here now: it has the right, and Android lets it.
     pub controls: bool,
     /// "Controls, since 09:14"

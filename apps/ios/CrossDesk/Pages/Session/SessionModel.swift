@@ -100,7 +100,7 @@ final class SessionModel: ObservableObject {
         case .rights(let rights):
             earlyRights = rights
             if case .live(let live) = stage { live.change(rights) }
-        case .clipboardReceived:
+        case .clipboardReceived, .noSound:
             break
         }
     }

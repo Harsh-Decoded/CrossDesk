@@ -14,20 +14,17 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::ports::ClipboardPort;
+use crate::sharing::Sharing;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
-
-/// The session is over, so nothing can be shared any more.
-struct SessionOver;
 
 #[derive(Clone)]
 pub(crate) struct ClipboardSync {
     clipboard: Arc<dyn ClipboardPort>,
     guard: Arc<Mutex<ClipboardLoopGuard>>,
-    /// What the host allows in this session.
-    permissions: watch::Receiver<PermissionSet>,
     /// What the person on this side wants.
     switched_on: Arc<watch::Sender<bool>>,
+    sharing: Sharing,
 }
 
 impl ClipboardSync {
@@ -35,11 +32,12 @@ impl ClipboardSync {
         clipboard: Arc<dyn ClipboardPort>,
         permissions: watch::Receiver<PermissionSet>,
     ) -> Self {
+        let (switched_on, is_on) = watch::channel(true);
         Self {
             clipboard,
             guard: Arc::new(Mutex::new(ClipboardLoopGuard::new())),
-            permissions,
-            switched_on: Arc::new(watch::Sender::new(true)),
+            switched_on: Arc::new(switched_on),
+            sharing: Sharing::new(Permission::Clipboard, permissions, is_on),
         }
     }
 
@@ -49,7 +47,7 @@ impl ClipboardSync {
 
     /// Writes text received from the peer into the local clipboard. Returns whether it is there.
     pub(crate) async fn apply_remote(&self, text: String) -> bool {
-        if !self.is_shared() {
+        if !self.sharing.is_on() {
             return false;
         }
         let Ok(text) = ClipboardText::new(&text) else {
@@ -69,41 +67,15 @@ impl ClipboardSync {
     /// Sends what is copied on this device, until the session is over.
     pub(crate) async fn watch_local(self, outgoing: mpsc::Sender<Body>, cancel: CancellationToken) {
         let watching = async {
-            while self.until_shared().await.is_ok() {
+            while self.sharing.until_on().await.is_ok() {
                 tokio::select! {
                     biased;
-                    ended = self.until_not_shared() => if ended.is_err() { return },
+                    ended = self.sharing.until_off() => if ended.is_err() { return },
                     () = self.send_changes(&outgoing) => return,
                 }
             }
         };
         cancel.run_until_cancelled(watching).await;
-    }
-
-    fn is_shared(&self) -> bool {
-        self.permissions.borrow().allows(Permission::Clipboard) && *self.switched_on.borrow()
-    }
-
-    async fn until_shared(&self) -> Result<(), SessionOver> {
-        let mut permissions = self.permissions.clone();
-        let mut switched_on = self.switched_on.subscribe();
-        while !self.is_shared() {
-            let allowed = permissions.wait_for(|now| now.allows(Permission::Clipboard));
-            allowed.await.map_err(|_| SessionOver)?;
-            let on = switched_on.wait_for(|on| *on);
-            on.await.map_err(|_| SessionOver)?;
-        }
-        Ok(())
-    }
-
-    async fn until_not_shared(&self) -> Result<(), SessionOver> {
-        let mut permissions = self.permissions.clone();
-        let mut switched_on = self.switched_on.subscribe();
-        let ended = tokio::select! {
-            ended = permissions.wait_for(|now| !now.allows(Permission::Clipboard)) => ended.is_ok(),
-            ended = switched_on.wait_for(|on| !on) => ended.is_ok(),
-        };
-        if ended { Ok(()) } else { Err(SessionOver) }
     }
 
     /// Ends when nobody takes the text any more.

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
 use cdrp_discovery::{DiscoveredDevice, DiscoveryEvent};
-use cdrp_domain::Platform;
+use cdrp_domain::{Permission, Platform};
 use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Right, Rights, Theme};
 use support::{ALL_RIGHTS, Device, PASSWORD, eventually, free_port};
 use zeroize::Zeroizing;
@@ -429,4 +429,65 @@ async fn while_nobody_can_tap_here_everybody_watches_and_keeps_the_rights() {
 
     phone.app.set_can_be_controlled(true);
     assert_eq!(phone.overview().people.summary, "1 controls");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_connects_hears_the_other_device_until_that_is_not_shared_any_more() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    desk.app
+        .set_access(Access::AskOrPassword, password())
+        .unwrap();
+    let (connected, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let connected = connected.unwrap();
+    assert!(connected.remote.rights.hear);
+    eventually(|| laptop.told.heard.swap(false, Ordering::Relaxed)).await;
+
+    desk.app.change(Change::ShareSound(false)).unwrap();
+    assert!(!desk.overview().settings.share_sound);
+    eventually(|| !connected.session.permissions().allows(Permission::Sound)).await;
+    let person = desk.app.people().persons.remove(0);
+    assert!(!person.rights.hear && person.can_hear);
+    let refused = desk.app.allow(&person.session_id, Right::Hear, true);
+    let why = "This is switched off in the settings, for everyone.";
+    assert_eq!(refused, Err(AppError::Invalid(why.to_owned())));
+
+    desk.app.change(Change::ShareSound(true)).unwrap();
+    desk.app
+        .allow(&person.session_id, Right::Hear, true)
+        .unwrap();
+    laptop.told.heard.store(false, Ordering::Relaxed);
+    eventually(|| laptop.told.heard.load(Ordering::Relaxed)).await;
+}
+
+/// Each would play what it hears, record that and send it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_devices_that_show_each_other_do_not_hear_each_other() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    for device in [&desk, &laptop] {
+        device
+            .app
+            .set_access(Access::OnlyPassword, password())
+            .unwrap();
+    }
+    let (there, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let there = there.unwrap().session;
+    eventually(|| laptop.told.heard.load(Ordering::Relaxed)).await;
+
+    let (back, screen) = desk.connect(&laptop.address(), Some(PASSWORD)).await;
+    let _back = back.unwrap();
+    let why = "You hear Ana's laptop only while it does not hear you".to_owned();
+    let no_sound = SessionNews::NoSound(Some(why));
+    eventually(|| screen.news.lock().unwrap().contains(&no_sound)).await;
+    assert!(!desk.told.heard.load(Ordering::Relaxed));
+
+    there.set_sound(false);
+    eventually(|| desk.told.heard.load(Ordering::Relaxed)).await;
+    let heard = SessionNews::NoSound(None);
+    assert_eq!(screen.news.lock().unwrap().last(), Some(&heard));
+    laptop.told.heard.store(false, Ordering::Relaxed);
+    there.set_sound(true);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!laptop.told.heard.load(Ordering::Relaxed));
 }

@@ -4,6 +4,7 @@
 //! never depends on a concrete adapter (Dependency Inversion).
 
 mod media;
+mod sound;
 mod storage;
 mod system;
 mod transport;
@@ -12,6 +13,7 @@ mod ui;
 pub use media::{
     MediaError, RawFrame, ScreenCapture, VideoEncoder, VideoSink, VideoSource, VideoSourceFactory,
 };
+pub use sound::{SoundError, SoundPlayer, SoundRecorder};
 pub use storage::{
     AuditEvent, AuditKind, AuditLog, AuditRecord, ChangedSetting, DownloadStore, IncomingFile,
     OutgoingFile, StorageError, TrustStore,

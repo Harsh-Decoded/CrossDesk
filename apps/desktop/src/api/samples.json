@@ -172,6 +172,7 @@
         "mayClipboard": "Share the clipboard",
         "mayControl": "Use the mouse and keyboard",
         "mayFiles": "Send and receive files",
+        "mayHear": "Hear what this computer plays",
         "mouseHint": "Drag to move the pointer, tap to click",
         "noNetwork": "No network",
         "notSaved": "This could not be saved. Try again.",
@@ -191,6 +192,7 @@
           }
         ],
         "severalFound": "Choose the device you mean.",
+        "soundHint": "Others hear what this computer plays, also when it is muted. Never the microphone.",
         "themes": [
           {
             "id": "system",
@@ -380,6 +382,7 @@
         "mayClipboard": "Share the clipboard",
         "mayControl": "Use the mouse and keyboard",
         "mayFiles": "Send and receive files",
+        "mayHear": "Hear what this computer plays",
         "mouseHint": "Drag to move the pointer, tap to click",
         "noNetwork": "No network",
         "notSaved": "This could not be saved. Try again.",
@@ -399,6 +402,7 @@
           }
         ],
         "severalFound": "Choose the device you mean.",
+        "soundHint": "Others hear what this computer plays, also when it is muted. Never the microphone.",
         "themes": [
           {
             "id": "system",
@@ -588,6 +592,7 @@
         "mayClipboard": "Share the clipboard",
         "mayControl": "Use the mouse and keyboard",
         "mayFiles": "Send and receive files",
+        "mayHear": "Hear what this computer plays",
         "mouseHint": "Drag to move the pointer, tap to click",
         "noNetwork": "No network",
         "notSaved": "This could not be saved. Try again.",
@@ -607,6 +612,7 @@
           }
         ],
         "severalFound": "Choose the device you mean.",
+        "soundHint": "Others hear what this computer plays, also when it is muted. Never the microphone.",
         "themes": [
           {
             "id": "system",
@@ -796,6 +802,7 @@
         "mayClipboard": "Share the clipboard",
         "mayControl": "Use the mouse and keyboard",
         "mayFiles": "Send and receive files",
+        "mayHear": "Hear what this computer plays",
         "mouseHint": "Drag to move the pointer, tap to click",
         "noNetwork": "No network",
         "notSaved": "This could not be saved. Try again.",
@@ -815,6 +822,7 @@
           }
         ],
         "severalFound": "Choose the device you mean.",
+        "soundHint": "Others hear what this computer plays, also when it is muted. Never the microphone.",
         "themes": [
           {
             "id": "system",
@@ -1004,6 +1012,7 @@
         "mayClipboard": "Share the clipboard",
         "mayControl": "Use the mouse and keyboard",
         "mayFiles": "Send and receive files",
+        "mayHear": "Hear what this computer plays",
         "mouseHint": "Drag to move the pointer, tap to click",
         "noNetwork": "No network",
         "notSaved": "This could not be saved. Try again.",
@@ -1023,6 +1032,7 @@
           }
         ],
         "severalFound": "Choose the device you mean.",
+        "soundHint": "Others hear what this computer plays, also when it is muted. Never the microphone.",
         "themes": [
           {
             "id": "system",
@@ -1212,6 +1222,7 @@
         "mayClipboard": "Share the clipboard",
         "mayControl": "Use the mouse and keyboard",
         "mayFiles": "Send and receive files",
+        "mayHear": "Hear what this computer plays",
         "mouseHint": "Drag to move the pointer, tap to click",
         "noNetwork": "No network",
         "notSaved": "This could not be saved. Try again.",
@@ -1231,6 +1242,7 @@
           }
         ],
         "severalFound": "Choose the device you mean.",
+        "soundHint": "Others hear what this computer plays, also when it is muted. Never the microphone.",
         "themes": [
           {
             "id": "system",
@@ -1249,6 +1261,7 @@
       }
     }
   },
+  "noSound": "Front desk PC has no sound output",
   "notes": [
     {
       "again": null,
@@ -1531,7 +1544,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -1634,9 +1648,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "27 min",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "27 min",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -1678,9 +1692,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "27 min",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "27 min",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -1936,7 +1950,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -1953,7 +1967,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -2006,7 +2020,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -2023,7 +2037,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -2057,6 +2071,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -2067,7 +2082,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -2170,9 +2186,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "27 min",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "27 min",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -2214,9 +2230,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "27 min",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "27 min",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -2394,6 +2410,7 @@
       },
       "ask": {
         "about": "Windows, BAEA-QCAI-BAEA, 203.0.113.131",
+        "canHear": true,
         "code": "418 902",
         "codeHint": "They must see this same code. If not, decline.",
         "id": "ask-1",
@@ -2402,7 +2419,8 @@
         "rights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "title": "Karim’s PC wants to connect"
       },
@@ -2485,7 +2503,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -2502,7 +2520,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -2555,7 +2573,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -2572,7 +2590,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -2606,6 +2624,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -2616,7 +2635,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -2719,9 +2739,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -2763,9 +2783,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -3021,7 +3041,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -3038,7 +3058,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -3091,7 +3111,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -3108,7 +3128,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -3162,6 +3182,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "canHear": true,
             "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
@@ -3171,7 +3192,8 @@
             "rights": {
               "clipboard": true,
               "control": true,
-              "files": true
+              "files": true,
+              "hear": true
             },
             "sessionId": "00000000-0000-0006-0000-00006b2a3f58",
             "summary": "Controls, since 09:14"
@@ -3185,6 +3207,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -3195,7 +3218,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -3340,6 +3364,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -3350,7 +3375,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -3453,9 +3479,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "10:31",
             "what": "Visit",
             "who": "Home office"
@@ -3467,9 +3493,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See only, you allowed it",
+            "note": "See and hear, you allowed it",
             "outcome": "Connected",
-            "summary": "See only, you allowed it",
+            "summary": "See and hear, you allowed it",
             "time": "10:20",
             "what": "Visit",
             "who": "Priya’s Pixel"
@@ -3497,9 +3523,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "10:31",
             "what": "Visit",
             "who": "Home office"
@@ -3511,9 +3537,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See only, you allowed it",
+            "note": "See and hear, you allowed it",
             "outcome": "Connected",
-            "summary": "See only, you allowed it",
+            "summary": "See and hear, you allowed it",
             "time": "10:20",
             "what": "Visit",
             "who": "Priya’s Pixel"
@@ -3539,9 +3565,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -3797,7 +3823,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -3814,7 +3840,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -3867,7 +3893,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -3884,7 +3910,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -3913,6 +3939,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "canHear": true,
             "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
@@ -3922,7 +3949,8 @@
             "rights": {
               "clipboard": true,
               "control": true,
-              "files": false
+              "files": false,
+              "hear": true
             },
             "sessionId": "00000000-0000-0006-0000-00006b2a3f58",
             "summary": "Controls, since 09:14"
@@ -3930,6 +3958,7 @@
           {
             "about": "Windows, connected since 10:02",
             "address": "192.168.1.31",
+            "canHear": true,
             "controls": false,
             "deviceId": "AEAQ-CAIB-AEAQ",
             "endLabel": "End the session with Front desk PC",
@@ -3939,7 +3968,8 @@
             "rights": {
               "clipboard": false,
               "control": false,
-              "files": false
+              "files": false,
+              "hear": false
             },
             "sessionId": "00000000-0000-0001-0000-00006b2a4a98",
             "summary": "Watches, since 10:02"
@@ -3947,6 +3977,7 @@
           {
             "about": "Android, connected since 10:20",
             "address": "192.168.1.52",
+            "canHear": true,
             "controls": false,
             "deviceId": "AQCA-IBAE-AQCA",
             "endLabel": "End the session with Priya’s Pixel",
@@ -3956,7 +3987,8 @@
             "rights": {
               "clipboard": false,
               "control": false,
-              "files": false
+              "files": false,
+              "hear": true
             },
             "sessionId": "00000000-0000-0004-0000-00006b2a4ed0",
             "summary": "Watches, since 10:20"
@@ -3964,6 +3996,7 @@
           {
             "about": "Windows, connected since 10:31",
             "address": "203.0.113.24",
+            "canHear": true,
             "controls": true,
             "deviceId": "AUCQ-KBIF-AUCQ",
             "endLabel": "End the session with Home office",
@@ -3973,7 +4006,8 @@
             "rights": {
               "clipboard": false,
               "control": true,
-              "files": false
+              "files": false,
+              "hear": true
             },
             "sessionId": "00000000-0000-0005-0000-00006b2a5164",
             "summary": "Controls, since 10:31"
@@ -3987,6 +4021,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -3997,7 +4032,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -4104,9 +4140,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "27 min",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "27 min",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -4148,9 +4184,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "27 min",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "27 min",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -4406,7 +4442,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -4423,7 +4459,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -4476,7 +4512,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -4493,7 +4529,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -4527,6 +4563,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -4537,7 +4574,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -4640,9 +4678,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -4684,9 +4722,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -4942,7 +4980,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -4959,7 +4997,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -5012,7 +5050,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -5029,7 +5067,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -5058,6 +5096,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "canHear": true,
             "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
@@ -5067,7 +5106,8 @@
             "rights": {
               "clipboard": true,
               "control": true,
-              "files": false
+              "files": false,
+              "hear": true
             },
             "sessionId": "00000000-0000-0006-0000-00006b2a3f58",
             "summary": "Controls, since 09:14"
@@ -5081,6 +5121,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -5091,7 +5132,8 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": false
+          "files": false,
+          "hear": true
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -5208,9 +5250,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -5252,9 +5294,9 @@
             "filter": "visit",
             "kind": "visit",
             "long": "Connected",
-            "note": "See and control, without asking",
+            "note": "See, hear and control, without asking",
             "outcome": "Connected",
-            "summary": "See and control, without asking",
+            "summary": "See, hear and control, without asking",
             "time": "09:14",
             "what": "Visit",
             "who": "Ana’s laptop"
@@ -5510,7 +5552,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -5527,7 +5569,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -5580,7 +5622,7 @@
             "id": "AYDA-MBQG-AYDA",
             "last": "9 December at 14:30",
             "lastVisit": "Last here today at 09:41",
-            "may": "See, control and clipboard",
+            "may": "See, hear, control and clipboard",
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
@@ -5597,7 +5639,7 @@
             "id": "AUCQ-KBIF-AUCQ",
             "last": "Monday at 19:10",
             "lastVisit": "Never used",
-            "may": "See, control and files",
+            "may": "See, hear, control and files",
             "name": "Home office",
             "near": false,
             "platform": "windows",
@@ -5626,6 +5668,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "canHear": true,
             "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
@@ -5635,7 +5678,8 @@
             "rights": {
               "clipboard": true,
               "control": true,
-              "files": false
+              "files": false,
+              "hear": true
             },
             "sessionId": "00000000-0000-0006-0000-00006b2a3f58",
             "summary": "Controls, since 09:14"
@@ -5643,6 +5687,7 @@
           {
             "about": "Windows, connected since 10:02",
             "address": "192.168.1.31",
+            "canHear": true,
             "controls": false,
             "deviceId": "AEAQ-CAIB-AEAQ",
             "endLabel": "End the session with Front desk PC",
@@ -5652,7 +5697,8 @@
             "rights": {
               "clipboard": false,
               "control": false,
-              "files": false
+              "files": false,
+              "hear": false
             },
             "sessionId": "00000000-0000-0001-0000-00006b2a4a98",
             "summary": "Watches, since 10:02"
@@ -5666,6 +5712,7 @@
         "port": 46464,
         "shareClipboard": true,
         "shareFiles": true,
+        "shareSound": true,
         "startAtSignIn": true,
         "theme": "system"
       }
@@ -5746,7 +5793,8 @@
       "rights": {
         "clipboard": true,
         "control": true,
-        "files": true
+        "files": true,
+        "hear": true
       },
       "screens": [
         {
@@ -5828,7 +5876,8 @@
       "rights": {
         "clipboard": true,
         "control": true,
-        "files": true
+        "files": true,
+        "hear": true
       },
       "screens": [
         {
@@ -5911,7 +5960,8 @@
       "rights": {
         "clipboard": false,
         "control": false,
-        "files": false
+        "files": false,
+        "hear": false
       },
       "screens": [
         {

@@ -10,6 +10,8 @@ pub mod host;
 mod incoming;
 pub mod media_pipeline;
 pub mod ports;
+mod sharing;
+pub mod sound;
 mod transfer;
 pub mod viewer;
 

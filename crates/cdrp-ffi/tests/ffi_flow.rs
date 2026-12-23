@@ -176,6 +176,7 @@ fn desktop_viewer_cancelling_closes_the_phones_question() {
         paths: cdrp_storage::AppPaths::in_folder(folder.path()),
         presenter: Arc::new(presenter),
         clipboard: None,
+        sound_player: None,
         device_name: Some("Desktop".to_owned()),
         sign_in_service: None,
         listener: host.told.clone(),

@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::HostContext;
 use super::input::receive_input;
+use super::sound::SoundSender;
 use super::visit::Visit;
 use crate::clipboard_sync::ClipboardSync;
 use crate::control::{ControlReader, ControlWriter, WriterTask};
@@ -98,13 +99,21 @@ impl HostSession {
             self.clone_parts()
                 .accept_streams(monitor_rx, session_over.clone()),
         );
-        tasks.spawn(forward_permission_changes(
-            self.permissions.clone(),
-            outgoing.clone(),
-            Arc::clone(&self.context),
-            self.session_id,
-            session_over.clone(),
-        ));
+        tasks.spawn(
+            self.clone_parts()
+                .forward_permission_changes(outgoing.clone(), session_over.clone()),
+        );
+        let (sound_tx, sound_rx) = watch::channel(false);
+        if let Some(source) = self.context.sound.clone() {
+            let sender = SoundSender::new(
+                source,
+                Arc::clone(&self.connection),
+                (self.session_id, self.viewer.fingerprint),
+                (self.permissions.clone(), sound_rx),
+                outgoing.clone(),
+            );
+            tasks.spawn(sender.run(session_over.clone()));
+        }
         let clipboard = self.context.deps.clipboard.clone();
         let clipboard = clipboard.map(|port| ClipboardSync::new(port, self.permissions.clone()));
         if let Some(sync) = clipboard.clone() {
@@ -116,6 +125,7 @@ impl HostSession {
             monitors,
             monitor_tx,
             video_tx,
+            sound_tx,
             outgoing,
         };
         let reason = self.wait_for_end(reader, control, &video_failed).await;
@@ -175,8 +185,8 @@ impl HostSession {
         }
     }
 
-    fn clone_parts(&self) -> StreamAcceptor {
-        StreamAcceptor {
+    fn clone_parts(&self) -> SessionInfo {
+        SessionInfo {
             context: Arc::clone(&self.context),
             connection: Arc::clone(&self.connection),
             session_id: self.session_id,
@@ -265,6 +275,8 @@ struct ControlLoop {
     monitors: Vec<MonitorInfo>,
     monitor_tx: watch::Sender<MonitorInfo>,
     video_tx: std_mpsc::SyncSender<VideoCommand>,
+    /// Whether the viewer wants sound. What it may have is looked at where the sound is sent.
+    sound_tx: watch::Sender<bool>,
     outgoing: mpsc::Sender<Body>,
 }
 
@@ -304,6 +316,10 @@ impl ControlLoop {
                 self.command_video(VideoCommand::Quality(settings))
             }
             Body::RequestKeyframe(_) => self.command_video(VideoCommand::Keyframe),
+            Body::SoundSwitch(switch) => {
+                self.sound_tx.send_replace(switch.on);
+                None
+            }
             Body::Ping(ping) => {
                 // A viewer that does not read its answers gets no more of them.
                 let _ = self
@@ -424,7 +440,7 @@ fn capture_loop(
 }
 
 #[derive(Clone)]
-struct StreamAcceptor {
+struct SessionInfo {
     context: Arc<HostContext>,
     connection: Arc<dyn PeerConnection>,
     session_id: SessionId,
@@ -432,7 +448,7 @@ struct StreamAcceptor {
     permissions: watch::Receiver<PermissionSet>,
 }
 
-impl StreamAcceptor {
+impl SessionInfo {
     async fn accept_streams(
         self,
         monitor: watch::Receiver<MonitorInfo>,
@@ -474,6 +490,48 @@ impl StreamAcceptor {
         while children.join_next().await.is_some() {}
     }
 
+    /// Tells the UI, the activity log and the viewer about every change of the rights, until the
+    /// session is over.
+    async fn forward_permission_changes(
+        self,
+        outgoing: mpsc::Sender<Body>,
+        session_over: CancellationToken,
+    ) {
+        let mut permissions = self.permissions.clone();
+        let forwarding = async {
+            while permissions.changed().await.is_ok() {
+                let current = *permissions.borrow_and_update();
+                // The person here does not wait for a viewer that does not read.
+                self.note_permissions(current);
+                let update = pb::PermissionsUpdate {
+                    permissions: current.bits(),
+                };
+                if outgoing
+                    .send(Body::PermissionsUpdate(update))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        };
+        session_over.run_until_cancelled(forwarding).await;
+    }
+
+    fn note_permissions(&self, permissions: PermissionSet) {
+        let deps = &self.context.deps;
+        deps.audit.record(AuditEvent::PermissionsChanged {
+            session_id: self.session_id,
+            viewer: self.viewer.fingerprint,
+            viewer_name: self.viewer.name.to_string(),
+            permissions,
+        });
+        deps.observer.on_host_event(HostEvent::PermissionsChanged {
+            session_id: self.session_id,
+            permissions,
+        });
+    }
+
     async fn receive_upload(self, send: ByteSender, recv: ByteReceiver) {
         let context = self.context.transfer_context(
             self.session_id,
@@ -489,38 +547,6 @@ impl StreamAcceptor {
             });
         }
     }
-}
-
-/// Tells the UI and the viewer about every change of the rights, until the session is over.
-async fn forward_permission_changes(
-    mut permissions: watch::Receiver<PermissionSet>,
-    outgoing: mpsc::Sender<Body>,
-    context: Arc<HostContext>,
-    session_id: SessionId,
-    session_over: CancellationToken,
-) {
-    let forwarding = async {
-        while permissions.changed().await.is_ok() {
-            let current = *permissions.borrow_and_update();
-            // The person here does not wait for a viewer that does not read.
-            let event = HostEvent::PermissionsChanged {
-                session_id,
-                permissions: current,
-            };
-            context.deps.observer.on_host_event(event);
-            let update = pb::PermissionsUpdate {
-                permissions: current.bits(),
-            };
-            if outgoing
-                .send(Body::PermissionsUpdate(update))
-                .await
-                .is_err()
-            {
-                return;
-            }
-        }
-    };
-    session_over.run_until_cancelled(forwarding).await;
 }
 
 #[cfg(test)]

@@ -71,6 +71,13 @@ pub enum AuditEvent {
         method: AuthMethod,
         permissions: PermissionSet,
     },
+    /// What the viewer may do changed during the session.
+    PermissionsChanged {
+        session_id: SessionId,
+        viewer: DeviceFingerprint,
+        viewer_name: String,
+        permissions: PermissionSet,
+    },
     SessionEnded {
         session_id: SessionId,
         viewer: DeviceFingerprint,
@@ -117,6 +124,7 @@ pub enum ChangedSetting {
     Password,
     Clipboard,
     Files,
+    Sound,
     DeviceName,
     /// Windows: others can also connect before anyone signs in (ADR-013).
     SignInAccess,
@@ -126,6 +134,7 @@ pub enum ChangedSetting {
 #[serde(rename_all = "snake_case")]
 pub enum AuditKind {
     SessionStarted,
+    PermissionsChanged,
     SessionEnded,
     ScreenNotShared,
     AuthenticationFailed,
@@ -207,6 +216,16 @@ impl AuditRecord {
                 method: Some(method),
                 permissions: Some(permissions),
                 ..about(AuditKind::SessionStarted, viewer, viewer_name)
+            },
+            AuditEvent::PermissionsChanged {
+                session_id,
+                viewer,
+                viewer_name,
+                permissions,
+            } => Self {
+                session: Some(session_id),
+                permissions: Some(permissions),
+                ..about(AuditKind::PermissionsChanged, viewer, viewer_name)
             },
             AuditEvent::SessionEnded {
                 session_id,

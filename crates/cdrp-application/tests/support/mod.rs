@@ -12,12 +12,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use cdrp_application::CancellationToken;
-use cdrp_application::host::{HostDependencies, HostPolicy, HostService};
+use cdrp_application::host::{HostDependencies, HostPolicy, HostService, HostSound};
 use cdrp_application::ports::*;
+use cdrp_application::sound::{SoundBuffer, SoundIntake, SoundPartners};
 use cdrp_application::viewer::{
     ConnectError, ConnectRequest, ViewerCredentials, ViewerDependencies, ViewerOutputs,
-    ViewerService, ViewerSession,
+    ViewerService, ViewerSession, ViewerSound,
 };
+use cdrp_domain::sound::PACKET_SAMPLES;
 use cdrp_domain::{
     CloseReason, DeviceFingerprint, DeviceInfo, DeviceName, EncodedFrame, InputEvent, MonitorInfo,
     PermissionSet, Platform, TrustedDevice, VideoSettings,
@@ -168,6 +170,70 @@ impl ClipboardPort for MemoryClipboard {
     }
 }
 
+/// Plays the same loud sample all the time.
+#[derive(Default)]
+pub struct Music {
+    pub is_paused: AtomicBool,
+    pub no_output: AtomicBool,
+    pub recordings: AtomicUsize,
+    pub is_recorded: AtomicBool,
+}
+
+impl SoundRecorder for Music {
+    fn record(&self, mut to: SoundIntake, stop: &CancellationToken) -> Result<(), SoundError> {
+        self.recordings.fetch_add(1, Ordering::SeqCst);
+        self.is_recorded.store(true, Ordering::SeqCst);
+        while !stop.is_cancelled() {
+            if self.no_output.load(Ordering::SeqCst) {
+                to.no_output();
+            } else {
+                to.output_found();
+                let is_paused = self.is_paused.load(Ordering::SeqCst);
+                to.sound(&[if is_paused { 0 } else { 1000 }; PACKET_SAMPLES]);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.is_recorded.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// Counts what comes out of it, without the silence.
+#[derive(Default)]
+pub struct Loudspeaker {
+    pub heard: AtomicU64,
+    pub is_open: AtomicBool,
+}
+
+impl Loudspeaker {
+    pub async fn hears_more(&self) {
+        let before = self.heard.load(Ordering::SeqCst);
+        eventually(|| self.heard.load(Ordering::SeqCst) > before).await;
+    }
+
+    /// Fails if anything is heard in the next 300 ms.
+    pub async fn stays_silent(&self) {
+        let before = self.heard.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(self.heard.load(Ordering::SeqCst), before);
+    }
+}
+
+impl SoundPlayer for Loudspeaker {
+    fn play(&self, from: Arc<SoundBuffer>, stop: &CancellationToken) -> Result<(), SoundError> {
+        self.is_open.store(true, Ordering::SeqCst);
+        let mut out = [0; PACKET_SAMPLES];
+        while !stop.is_cancelled() {
+            from.fill(&mut out);
+            let loud = out.iter().filter(|sample| **sample != 0).count();
+            self.heard.fetch_add(loud as u64, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.is_open.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
 pub struct ScriptedConsent {
     pub decision: Mutex<ConsentDecision>,
     pub codes: Mutex<Vec<String>>,
@@ -303,6 +369,7 @@ pub struct Host {
     pub fingerprint: DeviceFingerprint,
     pub input: Arc<RecordingInjector>,
     pub clipboard: Arc<MemoryClipboard>,
+    pub music: Arc<Music>,
     pub consent: Arc<ScriptedConsent>,
     pub trust: Arc<MemoryTrust>,
     pub audit: Arc<MemoryAudit>,
@@ -322,6 +389,21 @@ pub fn start_host_with_video(
     policy_change: impl FnOnce(&mut HostPolicy),
     consent: ConsentDecision,
 ) -> Host {
+    start(video, true, policy_change, consent)
+}
+
+/// It cannot record its sound, like a version from before 1.5.0.
+pub fn start_host_without_sound() -> Host {
+    let video = FakeVideo::default();
+    start(video, false, |_| {}, ConsentDecision::Deny)
+}
+
+fn start(
+    video: FakeVideo,
+    has_sound: bool,
+    policy_change: impl FnOnce(&mut HostPolicy),
+    consent: ConsentDecision,
+) -> Host {
     let identity = DeviceIdentity::generate().unwrap();
     let listener =
         Arc::new(QuicListener::bind_to(&identity, "127.0.0.1:0".parse().unwrap()).unwrap());
@@ -333,6 +415,11 @@ pub fn start_host_with_video(
 
     let input = Arc::new(RecordingInjector::default());
     let clipboard = Arc::new(MemoryClipboard::default());
+    let music = Arc::new(Music::default());
+    let sound = HostSound {
+        recorder: music.clone(),
+        partners: SoundPartners::new(identity.fingerprint()),
+    };
     let consent = Arc::new(ScriptedConsent::new(consent));
     let trust = Arc::new(MemoryTrust::default());
     let audit = Arc::new(MemoryAudit::default());
@@ -341,6 +428,7 @@ pub fn start_host_with_video(
 
     let service = HostService::new(
         HostDependencies {
+            sound: has_sound.then_some(sound),
             video: Arc::new(video),
             input: input.clone(),
             clipboard: Some(clipboard.clone()),
@@ -364,6 +452,7 @@ pub fn start_host_with_video(
         fingerprint: identity.fingerprint(),
         input,
         clipboard,
+        music,
         consent,
         trust,
         audit,
@@ -379,24 +468,37 @@ pub struct Viewer {
     pub service: ViewerService,
     pub fingerprint: DeviceFingerprint,
     pub clipboard: Arc<MemoryClipboard>,
+    pub loudspeaker: Arc<Loudspeaker>,
     pub downloads: tempfile::TempDir,
     pub identity_dir: PathBuf,
 }
 
 pub fn new_viewer() -> Viewer {
+    viewer_with_sound(true)
+}
+
+/// Without sound it behaves like a version from before 1.5.0.
+pub fn viewer_with_sound(has_sound: bool) -> Viewer {
     let identity = DeviceIdentity::generate().unwrap();
     let clipboard = Arc::new(MemoryClipboard::default());
+    let loudspeaker = Arc::new(Loudspeaker::default());
+    let sound = ViewerSound {
+        player: loudspeaker.clone(),
+        partners: SoundPartners::new(identity.fingerprint()),
+    };
     let downloads = tempfile::tempdir().unwrap();
     let service = ViewerService::new(ViewerDependencies {
         dialer: Arc::new(QuicDialer::new(&identity).unwrap()),
         device_name: DeviceName::new("Test Viewer").unwrap(),
         clipboard: Some(clipboard.clone()),
+        sound: has_sound.then_some(sound),
         downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
     });
     Viewer {
         service,
         fingerprint: identity.fingerprint(),
         clipboard,
+        loudspeaker,
         identity_dir: downloads.path().to_path_buf(),
         downloads,
     }

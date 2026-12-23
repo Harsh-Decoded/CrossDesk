@@ -15,7 +15,7 @@ use cdrp_application::ports::{
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
     AuthMethod, DeviceFingerprint, DeviceInfo, DeviceName, MonitorInfo, Permission, PermissionSet,
-    Platform, SessionId, TransferId, TrustedDevice,
+    Platform, SessionId, SoundProblem, TransferId, TrustedDevice,
 };
 use cdrp_presentation::{
     Access, Brand, DeviceBook, LocalClock, LocalTime, Look, NearbyDevice, NoteKind, Presenter,
@@ -69,7 +69,17 @@ struct Sample {
     may: Option<&'static [Permission]>,
 }
 
-const CONTROL_AND_FILES: &[Permission] = &[Permission::ControlInput, Permission::FileTransfer];
+const HEAR_CONTROL_AND_FILES: &[Permission] = &[
+    Permission::Sound,
+    Permission::ControlInput,
+    Permission::FileTransfer,
+];
+const HEAR_CONTROL_AND_CLIPBOARD: &[Permission] = &[
+    Permission::Sound,
+    Permission::ControlInput,
+    Permission::Clipboard,
+];
+/// The visits from before the app could share its sound.
 const CONTROL_AND_CLIPBOARD: &[Permission] = &[Permission::ControlInput, Permission::Clipboard];
 
 const FRONT: Sample = Sample {
@@ -115,7 +125,7 @@ const HOME: Sample = Sample {
     address: "203.0.113.24:46464",
     near: false,
     last_connected: Some(at(21, 19, 10)),
-    may: Some(CONTROL_AND_FILES),
+    may: Some(HEAR_CONTROL_AND_FILES),
 };
 const ANA: Sample = Sample {
     number: 6,
@@ -124,7 +134,7 @@ const ANA: Sample = Sample {
     address: "192.168.1.77:46464",
     near: false,
     last_connected: Some(at(9, 14, 30)),
-    may: Some(CONTROL_AND_CLIPBOARD),
+    may: Some(HEAR_CONTROL_AND_CLIPBOARD),
 };
 const TILL: Sample = Sample {
     number: 7,
@@ -179,6 +189,7 @@ impl Sample {
             viewer: self.info(),
             method,
             permissions: rights(may),
+            requested: PermissionSet::all(),
             address: self.address.to_owned(),
             started_unix: since,
         }
@@ -229,10 +240,14 @@ fn sessions(count: usize) -> Vec<ActiveSessionInfo> {
     let trusted = AuthMethod::TrustedDevice;
     let allowed = AuthMethod::Attended;
     let mut sessions = vec![
-        ANA.connected(trusted, CONTROL_AND_CLIPBOARD, at(22, 9, 14)),
+        ANA.connected(trusted, HEAR_CONTROL_AND_CLIPBOARD, at(22, 9, 14)),
         FRONT.connected(allowed, &[], at(22, 10, 2)),
-        PIXEL.connected(allowed, &[], at(22, 10, 20)),
-        HOME.connected(trusted, &[Permission::ControlInput], at(22, 10, 31)),
+        PIXEL.connected(allowed, &[Permission::Sound], at(22, 10, 20)),
+        HOME.connected(
+            trusted,
+            &[Permission::Sound, Permission::ControlInput],
+            at(22, 10, 31),
+        ),
     ];
     sessions.truncate(count);
     sessions
@@ -310,7 +325,9 @@ fn log(connected: &[ActiveSessionInfo]) -> Vec<AuditRecord> {
             ..AuditRecord::new(AuditKind::AuthenticationFailed, at(21, 17, 52))
         });
     if connected.is_empty() {
-        log = log.visit(&ana(at(22, 9, 14)), 27);
+        let trusted = AuthMethod::TrustedDevice;
+        let today = ANA.connected(trusted, HEAR_CONTROL_AND_CLIPBOARD, at(22, 9, 14));
+        log = log.visit(&today, 27);
     }
     for session in connected {
         log = log.visit(session, STILL_THERE);
@@ -385,6 +402,7 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
         viewer: KARIM.info(),
         address: KARIM.address.parse().unwrap(),
         requested: PermissionSet::all(),
+        most: PermissionSet::all(),
         short_auth_code: "418 902".to_owned(),
     };
     let mut files: Vec<_> = transfers()
@@ -423,6 +441,7 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
         settings: SettingsState {
             share_clipboard: true,
             share_files: true,
+            share_sound: true,
             download_folder: "/home/sam/Downloads".to_owned(),
             port: 46464,
             theme: Theme::System,
@@ -570,6 +589,7 @@ fn samples() -> serde_json::Value {
                 PermissionSet::all(),
             ),
         },
+        "noSound": presenter.no_sound(SoundProblem::NoOutput, FRONT.name),
     })
 }
 

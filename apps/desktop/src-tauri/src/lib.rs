@@ -190,6 +190,7 @@ pub fn run() {
             session_window::select_screen,
             session_window::request_keyframe,
             session_window::share_clipboard,
+            session_window::hear_sound,
             session_window::send_file_to_device,
             session_window::stop_session_file,
             updates::check_for_update,

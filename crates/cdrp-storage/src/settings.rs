@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cdrp_application::host::HostPolicy;
 use cdrp_application::ports::StorageError;
-use cdrp_domain::{DeviceName, PermissionSet};
+use cdrp_domain::{DeviceName, PermissionSet, Platform};
 use cdrp_presentation::{Access, AccessSettings, Theme};
 use cdrp_protocol::DEFAULT_PORT;
 use cdrp_security::PasswordVerifier;
@@ -25,6 +25,8 @@ pub struct AppSettings {
     pub unattended_permissions: PermissionSet,
     pub clipboard_enabled: bool,
     pub file_transfer_enabled: bool,
+    /// Others can be allowed to hear what this device plays.
+    pub sound_enabled: bool,
     pub download_folder: Option<PathBuf>,
     pub launch_at_startup: bool,
     /// Windows: people with the password, and trusted devices, may also connect while
@@ -47,6 +49,8 @@ impl Default for AppSettings {
             unattended_permissions: PermissionSet::usual(),
             clipboard_enabled: true,
             file_transfer_enabled: true,
+            // Android asks the person first, when they switch it on.
+            sound_enabled: Platform::current() != Platform::Android,
             download_folder: None,
             launch_at_startup: false,
             sign_in_access: false,
@@ -97,6 +101,7 @@ impl AppSettings {
         policy.unattended_permissions = self.unattended_permissions;
         policy.clipboard_enabled = self.clipboard_enabled;
         policy.file_transfer_enabled = self.file_transfer_enabled;
+        policy.sound_enabled = self.sound_enabled;
         policy
     }
 }
@@ -126,6 +131,8 @@ impl SettingsStore {
 
 #[cfg(test)]
 mod tests {
+    use cdrp_domain::Permission;
+
     use super::*;
 
     #[test]
@@ -185,6 +192,18 @@ mod tests {
         store.save(&settings).unwrap();
         let loaded = store.load().unwrap();
         assert!(loaded.sign_in_access && loaded.sign_in_copies);
+    }
+
+    #[test]
+    fn a_password_from_before_sound_does_not_let_anyone_hear() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        // What 1.4.0 writes when everything is ticked.
+        std::fs::write(&path, br#"{"unattended_permissions": 15}"#).unwrap();
+        let settings = SettingsStore::new(path).load().unwrap();
+        assert!(settings.sound_enabled);
+        let may_hear = settings.unattended_permissions.allows(Permission::Sound);
+        assert!(!may_hear);
     }
 
     #[test]

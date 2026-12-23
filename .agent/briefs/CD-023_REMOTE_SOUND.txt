@@ -1,6 +1,7 @@
 FEATURE BRIEF: CD-023, HEAR THE SOUND OF THE OTHER DEVICE
 
-Status: waiting for the owner's approval (Q-017, asked 2026-12-23). Nothing is built yet.
+Status: approved by the owner on 2026-12-23 (Q-017): computers and phones, computers first, one pull
+request each. The five choices at the end are accepted too.
 
 IN SHORT
   - You hear what the other computer or Android phone plays, on every device you connect from.

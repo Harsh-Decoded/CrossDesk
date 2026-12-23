@@ -140,7 +140,7 @@ class SessionModel(
                 when (news) {
                     is SessionNews.Waiting -> show(news.v1)
                     is SessionNews.Rights -> changeRights(news.v1)
-                    SessionNews.ClipboardReceived -> Unit
+                    SessionNews.ClipboardReceived, is SessionNews.NoSound -> Unit
                     is SessionNews.Ended -> {
                         hasEnded = true
                         show(news.v1)

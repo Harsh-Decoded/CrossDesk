@@ -47,7 +47,7 @@ pub struct AccessState {
     /// What is true now, not only what was chosen.
     pub choice: Access,
     pub password_set: bool,
-    /// "With it they see, control and share the clipboard"
+    /// "With it they see, hear, control and share the clipboard"
     pub password_text: String,
     pub password_rights: Rights,
     pub sign_in_access: bool,
@@ -60,6 +60,7 @@ pub struct AccessState {
 pub struct SettingsState {
     pub share_clipboard: bool,
     pub share_files: bool,
+    pub share_sound: bool,
     pub download_folder: String,
     pub port: u16,
     pub theme: Theme,
@@ -103,6 +104,7 @@ impl App {
             settings: SettingsState {
                 share_clipboard: settings.clipboard_enabled,
                 share_files: settings.file_transfer_enabled,
+                share_sound: settings.sound_enabled,
                 download_folder: self.downloads.folder().display().to_string(),
                 port: settings.port,
                 theme: settings.theme,

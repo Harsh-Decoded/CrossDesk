@@ -1,7 +1,7 @@
 //! People who are connected to this device right now.
 
 use cdrp_application::host::ActiveSessionInfo;
-use cdrp_domain::AuthMethod;
+use cdrp_domain::{AuthMethod, Permission};
 use serde::Serialize;
 
 use crate::devices::address_text;
@@ -21,6 +21,8 @@ pub struct Person {
     pub address: String,
     /// What it was allowed to do.
     pub rights: Rights,
+    /// It can be allowed to hear this device. An older version of the app cannot.
+    pub can_hear: bool,
     /// It really can use the mouse and keyboard here now. It can have the right and still only
     /// watch: Android lets others tap only while the accessibility service of the app is on.
     pub controls: bool,
@@ -92,6 +94,7 @@ impl Person {
             platform: session.viewer.platform.as_str().to_owned(),
             address: address_text(&session.address, None),
             rights,
+            can_hear: session.requested.allows(Permission::Sound),
             controls,
             summary: format!(
                 "{}, since {since}",
@@ -130,6 +133,7 @@ pub(crate) mod tests {
             },
             method: AuthMethod::Attended,
             permissions,
+            requested: PermissionSet::all(),
             address: "192.168.1.77:51234".to_owned(),
             started_unix: NOW - 43 * 60,
         }
@@ -137,6 +141,15 @@ pub(crate) mod tests {
 
     pub(crate) fn people(sessions: &[ActiveSessionInfo]) -> People {
         People::new(sessions, &StoppedClock(NOW), true)
+    }
+
+    #[test]
+    fn an_older_app_is_not_offered_to_hear() {
+        let old = ActiveSessionInfo {
+            requested: PermissionSet::all().without(Permission::Sound),
+            ..session("Studio", PermissionSet::view_only())
+        };
+        assert!(!people(&[old]).persons[0].can_hear);
     }
 
     #[test]
@@ -148,6 +161,7 @@ pub(crate) mod tests {
         assert_eq!(person.about, "Linux, connected since 10:02");
         assert_eq!(person.how, "You allowed it at 10:02");
         assert_eq!(person.address, "192.168.1.77");
+        assert!(person.can_hear);
         assert_eq!(person.end_label, "End the session with Ana's laptop");
         assert!(person.controls && person.rights.clipboard && person.rights.files);
     }

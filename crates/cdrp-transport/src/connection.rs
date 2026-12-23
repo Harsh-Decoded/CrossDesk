@@ -17,6 +17,8 @@ use tokio::io::AsyncReadExt;
 
 /// Whoever opens a stream sends its first byte at once.
 const TAG_TIME: Duration = Duration::from_secs(10);
+/// Every other stream has 0.
+const SOUND_PRIORITY: i32 = 1;
 
 /// A QUIC connection whose peer key fingerprint is already known.
 #[derive(Debug)]
@@ -128,6 +130,10 @@ impl PeerConnection for QuicConnection {
 
     async fn open_unidirectional(&self, kind: StreamKind) -> Result<ByteSender, TransportError> {
         let mut send = self.inner.open_uni().await.map_err(map_connection_error)?;
+        if kind == StreamKind::Sound {
+            // A large picture on its way must not hold up the sound: that would be heard.
+            let _ = send.set_priority(SOUND_PRIORITY);
+        }
         write_tag(&mut send, kind).await?;
         Ok(Box::new(send))
     }

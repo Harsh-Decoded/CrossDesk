@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cdrp_application::host::{ActiveSessionInfo, HostDependencies, HostService};
+use cdrp_application::host::{ActiveSessionInfo, HostDependencies, HostService, HostSound};
 use cdrp_application::ports::{
     ConsentDecision, ConsentPrompt, ConsentRequest, HostEvent, HostObserver, InputInjector,
-    VideoSourceFactory,
+    SoundRecorder, VideoSourceFactory,
 };
 use cdrp_discovery::Advertisement;
 use cdrp_domain::{DeviceName, PermissionSet, Platform, SessionId};
@@ -41,6 +41,8 @@ pub trait HostScreen: Send + Sync {
 pub struct HostPorts {
     pub video: Arc<dyn VideoSourceFactory>,
     pub input: Arc<dyn InputInjector>,
+    /// Without it nobody is offered to hear this device.
+    pub sound: Option<Arc<dyn SoundRecorder>>,
     pub screen: Arc<dyn HostScreen>,
 }
 
@@ -84,6 +86,10 @@ impl App {
                 video: ports.video,
                 input: ports.input,
                 clipboard: self.clipboard.clone(),
+                sound: ports.sound.map(|recorder| HostSound {
+                    recorder,
+                    partners: Arc::clone(&self.sound_partners),
+                }),
                 consent: asking.clone(),
                 trust: self.trust.clone(),
                 downloads: self.downloads.clone(),
@@ -313,6 +319,7 @@ impl App {
     fn is_for_anyone(&self, right: Right) -> bool {
         let settings = self.settings();
         match right {
+            Right::Hear => settings.sound_enabled,
             Right::Control => true,
             Right::Clipboard => settings.clipboard_enabled,
             Right::Files => settings.file_transfer_enabled,
