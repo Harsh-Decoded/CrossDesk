@@ -3,6 +3,7 @@ package com.crossdesk.android.ui
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.luminance
 import com.crossdesk.android.look.color
+import kotlinx.coroutines.flow.StateFlow
 import uniffi.crossdesk_ffi.ArgbColor
 
 /** How the status bar and the navigation bar have to look. Android draws what is in them. */
@@ -25,6 +26,12 @@ interface PhoneActions {
     fun openWebPage(address: String)
 
     fun showBars(bars: SystemBars)
+
+    /** While the question of someone who wants to connect is open, no other app may lie over it. */
+    fun protectQuestion(isOpen: Boolean)
+
+    /** A touch did nothing, because another app lies over the question. */
+    val isQuestionCovered: StateFlow<Boolean>
 }
 
 val LocalPhone = staticCompositionLocalOf<PhoneActions> { error("CrossDeskApp gets the phone from its activity") }

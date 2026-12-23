@@ -21,6 +21,7 @@ Screen contents, keyboard and mouse control, clipboard text, transferred files, 
 | Spoofing | Attacker pretends to be a saved host | Viewer pins the saved fingerprint and refuses a different key | First connection is trust-on-first-use; attended mode uses the 6-digit code |
 | Spoofing | Machine in the middle during first contact | SAS code from the TLS exporter, PAKE bound to the TLS exporter | Person ignores a code mismatch |
 | Tampering | Modified frames, input or files in transit | TLS 1.3 AEAD; files verified with SHA-256 | — |
+| Tampering | On an Android phone, another app lies over the question "wants to connect" and hides who asks, or gets the finger to land on "Allow" | While the question is open, touches that Android marks as covered do nothing and the question says why. From Android 12 on, Android also hides the windows of other apps for that time | An app that the person let into Android's Accessibility settings is trusted by Android: it can read the question and press "Allow" by itself |
 | Tampering | Malicious update | Signed updater packages; signing key only in CI secrets | Compromised CI secrets |
 | Repudiation | Viewer denies having connected | Audit log of sessions, auth failures, revocations, transfers | Local admin can edit the log |
 | Information disclosure | Offline password guessing from traffic | SPAKE2 reveals nothing testable offline | — |

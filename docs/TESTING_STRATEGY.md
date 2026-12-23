@@ -91,6 +91,8 @@ Run on real machines with the release build.
 - [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
 - [ ] Restart the phone: it is back at "Nobody"
 - [ ] Accessibility input: tap, long press, drag, typing
+- [ ] Android 10 or 11: an app that shows itself over others (a screen dimmer, a chat bubble) lies over "wants to connect": "Allow" does nothing and the question says why; without that app it works. Android 12 or newer: the other app is hidden while the question is open and comes back after it. A small video window (picture in picture) over the question stays, and "Allow" does nothing until it is closed
+- [ ] The question can be answered with TalkBack, and while a notice of Android slides in from above
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
 
 **iOS 16 and latest**

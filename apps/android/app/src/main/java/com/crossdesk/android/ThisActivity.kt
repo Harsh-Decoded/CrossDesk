@@ -17,6 +17,11 @@ import com.crossdesk.android.ui.SystemBars
 class ThisActivity(
     private val activity: Activity,
 ) : PhoneActions {
+    val questionGuard = QuestionGuard(activity.window)
+    override val isQuestionCovered = questionGuard.isCovered
+
+    override fun protectQuestion(isOpen: Boolean) = questionGuard.protect(isOpen)
+
     override fun copy(text: String) {
         val clipboard = activity.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.app_name), text))

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +22,7 @@ import com.crossdesk.android.look.DevicePicture
 import com.crossdesk.android.look.Lamp
 import com.crossdesk.android.look.LocalLook
 import com.crossdesk.android.look.color
+import com.crossdesk.android.ui.LocalPhone
 import com.crossdesk.android.ui.parts.AppButton
 import com.crossdesk.android.ui.parts.ButtonKind
 import com.crossdesk.android.ui.parts.CheckRow
@@ -28,6 +31,7 @@ import com.crossdesk.android.ui.parts.OnBack
 import com.crossdesk.android.ui.parts.Sheet
 import com.crossdesk.android.ui.parts.SheetTitle
 import com.crossdesk.android.ui.parts.TwoButtons
+import com.crossdesk.android.ui.parts.Warning
 import uniffi.crossdesk_ffi.Answer
 import uniffi.crossdesk_ffi.Ask
 import uniffi.crossdesk_ffi.Rights
@@ -51,6 +55,13 @@ fun AskSheet(
         if (shownSince.elapsedNow() > TOO_SOON) onAnswer(Answer(isAllowed, rights, always))
     }
 
+    val phone = LocalPhone.current
+    val isCovered by phone.isQuestionCovered.collectAsState()
+    DisposableEffect(phone) {
+        phone.protectQuestion(true)
+        onDispose { phone.protectQuestion(false) }
+    }
+
     // Going back is an answer too: no.
     OnBack { answer(isAllowed = false) }
     Sheet(ask.title) {
@@ -67,6 +78,7 @@ fun AskSheet(
         CodeBox(ask.code, ask.codeHint)
         RightsBoxes(rights, onChange = { rights = it })
         CheckRow("Let it in without asking from now on", always, onChange = { always = it })
+        if (isCovered) Warning(LocalLook.current.brand.hints.covered)
         TwoButtons {
             AppButton("Decline", { answer(isAllowed = false) }, Modifier.weight(1f))
             AppButton("Allow", { answer(isAllowed = true) }, Modifier.weight(1f), ButtonKind.MAIN)

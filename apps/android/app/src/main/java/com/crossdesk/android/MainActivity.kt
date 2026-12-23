@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,6 +54,15 @@ class MainActivity : ComponentActivity() {
         // The bars have the colours of the pages, so Android must not put a veil over them.
         window.isNavigationBarContrastEnforced = false
         setContent { MeasuredRoom { room -> Content(room) } }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!phone.questionGuard.refuses(event)) return super.dispatchTouchEvent(event)
+        // Whatever the finger had begun ends without an effect.
+        val end = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(end)
+        end.recycle()
+        return true
     }
 
     @Composable

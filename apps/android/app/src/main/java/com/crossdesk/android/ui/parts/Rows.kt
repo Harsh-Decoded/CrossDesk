@@ -21,16 +21,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.crossdesk.android.look.AppIcon
 import com.crossdesk.android.look.BOLDER
+import com.crossdesk.android.look.ICON_IN_A_BUTTON
 import com.crossdesk.android.look.Icon
 import com.crossdesk.android.look.LocalLook
 import com.crossdesk.android.look.color
 import uniffi.crossdesk_ffi.ArgbColor
+import uniffi.crossdesk_ffi.Notice
 
 /** What rows are drawn on. Nothing means a card. A sheet is white itself and needs another colour. */
 val LocalRowGround = compositionLocalOf<ArgbColor?> { null }
@@ -110,6 +115,17 @@ fun RowScope.RowWords(
         Text(title)
         if (hint != null) Hint(hint)
         if (problem != null) Problem(problem)
+    }
+}
+
+/** Something is in the way of what the person just did. A screen reader says it at once. */
+@Composable
+fun Warning(notice: Notice) {
+    Rows(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
+        ListRow {
+            Icon(AppIcon.WARNING, ICON_IN_A_BUTTON, tint = LocalLook.current.roles.danger.color, stroke = BOLDER)
+            RowWords(notice.title, notice.text)
+        }
     }
 }
 

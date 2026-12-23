@@ -25,6 +25,7 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 - Flood protection: at most 8 viewers may be signing in at once and 4 sessions may run; only one consent prompt is shown at a time.
 - Typed text and key codes are hidden from `Debug` output so they cannot reach logs by accident.
 - Every host message handler checks the session's live permission set before acting.
+- Android: while someone asks to connect, no other app can lie over the question. Touches on a covered question do nothing (`FLAG_WINDOW_IS_OBSCURED`, `FLAG_WINDOW_IS_PARTIALLY_OBSCURED`), and from Android 12 on the windows of other apps are hidden (`setHideOverlayWindows`). The keyboard, the bars of Android and screen readers go on working.
 - All network input is size-limited per stream and validated before use; malformed input closes the connection.
 - `unsafe_code` is denied workspace-wide. The only exceptions are individual Windows API calls in `cdrp-platform`, each marked with `#[allow(unsafe_code)]` and a `SAFETY` comment. No `unwrap`/`expect` in production code.
 - Data files are written atomically with owner-only permissions (0600 on Unix).
