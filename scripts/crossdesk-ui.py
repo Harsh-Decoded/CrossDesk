@@ -14,7 +14,7 @@ import time
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi  # noqa: E402
+from gi.repository import Atspi, GLib  # noqa: E402
 
 WAIT_SECONDS = 20
 APP_NAMES = ("crossdesk-desktop", "CrossDesk")
@@ -45,10 +45,27 @@ def shown(text):
     return any(node is not None and says(node, text) for node in nodes())
 
 
+def button(label):
+    for node in nodes():
+        if node is not None and node.get_role_name() in ("push button", "button") \
+                and node.get_name() == label:
+            return node
+    return None
+
+
+def look(question, text):
+    """The answer of the screen, or None if a part of it went away in the meantime. That happens
+    while the app starts."""
+    try:
+        return question(text)
+    except GLib.Error:
+        return None
+
+
 def wait(text, wanted):
     deadline = time.time() + WAIT_SECONDS
     while time.time() < deadline:
-        if shown(text) == wanted:
+        if look(shown, text) == wanted:
             return
         time.sleep(0.2)
     sys.exit(f"{text!r} is {'not ' if wanted else 'still '}on screen")
@@ -57,11 +74,10 @@ def wait(text, wanted):
 def press(label):
     deadline = time.time() + WAIT_SECONDS
     while time.time() < deadline:
-        for node in nodes():
-            if node is not None and node.get_role_name() in ("push button", "button") \
-                    and node.get_name() == label:
-                node.get_action_iface().do_action(0)
-                return
+        found = look(button, label)
+        if found is not None:
+            found.get_action_iface().do_action(0)
+            return
         time.sleep(0.2)
     sys.exit(f"no {label!r} button on screen")
 
