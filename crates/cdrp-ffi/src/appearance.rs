@@ -84,4 +84,10 @@ impl Appearance {
     pub fn android_hints(&self) -> AndroidHints {
         self.presenter.android_hints()
     }
+
+    /// What an iPhone says as long as iOS does not let the app look for devices on the network.
+    /// `device` is "iPhone" or "iPad".
+    pub fn network_refused_notice(&self, device: String) -> Notice {
+        self.presenter.network_refused_notice(&device)
+    }
 }

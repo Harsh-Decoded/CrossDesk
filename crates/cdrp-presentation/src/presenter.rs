@@ -201,6 +201,10 @@ impl Presenter {
     pub fn android_hints(&self) -> AndroidHints {
         AndroidHints::new(&self.brand)
     }
+
+    pub fn network_refused_notice(&self, device: &str) -> Notice {
+        Notice::network_refused(&self.brand, device)
+    }
 }
 
 #[cfg(test)]

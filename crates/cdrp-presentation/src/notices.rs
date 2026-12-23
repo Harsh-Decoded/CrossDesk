@@ -114,6 +114,21 @@ impl Notice {
             ),
         )
     }
+
+    /// On the first page of an iPhone, as long as iOS does not let the app look for devices.
+    /// `device` is what the person calls it: "iPhone" or "iPad".
+    pub(crate) fn network_refused(brand: &Brand, device: &str) -> Self {
+        Self {
+            action: Some("Open settings".to_owned()),
+            ..Self::new(
+                format!("This {device} may not look for others"),
+                format!(
+                    "Allow the local network for {} in the settings of the {device}.",
+                    brand.name
+                ),
+            )
+        }
+    }
 }
 
 /// What an Android phone says beside "Who can connect", because Android has the last word there.
@@ -275,6 +290,17 @@ mod tests {
         assert_eq!(hints.notices_off.action.as_deref(), Some("Allow notices"));
         assert_eq!(hints.covered.action, None);
         assert!(hints.after_restart.contains("open Oakfen Health once"));
+    }
+
+    #[test]
+    fn an_iphone_says_how_it_can_look_for_others() {
+        let notice = Notice::network_refused(&brand(), "iPad");
+        assert_eq!(notice.title, "This iPad may not look for others");
+        assert_eq!(
+            notice.text,
+            "Allow the local network for Oakfen Health in the settings of the iPad."
+        );
+        assert_eq!(notice.action.as_deref(), Some("Open settings"));
     }
 
     #[test]
