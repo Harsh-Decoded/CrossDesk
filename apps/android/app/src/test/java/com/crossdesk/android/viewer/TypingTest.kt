@@ -85,9 +85,25 @@ class TypingTest {
         move(KeyEvent.KEYCODE_ALT_LEFT, isDown = true, withAlt = true)
         assertTrue(move(KeyEvent.KEYCODE_Q, isDown = true, types = 'q', withAlt = true))
         typing.letGo()
+        sent.clear()
 
+        assertTrue(move(KeyEvent.KEYCODE_ALT_RIGHT, isDown = true, withAlt = true))
+        for ((code, character) in listOf(KeyEvent.KEYCODE_Q to '@', KeyEvent.KEYCODE_E to '€')) {
+            assertFalse(move(code, isDown = true, types = character, withAlt = true))
+            assertFalse(move(code, isDown = false, types = character, withAlt = true))
+        }
+        assertTrue(move(KeyEvent.KEYCODE_ALT_RIGHT, isDown = false))
+        assertTrue("Alt and @ would be a shortcut there", sent.isEmpty())
+    }
+
+    @Test
+    fun theRightAltKeyGoesWithAKeyThatTypesNothing() {
         move(KeyEvent.KEYCODE_ALT_RIGHT, isDown = true, withAlt = true)
-        assertFalse(move(KeyEvent.KEYCODE_Q, isDown = true, types = '@', withAlt = true))
+        move(KeyEvent.KEYCODE_DPAD_LEFT, isDown = true, withAlt = true)
+        move(KeyEvent.KEYCODE_DPAD_LEFT, isDown = false, withAlt = true)
+        move(KeyEvent.KEYCODE_ALT_RIGHT, isDown = false)
+
+        assertEquals(listOf(key(100, true)) + pressed(105) + key(100, false), sent)
     }
 
     @Test
