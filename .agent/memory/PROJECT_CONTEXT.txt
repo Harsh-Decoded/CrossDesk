@@ -27,18 +27,19 @@ STACK
   Architecture: Clean + Hexagonal, see docs/ARCHITECTURE.md.
 
 WHERE IT STANDS
-  - Version in the files: 1.3.2. The Windows, Linux, Android and iOS (viewer) apps are built.
+  - Version in the files: 1.4.0. The Windows, Linux, Android and iOS (viewer) apps are built.
   - Nothing is published: 1.0.0 to 1.3.2 are six draft releases on GitHub. iOS is in none of them.
-  - The 1.3.2 draft waits for the owner's test. It was built from 32d6941, before the Dependabot
-    updates of 2026-12-22 and before the new design. A test of it says nothing about the new screens.
+  - The next draft is 1.4.0: main with the new design and all fixes since 1.3.2. The owner starts it in
+    the Actions tab and tests it on real devices (CD-001). The 1.3.2 draft was never tested and has a
+    serious fault on Android 14 and newer (KI-21).
   - Tested by the owner on real devices: 1.2.0 on Windows 10 with Android, and Wayland on Ubuntu;
     1.3.0 lock screen, UAC prompt and connecting before sign-in; 1.3.1 uninstall with the tick box
     on Windows and apt purge on Ubuntu.
   - The signing secrets (updater key, Android keystore) are set in GitHub. Do not make new keys:
     without the old update key, installed apps can never update again.
   - The approved design (2026-12-22, docs/design/DESIGN.md) is built in all apps since 2026-12-23
-    (CD-004). It is in no release yet; the next one is planned as 1.4.0. Another company's brand is
-    a folder with a brand.json: docs/brands/.
+    (CD-004, PR 31). Its first release is 1.4.0. Another company's brand is a folder with a
+    brand.json: docs/brands/.
   - Repository: github.com/Harsh-Decoded/CrossDesk. main has all the code, the commits of all six
     drafts included, and is the default branch (owner's decision, 2026-12-23). Start new work from
     it and open pull requests against it. The default branch before was
