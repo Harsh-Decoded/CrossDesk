@@ -106,3 +106,10 @@
 - Test ports: parallel test processes need ranges that do not overlap, below 32768. A test that looks at a session must keep the `Connected` value, because dropping it ends the session.
 - A worktree of a workflow can start at main instead of the task branch: tell the agent to move its empty branch to the newest state first.
 - Gradle's incremental build gave "Unresolved reference" for files that exist after the source folder had moved. Delete `build/` before you believe such errors.
+- Android 14 and newer: the person's answer to "share the screen?" is good for one virtual display, made within five minutes. Make it at once, without a surface, and give it one when somebody watches (`ScreenShareService.mirror`).
+- An Android phone does a touch only when the finger goes up. If control ends in the middle of a drag, a normal "button up" would carry it out, so the core calls `InputInjector::let_go` instead of `inject`.
+- Android shows only dots of a password field, and typing one more letter means writing the whole text. Keep what the visitor typed in memory (`TypedPassword`), only as long as the field has the focus.
+- Compose for Android: a real keyboard's arrows and Delete are eaten by the text field. Catch them in `onPreviewKeyEvent`, not in `onKeyEvent`.
+- Compile the Android app against the lowest Android version that it supports too (its `android.jar`): a constant such as `ACTION_IME_ENTER` compiles, and crashes only on the old phone.
+- XcodeGen writes its own version keys (1.0) into Info.plist unless `project.yml` sets `CFBundleShortVersionString` and `CFBundleVersion`.
+- iOS never says that the person refused the local network. The sign is a Bonjour browser that waits with the error `kDNSServiceErr_PolicyDenied` (-65570).
