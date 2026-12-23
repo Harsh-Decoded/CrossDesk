@@ -20,21 +20,20 @@ required-features = ["cli"]
 cli = ["uniffi/cli"]
 
 [dependencies]
-async-trait.workspace = true
+cdrp-app.workspace = true
 cdrp-application.workspace = true
 cdrp-discovery.workspace = true
 cdrp-domain.workspace = true
-cdrp-security.workspace = true
+cdrp-presentation.workspace = true
 cdrp-storage.workspace = true
-cdrp-transport.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uniffi.workspace = true
-uuid.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+cdrp-security.workspace = true
 tempfile.workspace = true
 
 [lints]

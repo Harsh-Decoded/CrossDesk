@@ -1,21 +1,24 @@
+use cdrp_app::AppError;
 use thiserror::Error;
 
 /// Error shown to the mobile UI. The message is written for people.
-#[derive(Debug, Error, uniffi::Error)]
+#[derive(Debug, Error, PartialEq, Eq, uniffi::Error)]
 #[uniffi(flat_error)]
 pub enum FfiError {
+    /// What was typed or chosen cannot be used.
     #[error("{0}")]
     Invalid(String),
     #[error("{0}")]
     Failed(String),
-    /// The connection was stopped, or replaced by a newer one. Not an error to show.
-    #[error("Connecting was cancelled.")]
-    Cancelled,
 }
 
-impl FfiError {
-    pub fn failed(error: impl std::fmt::Display) -> Self {
-        Self::Failed(error.to_string())
+impl From<AppError> for FfiError {
+    fn from(error: AppError) -> Self {
+        match error {
+            AppError::Invalid(message) => Self::Invalid(message),
+            AppError::Failed(message) => Self::Failed(message),
+            AppError::SessionOver => Self::Failed(error.to_string()),
+        }
     }
 }
 

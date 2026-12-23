@@ -1,92 +1,93 @@
+//! This phone at another device. It shows one connection at a time.
+
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use cdrp_app::Connected;
 use cdrp_application::CancellationToken;
-use cdrp_application::viewer::ViewerSession;
-use cdrp_domain::{InputEvent, VideoSettings};
-use cdrp_storage::open_outgoing_file;
+use cdrp_domain::InputEvent;
+use cdrp_presentation::{Note, Quality, RemoteScreen};
+use tokio::runtime::Handle;
 
+use crate::ensure_platform_thread;
 use crate::error::FfiError;
-use crate::types::{FfiInputEvent, FfiMonitor, FfiPeer, FfiQuality, FfiSessionInfo};
+use crate::types::FfiInputEvent;
 
-/// A connected viewer session, controlled from Kotlin or Swift.
+/// How connecting went.
+#[derive(Debug, uniffi::Enum)]
+pub enum Connection {
+    Started {
+        session: Arc<RemoteSession>,
+    },
+    /// Show this instead.
+    Refused {
+        note: Note,
+    },
+    /// It was stopped, or replaced by a newer connection. There is nothing to show.
+    Cancelled,
+}
+
+/// A session with another device, controlled from Kotlin or Swift. `CrossDeskCore.disconnect`
+/// ends it.
 #[derive(Debug, uniffi::Object)]
 pub struct RemoteSession {
-    session: ViewerSession,
-    runtime: tokio::runtime::Handle,
+    connected: Connected,
+    runtime: Handle,
 }
 
 impl RemoteSession {
-    pub(crate) fn new(session: ViewerSession, runtime: tokio::runtime::Handle) -> Self {
-        Self { session, runtime }
-    }
-
-    /// Apps end sessions with `CrossDeskCore::disconnect`, which also silences the listener.
-    pub(crate) fn disconnect(&self) {
-        self.session.disconnect();
+    pub(crate) fn new(connected: Connected, runtime: Handle) -> Self {
+        Self { connected, runtime }
     }
 }
 
 #[uniffi::export]
 impl RemoteSession {
-    pub fn info(&self) -> FfiSessionInfo {
-        FfiSessionInfo {
-            session_id: self.session.session_id().to_string(),
-            host: FfiPeer::from(self.session.host()),
-            monitors: self
-                .session
-                .monitors()
-                .iter()
-                .map(FfiMonitor::from)
-                .collect(),
-            permissions: self.session.permissions().into(),
-            short_auth_code: self.session.short_auth_code().to_owned(),
+    /// The other device, with what may be done there now.
+    pub fn remote(&self) -> RemoteScreen {
+        RemoteScreen {
+            rights: self.connected.session.permissions().into(),
+            ..self.connected.remote.clone()
         }
     }
 
     pub fn is_active(&self) -> bool {
-        self.session.is_active()
+        self.connected.session.is_active()
     }
 
     /// Returns `false` when the event was dropped (not allowed or session closed).
     pub fn send_input(&self, event: FfiInputEvent) -> Result<bool, FfiError> {
-        Ok(self.session.send_input(InputEvent::try_from(event)?))
+        let event = InputEvent::try_from(event)?;
+        Ok(self.connected.session.send_input(event))
     }
 
-    pub fn select_monitor(&self, monitor_id: u32) {
-        self.session.select_monitor(monitor_id);
+    pub fn select_screen(&self, id: u32) {
+        self.connected.session.select_monitor(id);
     }
 
-    pub fn set_quality(&self, quality: FfiQuality) {
-        let settings = match quality {
-            FfiQuality::Smooth => VideoSettings::clamped(60, 6_000),
-            FfiQuality::Balanced => VideoSettings::clamped(30, 8_000),
-            FfiQuality::Sharp => VideoSettings::clamped(24, 20_000),
-        };
-        self.session.set_quality(settings);
+    pub fn set_quality(&self, quality: Quality) {
+        self.connected.session.set_quality(quality.video());
     }
 
     pub fn request_keyframe(&self) {
-        self.session.request_keyframe();
+        self.connected.session.request_keyframe();
     }
 
-    pub fn set_clipboard_sync(&self, enabled: bool) {
-        self.session.set_clipboard_sync(enabled);
+    pub fn set_clipboard_sync(&self, on: bool) {
+        self.connected.session.set_clipboard_sync(on);
     }
 
-    /// Sends a local file to the host. Blocks until done; call from a background thread.
+    /// Sends a file to the other device. Blocks until it is there; call it from a background
+    /// thread. `AppListener.file` tells how far it is.
     pub fn send_file(&self, path: String) -> Result<(), FfiError> {
-        if tokio::runtime::Handle::try_current().is_ok() {
-            return Err(FfiError::Invalid(
-                "Call this from a background thread.".to_owned(),
-            ));
-        }
-        self.runtime.block_on(async {
-            let file = open_outgoing_file(Path::new(&path))
-                .await
-                .map_err(FfiError::failed)?;
-            self.session.send_file(file).await.map_err(FfiError::failed)
-        })
+        ensure_platform_thread()?;
+        let sending = cdrp_app::send_file(&self.connected.session, Path::new(&path));
+        Ok(self.runtime.block_on(sending)?)
+    }
+
+    /// Stops a file to or from the other device.
+    pub fn stop_file(&self, file_id: String) {
+        cdrp_app::stop_file(&self.connected.session, &file_id);
     }
 }
 
@@ -100,7 +101,7 @@ pub(crate) struct Viewing {
 
 #[derive(Debug, Default)]
 struct Current {
-    /// Fires when this connection is stopped or replaced.
+    /// Fires when this connection is stopped or replaced. Its screen hears nothing after that.
     attempt: Option<CancellationToken>,
     session: Option<Arc<RemoteSession>>,
 }
@@ -117,22 +118,16 @@ impl Viewing {
     }
 
     /// Keeps the session that `attempt` made, unless the attempt was stopped meanwhile.
-    pub fn keep(
-        &self,
-        attempt: &CancellationToken,
-        session: Arc<RemoteSession>,
-    ) -> Result<Arc<RemoteSession>, FfiError> {
-        let Ok(mut current) = self.current.lock() else {
-            session.disconnect();
-            return Err(FfiError::Failed("viewer state is unavailable".to_owned()));
-        };
+    pub fn keep(&self, attempt: &CancellationToken, session: RemoteSession) -> Connection {
+        let mut current = self.current();
         if attempt.is_cancelled() {
             drop(current);
-            session.disconnect();
-            return Err(FfiError::Cancelled);
+            session.connected.session.disconnect();
+            return Connection::Cancelled;
         }
+        let session = Arc::new(session);
         current.session = Some(Arc::clone(&session));
-        Ok(session)
+        Connection::Started { session }
     }
 
     /// Ends the connection being made, or the session being shown.
@@ -141,19 +136,21 @@ impl Viewing {
     }
 
     fn replace(&self, next: Current) {
-        let previous = match self.current.lock() {
-            Ok(mut current) => {
-                let previous = std::mem::replace(&mut *current, next);
-                // Cancelled while locked, so `keep` can never accept a replaced attempt.
-                if let Some(attempt) = &previous.attempt {
-                    attempt.cancel();
-                }
-                previous
+        let previous = {
+            let mut current = self.current();
+            let previous = std::mem::replace(&mut *current, next);
+            // Cancelled while locked, so `keep` can never accept a replaced attempt.
+            if let Some(attempt) = &previous.attempt {
+                attempt.cancel();
             }
-            Err(_) => return,
+            previous
         };
         if let Some(session) = previous.session {
-            session.disconnect();
+            session.connected.session.disconnect();
         }
+    }
+
+    fn current(&self) -> MutexGuard<'_, Current> {
+        self.current.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

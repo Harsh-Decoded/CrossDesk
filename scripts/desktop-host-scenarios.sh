@@ -86,7 +86,7 @@ scenario "Declining GNOME's dialog reads as declined on the phone"
 start_phone "$password"
 portal wait-count 1
 portal press Cancel
-phone_shows "^failed The person at the other device declined\.$"
+phone_shows "^failed They said no$"
 portal wait-count 0
 stop_phone
 ok

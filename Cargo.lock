@@ -767,19 +767,18 @@ dependencies = [
 name = "cdrp-ffi"
 version = "1.3.2"
 dependencies = [
- "async-trait",
+ "cdrp-app",
  "cdrp-application",
  "cdrp-discovery",
  "cdrp-domain",
+ "cdrp-presentation",
  "cdrp-security",
  "cdrp-storage",
- "cdrp-transport",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "uniffi",
- "uuid",
  "zeroize",
 ]
 
