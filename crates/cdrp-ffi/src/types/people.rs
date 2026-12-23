@@ -85,6 +85,10 @@ pub struct AndroidHints {
     pub refused: Notice,
     /// As long as others cannot tap and type on this phone.
     pub only_watching: Notice,
+    /// As long as Android does not show the notices of the app.
+    pub notices_off: Notice,
+    /// In the question of someone who wants to connect, when another app lies over it.
+    pub covered: Notice,
     /// Below the password.
     pub after_restart: String,
 }

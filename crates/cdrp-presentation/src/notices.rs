@@ -123,6 +123,10 @@ pub struct AndroidHints {
     pub refused: Notice,
     /// As long as others cannot tap and type on this phone.
     pub only_watching: Notice,
+    /// As long as Android does not show the notices of the app.
+    pub notices_off: Notice,
+    /// In the question of someone who wants to connect, when another app lies over it.
+    pub covered: Notice,
     /// Below the password.
     pub after_restart: String,
 }
@@ -145,6 +149,17 @@ impl AndroidHints {
                     ),
                 )
             },
+            notices_off: Notice {
+                action: Some("Allow notices".to_owned()),
+                ..Notice::new(
+                    "Notices are off".to_owned(),
+                    "Outside this app, nothing shows who is connected or who asks.",
+                )
+            },
+            covered: Notice::new(
+                "Another app covers this question".to_owned(),
+                "Close it first, then answer.",
+            ),
             after_restart: format!("After a restart, open {company} once. Android asks you again."),
         }
     }
@@ -257,6 +272,8 @@ mod tests {
         assert_eq!(hints.refused.action, None);
         assert!(hints.only_watching.text.contains("turn on Oakfen Health"));
         assert!(hints.only_watching.action.is_some());
+        assert_eq!(hints.notices_off.action.as_deref(), Some("Allow notices"));
+        assert_eq!(hints.covered.action, None);
         assert!(hints.after_restart.contains("open Oakfen Health once"));
     }
 
