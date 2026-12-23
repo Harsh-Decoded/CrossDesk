@@ -28,6 +28,8 @@ use crate::{App, AppListener};
 /// How often to try a port again that this app gave up just now.
 const PORT_CHECK_INTERVAL: Duration = Duration::from_millis(20);
 
+const OFF_FOR_EVERYONE: &str = "This is switched off in the settings, for everyone.";
+
 /// What an app does when others connect, beside showing the new state.
 pub trait HostScreen: Send + Sync {
     /// Someone waits for an answer: [`App::answer`]. The question is in the state until then.
@@ -292,6 +294,9 @@ impl App {
     /// or two windows, cannot undo each other.
     pub fn allow(&self, session: &str, right: Right, on: bool) -> AppResult<()> {
         let id = session_id(session)?;
+        if on && !self.is_for_anyone(right) {
+            return Err(AppError::invalid(OFF_FOR_EVERYONE));
+        }
         let host = self.host().ok_or(AppError::SessionOver)?;
         let _one_at_a_time = self.allowing.lock().unwrap_or_else(PoisonError::into_inner);
         let person = host.sessions().into_iter().find(|it| it.session_id == id);
@@ -301,6 +306,16 @@ impl App {
             Ok(())
         } else {
             Err(AppError::SessionOver)
+        }
+    }
+
+    /// The settings can switch a right off for everybody. Then nobody can get it.
+    fn is_for_anyone(&self, right: Right) -> bool {
+        let settings = self.settings();
+        match right {
+            Right::Control => true,
+            Right::Clipboard => settings.clipboard_enabled,
+            Right::Files => settings.file_transfer_enabled,
         }
     }
 }

@@ -123,6 +123,27 @@ async fn two_rights_that_are_switched_at_the_same_time_both_change() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_right_that_the_settings_switch_off_can_only_be_taken() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    desk.app
+        .set_access(Access::AskOrPassword, password())
+        .unwrap();
+    let (connected, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let _visit = connected.unwrap();
+    eventually(|| !desk.app.people().persons.is_empty()).await;
+    let session = desk.app.people().persons.remove(0).session_id;
+
+    desk.app.change(Change::ShareClipboard(false)).unwrap();
+    let refused = desk.app.allow(&session, Right::Clipboard, true);
+    let why = "This is switched off in the settings, for everyone.";
+    assert_eq!(refused, Err(AppError::Invalid(why.to_owned())));
+    assert!(!desk.app.people().persons.remove(0).rights.clipboard);
+    desk.app.allow(&session, Right::Clipboard, false).unwrap();
+    desk.app.allow(&session, Right::Files, true).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_device_that_is_always_let_in_is_not_asked_about_until_that_is_taken_back() {
     let desk = Device::new("Front desk PC");
     let phone = Device::new("Priya's Pixel");

@@ -182,6 +182,7 @@ Some messages have no screen on the canvas:
 | Waiting for someone at a device that has no password | As on the canvas, without "Or type its password" |
 | The app has no video codec and cannot get it | "The picture cannot be shown" and "The video part of *Company* is missing on this computer. Connect it to the internet once, then try again.", with "Try again" and "Close" |
 | Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." On a phone: "Another app uses port 46464. Close it and try again." |
+| Switching the clipboard or files on for a connected person while the settings switch it off | The switch goes back, and below it "This is switched off in the settings, for everyone." |
 | The session starts while a password is being typed | "Click the picture to type there", a button on the picture. The keyboard stays here until then, so that the password does not go to the other computer |
 
 ## 5. The screens and their data
