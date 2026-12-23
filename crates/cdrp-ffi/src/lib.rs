@@ -11,6 +11,7 @@ mod callbacks;
 mod core;
 mod error;
 mod shared_screen;
+mod sound;
 mod types;
 mod viewer;
 
@@ -23,6 +24,7 @@ pub use callbacks::{
 };
 pub use core::CrossDeskCore;
 pub use error::{FfiError, PhoneError};
+pub use sound::{SoundOutput, SoundSource};
 pub use types::{Announcement, FfiFrame, FfiInputEvent, FfiMonitor, FfiMouseButton, Found};
 pub use viewer::{Connection, RemoteSession};
 

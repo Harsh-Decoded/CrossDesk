@@ -590,3 +590,34 @@ async fn two_devices_that_show_each_other_do_not_hear_each_other() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!laptop.told.heard.load(Ordering::Relaxed));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_cannot_record_its_sound_hears_the_other_one() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    for device in [&desk, &laptop] {
+        device
+            .app
+            .set_access(Access::OnlyPassword, password())
+            .unwrap();
+    }
+    laptop.told.cannot_record.store(true, Ordering::Relaxed);
+    let (_there, _) = desk.connect(&laptop.address(), Some(PASSWORD)).await;
+    let (_back, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    eventually(|| laptop.told.heard.load(Ordering::Relaxed)).await;
+
+    // The same the other way round, because each device also decides by its key.
+    laptop.told.cannot_record.store(false, Ordering::Relaxed);
+    desk.told.cannot_record.store(true, Ordering::Relaxed);
+    eventually(|| desk.told.heard.load(Ordering::Relaxed)).await;
+
+    // Both work again. Still only one of them hears the other.
+    desk.told.cannot_record.store(false, Ordering::Relaxed);
+    tokio::time::sleep(Duration::from_secs(7)).await;
+    for device in [&desk, &laptop] {
+        device.told.heard.store(false, Ordering::Relaxed);
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!laptop.told.heard.load(Ordering::Relaxed));
+    assert!(desk.told.heard.load(Ordering::Relaxed));
+}

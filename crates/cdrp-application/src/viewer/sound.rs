@@ -12,7 +12,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::ports::{ByteReceiver, SoundError, SoundPlayer, ViewerEvent, ViewerObserver};
 use crate::sharing::Sharing;
-use crate::sound::{SoundBuffer, SoundPartners};
+use crate::sound::{SoundBuffer, SoundPartners, SoundTurn};
 
 /// The player stops when the host played nothing for so long. Until then it is ready for the
 /// next sound. On a phone, other apps get their sound back when it stops.
@@ -107,21 +107,19 @@ impl SoundListener {
 
     /// Ends when the host takes no messages any more.
     async fn ask_once(&self, outgoing: &mpsc::Sender<Body>) {
-        let partners = &self.sound.partners;
-        let try_ask = || partners.try_ask(self.host);
-        let _turn = if let Some(turn) = try_ask() {
-            turn
-        } else {
-            self.tell(Some(SoundProblem::OtherDirection));
-            partners.wait_for(try_ask).await
-        };
         let mut pause = PAUSE;
         loop {
+            let turn = self.wait_for_turn().await;
             self.network_is_too_slow.send_replace(false);
             if outgoing.send(sound_switch(true)).await.is_err() {
                 return;
             }
-            self.pass_on_problems_until_too_slow().await;
+            let Hopeless::TooSlow = self.pass_on_problems().await else {
+                // Meanwhile that device can hear this one.
+                drop(turn);
+                self.until_it_is_recorded().await;
+                continue;
+            };
             self.tell(Some(SoundProblem::SlowNetwork));
             if outgoing.send(sound_switch(false)).await.is_err() {
                 return;
@@ -131,17 +129,39 @@ impl SoundListener {
         }
     }
 
-    async fn pass_on_problems_until_too_slow(&self) {
+    async fn wait_for_turn(&self) -> SoundTurn {
+        let partners = &self.sound.partners;
+        let try_ask = || partners.try_ask(self.host);
+        if let Some(turn) = try_ask() {
+            return turn;
+        }
+        self.tell(Some(SoundProblem::OtherDirection));
+        partners.wait_for(try_ask).await
+    }
+
+    /// Tells the person here what the host says, until it is no use to wait for its sound.
+    async fn pass_on_problems(&self) -> Hopeless {
         let mut problem_there = self.problem_there.subscribe();
         let mut too_slow = self.network_is_too_slow.subscribe();
         loop {
-            self.tell(*problem_there.borrow_and_update());
+            let problem = *problem_there.borrow_and_update();
+            self.tell(problem);
+            if problem == Some(SoundProblem::NotRecorded) {
+                return Hopeless::NotRecorded;
+            }
             // Never an error: this holds both senders.
             tokio::select! {
                 _ = problem_there.changed() => {}
-                _ = too_slow.wait_for(|is_too_slow| *is_too_slow) => return,
+                _ = too_slow.wait_for(|is_too_slow| *is_too_slow) => return Hopeless::TooSlow,
             }
         }
+    }
+
+    /// The host tries again from time to time, and says when it works.
+    async fn until_it_is_recorded(&self) {
+        let works = |now: &Option<_>| *now != Some(SoundProblem::NotRecorded);
+        // Never an error: this holds the sender.
+        let _ = self.problem_there.subscribe().wait_for(works).await;
     }
 
     fn tell(&self, problem: Option<SoundProblem>) {
@@ -204,6 +224,13 @@ impl SoundListener {
 
 fn sound_switch(on: bool) -> Body {
     Body::SoundSwitch(pb::SoundSwitch { on })
+}
+
+/// Why there is no use in waiting for sound now.
+enum Hopeless {
+    /// The host cannot record what it plays.
+    NotRecorded,
+    TooSlow,
 }
 
 /// The player runs until this is dropped.

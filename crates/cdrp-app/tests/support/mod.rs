@@ -99,12 +99,18 @@ impl InputInjector for NoInput {
 }
 
 /// The sound of a device that never stops playing.
-struct Tone;
+struct Tone(Arc<Told>);
 
 impl SoundRecorder for Tone {
     fn record(&self, mut to: SoundIntake, stop: &CancellationToken) -> Result<(), SoundError> {
-        to.output_found();
+        let is_broken = || self.0.cannot_record.load(Ordering::Relaxed);
+        if !is_broken() {
+            to.output_found();
+        }
         while !stop.is_cancelled() {
+            if is_broken() {
+                return Err(SoundError("broken".to_owned()));
+            }
             to.sound(&[1000; PACKET_SAMPLES]);
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -137,6 +143,8 @@ pub struct Told {
     pub changes: AtomicU32,
     /// Something that is not silence came out of the speaker.
     pub heard: AtomicBool,
+    /// Nobody hears this device, however much it plays.
+    pub cannot_record: AtomicBool,
 }
 
 impl AppListener for Told {
@@ -219,7 +227,7 @@ impl Device {
                 pointer: Arc::clone(&pointer),
             }),
             input: Arc::new(NoInput),
-            sound: Some(Arc::new(Tone)),
+            sound: Some(Arc::new(Tone(told.clone()))),
             screen: told.clone(),
         });
         Self {

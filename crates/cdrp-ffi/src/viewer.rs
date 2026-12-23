@@ -1,6 +1,7 @@
 //! This phone at another device. It shows one connection at a time.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cdrp_app::{ConnectFailure, Connected};
@@ -33,11 +34,34 @@ pub enum Connection {
 pub struct RemoteSession {
     connected: Connected,
     runtime: Handle,
+    sound: Mutex<SoundChoice>,
+}
+
+/// The other device is heard only while both are true. The host stops sending otherwise.
+#[derive(Debug, Clone, Copy)]
+struct SoundChoice {
+    is_on: bool,
+    is_app_visible: bool,
 }
 
 impl RemoteSession {
     pub(crate) fn new(connected: Connected, runtime: Handle) -> Self {
-        Self { connected, runtime }
+        Self {
+            connected,
+            runtime,
+            sound: Mutex::new(SoundChoice {
+                is_on: true,
+                is_app_visible: true,
+            }),
+        }
+    }
+
+    fn change_sound(&self, change: impl FnOnce(&mut SoundChoice)) {
+        let mut sound = self.sound.lock().unwrap_or_else(PoisonError::into_inner);
+        change(&mut sound);
+        // Still locked, so that the last change is also the last one that the session hears of.
+        let on = sound.is_on && sound.is_app_visible;
+        self.connected.session.set_sound(on);
     }
 
     pub(crate) fn connection(&self) -> &ViewerSession {
@@ -93,6 +117,11 @@ impl RemoteSession {
         self.connected.session.request_keyframe();
     }
 
+    /// The switch "Sound". It is on at first.
+    pub fn set_sound(&self, on: bool) {
+        self.change_sound(|sound| sound.is_on = on);
+    }
+
     pub fn set_clipboard_sync(&self, on: bool) {
         self.connected.session.set_clipboard_sync(on);
     }
@@ -117,6 +146,8 @@ impl RemoteSession {
 #[derive(Debug, Default)]
 pub(crate) struct Viewing {
     current: Mutex<Current>,
+    /// Changes only while `current` is locked.
+    is_app_hidden: AtomicBool,
 }
 
 #[derive(Debug, Default)]
@@ -157,11 +188,21 @@ impl Viewing {
         match result {
             Ok(session) => {
                 let session = Arc::new(session);
+                let is_visible = !self.is_app_hidden.load(Ordering::Relaxed);
+                session.change_sound(|sound| sound.is_app_visible = is_visible);
                 current.session = Some(Arc::clone(&session));
                 Connection::Started { session }
             }
             Err(ConnectFailure::Note(note)) => Connection::Refused { note: *note },
             Err(ConnectFailure::Cancelled) => Connection::Cancelled,
+        }
+    }
+
+    pub fn set_visible(&self, is_visible: bool) {
+        let current = self.current();
+        self.is_app_hidden.store(!is_visible, Ordering::Relaxed);
+        if let Some(session) = &current.session {
+            session.change_sound(|sound| sound.is_app_visible = is_visible);
         }
     }
 

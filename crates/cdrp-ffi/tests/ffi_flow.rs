@@ -46,9 +46,9 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
         let people = host.overview().people;
         host.appearance.lasting_notice(people).text
     };
-    assert_eq!(lasting(), "It can tap and type.");
+    assert_eq!(lasting(), "It can tap, type and hear.");
     host.core.set_can_be_controlled(false);
-    assert_eq!(lasting(), "It can only watch.");
+    assert_eq!(lasting(), "It can watch and hear.");
     host.core.set_can_be_controlled(true);
 
     let only_watch = people.persons[0].rights.with(Right::Control, false);
@@ -78,6 +78,84 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
     }
     host.core.stop_sharing();
     assert!(!host.core.is_reachable());
+}
+
+#[test]
+fn a_phone_hears_another_one_while_the_app_is_open_and_the_sound_is_on() {
+    let host = Phone::new("Pixel");
+    let viewer = Phone::new("iPad");
+    let port = host.share(Access::OnlyPassword);
+    let screen = Arc::new(Watching::default());
+    let session = started(viewer.connect(port, Some(PASSWORD), &screen));
+    assert!(session.remote().rights.hear);
+    viewer.loudspeaker.hears_more();
+
+    let is_silent = || {
+        !host.music.is_recorded.load(Ordering::SeqCst)
+            && !viewer.loudspeaker.is_open.load(Ordering::SeqCst)
+    };
+    session.set_sound(false);
+    wait_until(is_silent);
+    // Coming back to the app does not switch it on.
+    viewer.core.set_visible(false);
+    viewer.core.set_visible(true);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(is_silent());
+    session.set_sound(true);
+    viewer.loudspeaker.hears_more();
+
+    viewer.core.set_visible(false);
+    wait_until(is_silent);
+    // The same for a session that starts while the app is not on the screen.
+    let session = started(viewer.connect(port, Some(PASSWORD), &screen));
+    wait_until(is_silent);
+    viewer.core.set_visible(true);
+    viewer.loudspeaker.hears_more();
+
+    host.core.share_sound(false).unwrap();
+    wait_until(is_silent);
+    assert!(session.is_active() && !session.remote().rights.hear);
+}
+
+#[test]
+fn a_phone_that_may_not_record_its_sound_is_still_seen() {
+    let host = Phone::new("Pixel");
+    let viewer = Phone::new("iPad");
+    host.music.is_refused.store(true, Ordering::SeqCst);
+    let port = host.share(Access::OnlyPassword);
+    let screen = Arc::new(Watching::default());
+    let session = started(viewer.connect(port, Some(PASSWORD), &screen));
+    let why = "The sound of Pixel cannot be recorded".to_owned();
+    let no_sound = SessionNews::NoSound(Some(why));
+    wait_until(|| screen.news().contains(&no_sound));
+    let seen = screen.frames.load(Ordering::SeqCst);
+    wait_until(|| screen.frames.load(Ordering::SeqCst) > seen);
+    assert!(session.is_active());
+
+    host.music.is_refused.store(false, Ordering::SeqCst);
+    viewer.loudspeaker.hears_more();
+    assert_eq!(screen.news().last(), Some(&SessionNews::NoSound(None)));
+}
+
+/// During a call on the phone that listens.
+#[test]
+fn the_sound_waits_while_something_else_has_the_loudspeakers() {
+    let host = Phone::new("Pixel");
+    let viewer = Phone::new("iPad");
+    let port = host.share(Access::OnlyPassword);
+    let screen = Arc::new(Watching::default());
+    let _session = started(viewer.connect(port, Some(PASSWORD), &screen));
+    let speaker = &viewer.loudspeaker;
+    speaker.hears_more();
+
+    speaker.is_taken.store(true, Ordering::SeqCst);
+    let asked = speaker.asked.load(Ordering::SeqCst);
+    std::thread::sleep(Duration::from_secs(1));
+    let asked = speaker.asked.load(Ordering::SeqCst) - asked;
+    assert!((1..=101).contains(&asked), "{asked} times in a second");
+    speaker.is_taken.store(false, Ordering::SeqCst);
+    speaker.hears_more();
+    assert_eq!(screen.news(), [], "the network is not to blame");
 }
 
 #[test]
@@ -447,6 +525,7 @@ fn an_app_that_cannot_start_says_what_to_do() {
         not_a_folder.display().to_string(),
         "Pixel".to_owned(),
         None,
+        None,
         appearance.clone(),
         Arc::new(Told::default()),
         None,
@@ -467,6 +546,7 @@ fn received_files_go_where_the_phone_shows_them() {
     let core = CrossDeskCore::new(
         data.display().to_string(),
         "iPhone".to_owned(),
+        None,
         None,
         Appearance::new(Arc::new(NoFiles), Arc::new(Clock)),
         Arc::new(Told::default()),
