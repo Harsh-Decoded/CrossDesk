@@ -120,6 +120,12 @@ export function useSession() {
     return () => void listening.then((stop) => stop());
   }, [backend, sessionId]);
 
+  /** The page says at once that it is over. The goodbye to the other device can take longer. */
+  const disconnect = async () => {
+    const mine = attempt.current;
+    const note = await backend.disconnect();
+    if (note && attempt.current === mine) setView({ kind: "note", note });
+  };
   const closeFile = (id: string) => {
     setFiles((now) => now.filter((file) => file.id !== id));
     void backend.closeFile(id).catch(() => undefined);
@@ -134,6 +140,7 @@ export function useSession() {
     files,
     closeFile,
     showPictures,
+    disconnect: () => void disconnect().catch(() => undefined),
     connect: (password: string | null) => {
       if (target) void connect(target, password);
     },

@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use cdrp_app::CancellationToken;
 use cdrp_application::viewer::ViewerSession;
@@ -20,20 +21,35 @@ pub fn reveal_main_window(app: &AppHandle) {
     }
 }
 
+/// A session that a window shows, and since when.
+#[derive(Debug)]
+struct ShownSession {
+    session: ViewerSession,
+    since: Instant,
+}
+
+/// A session that the person at this computer ended.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EndedSession {
+    /// The name of the other device.
+    pub device: String,
+    pub seconds: u64,
+}
+
 #[derive(Debug)]
 struct SessionWindow {
     /// The ID or address of the other device.
     target: String,
     /// Stops the newest attempt to connect, and silences its session.
     attempt: CancellationToken,
-    session: Option<ViewerSession>,
+    session: Option<ShownSession>,
 }
 
 impl SessionWindow {
     fn stop(&mut self) {
         self.attempt.cancel();
-        if let Some(session) = self.session.take() {
-            session.disconnect();
+        if let Some(shown) = self.session.take() {
+            shown.session.disconnect();
         }
     }
 }
@@ -99,7 +115,10 @@ impl SessionWindows {
         let mut windows = self.all();
         match windows.get_mut(label) {
             Some(window) if !attempt.is_cancelled() => {
-                window.session = Some(session);
+                window.session = Some(ShownSession {
+                    session,
+                    since: Instant::now(),
+                });
                 true
             }
             _ => {
@@ -110,14 +129,29 @@ impl SessionWindows {
     }
 
     pub fn session(&self, label: &str) -> Option<ViewerSession> {
-        self.all().get(label)?.session.clone()
+        let windows = self.all();
+        let shown = windows.get(label)?.session.as_ref()?;
+        Some(shown.session.clone())
     }
 
-    /// Ends the session of a window. The window itself stays, with a message.
-    pub fn disconnect(&self, label: &str) {
-        if let Some(session) = self.session(label) {
-            session.disconnect();
+    /// Ends the session of a window. The window itself stays, with a message. Returns `None` if the
+    /// session was over already: then the core tells the window why.
+    ///
+    /// The core reports the end only after its goodbye to the other device. That takes a second
+    /// when the network is gone, so the window does not wait for the report and never gets it.
+    pub fn disconnect(&self, label: &str) -> Option<EndedSession> {
+        let mut windows = self.all();
+        let window = windows.get_mut(label)?;
+        let shown = window.session.as_ref()?;
+        if !shown.session.is_active() {
+            return None;
         }
+        let ended = EndedSession {
+            device: shown.session.host().name.to_string(),
+            seconds: shown.since.elapsed().as_secs(),
+        };
+        window.stop();
+        Some(ended)
     }
 
     /// Forgets a closed window. Closing it while it connects also closes the question on the other
@@ -131,7 +165,13 @@ impl SessionWindows {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use cdrp_app::SessionNews;
+    use tokio::runtime::Handle;
+
     use super::*;
+    use crate::test_devices::{Device, Screen, eventually};
 
     fn windows() -> SessionWindows {
         let windows = SessionWindows::default();
@@ -147,6 +187,57 @@ mod tests {
         let (_, second) = windows.start_attempt("session-1").unwrap();
         assert!(first.is_cancelled());
         assert!(!second.is_cancelled());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_session_ends_at_once_also_when_the_other_device_is_gone() {
+        let far_away = tokio::runtime::Runtime::new().unwrap();
+        let host = Device::new("Front desk PC", far_away.handle().clone());
+        let address = host.open_to_others();
+        let viewer = Device::new("Studio workstation", Handle::current());
+        let windows = windows();
+        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        let screen = Arc::new(Screen::default());
+        let connected = viewer
+            .connect(&host, &address, Arc::clone(&screen), &attempt)
+            .await;
+        assert!(windows.show_session("session-1", &attempt, connected.session));
+        // Someone was asked. Nothing else is news so far.
+        screen.news.lock().unwrap().clear();
+
+        // Its network breaks: it answers nothing any more, not even the goodbye.
+        far_away.shutdown_background();
+        let ended = windows.disconnect("session-1");
+        assert_eq!(ended.unwrap().device, "Front desk PC");
+        assert_eq!(windows.disconnect("session-1"), None, "it is over already");
+
+        // The window can connect again meanwhile, so the late report must not reach it.
+        let core_is_done = || Arc::strong_count(&screen) == 1;
+        assert!(!core_is_done());
+        eventually(core_is_done).await;
+        assert_eq!(*screen.news.lock().unwrap(), []);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_session_that_the_other_device_ended_is_reported_by_the_core() {
+        let host = Device::new("Front desk PC", Handle::current());
+        let address = host.open_to_others();
+        let viewer = Device::new("Studio workstation", Handle::current());
+        let windows = windows();
+        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        let screen = Arc::new(Screen::default());
+        let connected = viewer
+            .connect(&host, &address, Arc::clone(&screen), &attempt)
+            .await;
+        assert!(windows.show_session("session-1", &attempt, connected.session));
+
+        host.app.end_everyone();
+        let is_over = || {
+            let news = screen.news.lock().unwrap();
+            matches!(news.last(), Some(SessionNews::Ended(_)))
+        };
+        eventually(is_over).await;
+        assert_eq!(windows.disconnect("session-1"), None);
     }
 
     #[test]

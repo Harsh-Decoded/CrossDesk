@@ -11,7 +11,7 @@ import { useSession } from "./useSession";
 /** The window of one session: connecting, the screen of the other device, and the end. */
 export function SessionWindow() {
   const { look } = useStart();
-  const { target, view, files, closeFile, showPictures, connect } = useSession();
+  const { target, view, files, closeFile, showPictures, disconnect, connect } = useSession();
   // A typed address turns into a device with a name once it has answered.
   const device = view?.kind === "live" ? view.session : target;
   const name = device?.name;
@@ -28,6 +28,7 @@ export function SessionWindow() {
         files={files}
         onCloseFile={closeFile}
         showPictures={showPictures}
+        onDisconnect={disconnect}
       />
     );
   }

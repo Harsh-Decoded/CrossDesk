@@ -18,6 +18,7 @@ interface LiveSessionProps {
   files: FileRow[];
   onCloseFile: (id: string) => void;
   showPictures: (sink: ((picture: ArrayBuffer) => void) | null) => void;
+  onDisconnect: () => void;
 }
 
 interface Size {
@@ -26,7 +27,7 @@ interface Size {
 }
 
 export function LiveSession(props: LiveSessionProps) {
-  const { session, rights, files, onCloseFile, showPictures } = props;
+  const { session, rights, files, onCloseFile, showPictures, onDisconnect } = props;
   const backend = useBackend();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<Size | null>(null);
@@ -65,7 +66,9 @@ export function LiveSession(props: LiveSessionProps) {
   };
 
   const name = <OtherDevice name={session.name} platform={session.platform} code={session.code} />;
-  const toolbar = <Toolbar session={session} rights={rights} tools={tools} />;
+  const toolbar = (
+    <Toolbar session={session} rights={rights} tools={tools} onDisconnect={onDisconnect} />
+  );
 
   return (
     <div className="window">

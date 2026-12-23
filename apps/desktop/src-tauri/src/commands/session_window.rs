@@ -6,7 +6,7 @@ use std::sync::Arc;
 use cdrp_app::{ConnectFailure, Connected, SessionNews, send_file, stop_file};
 use cdrp_application::viewer::ViewerSession;
 use cdrp_domain::InputEvent;
-use cdrp_presentation::{Note, Quality, RemoteScreen, Target};
+use cdrp_presentation::{Note, NoteKind, Quality, RemoteScreen, Target};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{State, WebviewWindow};
@@ -118,9 +118,12 @@ pub async fn connect(
     })
 }
 
+/// Ends the session. Returns what to show then, or nothing if it was over already.
 #[tauri::command]
-pub fn disconnect(window: WebviewWindow, state: State<'_, AppState>) {
-    state.windows.disconnect(window.label());
+pub fn disconnect(window: WebviewWindow, state: State<'_, AppState>) -> Option<Note> {
+    let ended = state.windows.disconnect(window.label())?;
+    let presenter = state.app.presenter();
+    Some(presenter.note(NoteKind::EndedHere, &ended.device, Some(ended.seconds)))
 }
 
 #[tauri::command]

@@ -11,6 +11,8 @@ mod session_view;
 mod sign_in_service;
 mod start;
 mod state;
+#[cfg(test)]
+mod test_devices;
 mod tray;
 mod tray_icon;
 mod updates;
