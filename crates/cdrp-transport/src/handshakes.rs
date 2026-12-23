@@ -126,9 +126,14 @@ mod tests {
 
         let honest = dialer();
         let refused = tokio::time::timeout(AT_ONCE, async {
-            // The first tries may still come before the crowd.
-            while honest.dial(address).await.is_ok() {}
+            loop {
+                // The first tries may still come before the crowd.
+                if let Err(refused) = honest.dial(address).await {
+                    return refused;
+                }
+            }
         });
-        refused.await.expect("a full house must say so");
+        let refused = refused.await.expect("a full house must say so");
+        assert!(matches!(refused, TransportError::Busy), "{refused}");
     }
 }

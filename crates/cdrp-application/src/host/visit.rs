@@ -29,7 +29,10 @@ impl Visit {
     /// `admission_slot` is kept while the viewer signs in.
     pub(super) async fn run(self, admission_slot: OwnedSemaphorePermit) {
         let Some((mut reader, writer)) = self.control_stream().await else {
-            self.connection.close(CloseReason::ProtocolViolation);
+            // While the door closes this is nobody's fault, and there is no reason to name.
+            if !self.closing.is_cancelled() {
+                self.connection.close(CloseReason::ProtocolViolation);
+            }
             return;
         };
         let reason = self.share_screen(&mut reader, writer, admission_slot).await;
@@ -76,8 +79,11 @@ impl Visit {
         // Viewers still waiting for the screen count as signing in, so they cannot pile up.
         drop(admission_slot);
         // Much can happen while a screen is chosen: others came in, or nobody may any more.
-        if self.closing.is_cancelled() || self.context.registry.count() >= MAX_SESSIONS {
+        if self.closing.is_cancelled() {
             return close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+        }
+        if self.context.registry.count() >= MAX_SESSIONS {
+            return close_with_goodbye(writer, CloseReason::Busy).await;
         }
         let session = self.start_session(admission);
         session.run(reader, writer, screen).await

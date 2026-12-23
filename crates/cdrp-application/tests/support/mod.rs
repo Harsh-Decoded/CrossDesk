@@ -17,7 +17,7 @@ use cdrp_application::viewer::{
     ViewerService, ViewerSession,
 };
 use cdrp_domain::{
-    DeviceFingerprint, DeviceInfo, DeviceName, EncodedFrame, InputEvent, MonitorInfo,
+    CloseReason, DeviceFingerprint, DeviceInfo, DeviceName, EncodedFrame, InputEvent, MonitorInfo,
     PermissionSet, Platform, TrustedDevice, VideoSettings,
 };
 use cdrp_security::{DeviceIdentity, PasswordVerifier};
@@ -450,6 +450,14 @@ pub async fn connect_until(
         .connect(request, out.outputs.clone(), cancel)
         .await;
     (result, out)
+}
+
+/// Why the viewer was not let in, as it was told.
+pub fn refusal(result: Result<ViewerSession, ConnectError>) -> CloseReason {
+    match result {
+        Err(ConnectError::Rejected { reason, .. }) => reason,
+        other => panic!("let in, or not told why: {other:?}"),
+    }
 }
 
 /// Waits until an event matching `predicate` arrives.

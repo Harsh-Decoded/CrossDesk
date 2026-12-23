@@ -20,6 +20,8 @@ pub enum CloseReason {
     TooManyAttempts,
     /// The host could not capture its screen.
     ScreenUnavailable,
+    /// Too many people are connected, or someone else is being asked about.
+    Busy,
 }
 
 impl CloseReason {
@@ -37,6 +39,7 @@ impl CloseReason {
             Self::NetworkLost => "The network connection was lost.",
             Self::TooManyAttempts => "Too many failed attempts. Wait and try again.",
             Self::ScreenUnavailable => "The other device could not share its screen.",
+            Self::Busy => "The other device is busy. Try again in a moment.",
         }
     }
 }

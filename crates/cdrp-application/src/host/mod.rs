@@ -169,7 +169,7 @@ impl HostService {
     ) {
         let slot = Arc::clone(&self.context.admissions).try_acquire_owned();
         let (Ok(slot), true) = (slot, self.context.registry.count() < MAX_SESSIONS) else {
-            connection.close(CloseReason::HostDisconnected);
+            connection.close(CloseReason::Busy);
             return;
         };
         let visit = Visit {

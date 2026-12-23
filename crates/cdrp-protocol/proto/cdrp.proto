@@ -34,6 +34,8 @@ enum CloseReason {
   CLOSE_REASON_TOO_MANY_ATTEMPTS = 10;
   // Older apps read unknown reasons as HOST_DISCONNECTED.
   CLOSE_REASON_SCREEN_UNAVAILABLE = 11;
+  // Too many people are connected or sign in, or someone else is asking at this moment.
+  CLOSE_REASON_BUSY = 12;
 }
 
 // ---------- Control stream (bidirectional, opened by the viewer) ----------

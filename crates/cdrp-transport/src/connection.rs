@@ -5,8 +5,8 @@ use cdrp_application::ports::{
     ByteReceiver, ByteSender, IncomingStream, PeerConnection, TransportError,
 };
 use cdrp_domain::{CloseReason, DeviceFingerprint};
-use cdrp_protocol::StreamKind;
-use cdrp_protocol::convert::close_reason_to_wire;
+use cdrp_protocol::convert::{close_reason_from_wire, close_reason_to_wire};
+use cdrp_protocol::{StreamKind, pb};
 use cdrp_security::{
     EXPORTER_LABEL_PAKE, EXPORTER_LABEL_SAS, EXPORTER_LEN, fingerprint_from_certificate,
     short_auth_code,
@@ -55,6 +55,27 @@ fn map_connection_error(error: quinn::ConnectionError) -> TransportError {
         | quinn::ConnectionError::TimedOut
         | quinn::ConnectionError::Reset => TransportError::Closed,
         other => TransportError::Other(other.to_string()),
+    }
+}
+
+/// Why a connection could not be made.
+pub(crate) fn dial_error(error: quinn::ConnectionError) -> TransportError {
+    match error {
+        quinn::ConnectionError::ConnectionClosed(close)
+            if close.error_code == quinn::TransportErrorCode::CONNECTION_REFUSED =>
+        {
+            TransportError::Busy
+        }
+        other => TransportError::Connect(other.to_string()),
+    }
+}
+
+/// The reason that a peer named with [`PeerConnection::close`]. Code 0 names none.
+fn named_reason(code: quinn::VarInt) -> Option<CloseReason> {
+    let code = i32::try_from(code.into_inner()).ok()?;
+    match pb::CloseReason::try_from(code).ok()? {
+        pb::CloseReason::Unspecified => None,
+        reason => Some(close_reason_from_wire(reason)),
     }
 }
 
@@ -127,5 +148,12 @@ impl PeerConnection for QuicConnection {
 
     async fn closed(&self) {
         self.inner.closed().await;
+    }
+
+    fn closed_by_peer(&self) -> Option<CloseReason> {
+        match self.inner.close_reason()? {
+            quinn::ConnectionError::ApplicationClosed(close) => named_reason(close.error_code),
+            _ => None,
+        }
     }
 }

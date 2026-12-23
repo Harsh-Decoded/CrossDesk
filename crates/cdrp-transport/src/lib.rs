@@ -153,9 +153,7 @@ impl Dialer for QuicDialer {
             .endpoint
             .connect(address, SERVER_NAME)
             .map_err(|error| TransportError::Connect(error.to_string()))?;
-        let connection = connecting
-            .await
-            .map_err(|error| TransportError::Connect(error.to_string()))?;
+        let connection = connecting.await.map_err(connection::dial_error)?;
         Ok(Arc::new(QuicConnection::new(connection)?))
     }
 }

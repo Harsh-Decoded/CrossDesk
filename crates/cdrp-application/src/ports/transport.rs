@@ -16,6 +16,9 @@ pub type ByteReceiver = Box<dyn AsyncRead + Send + Unpin>;
 pub enum TransportError {
     #[error("could not connect: {0}")]
     Connect(String),
+    /// The other device takes nobody more at the moment.
+    #[error("the other device is busy")]
+    Busy,
     #[error("connection closed")]
     Closed,
     #[error("peer opened a stream with unknown tag {0}")]
@@ -65,6 +68,9 @@ pub trait PeerConnection: Send + Sync {
     fn close(&self, reason: CloseReason);
     /// Resolves when the connection is gone for any reason.
     async fn closed(&self);
+    /// What the peer gave as the reason when it closed the connection. `None` while the connection
+    /// is there, when it got lost, and when the peer said nothing.
+    fn closed_by_peer(&self) -> Option<CloseReason>;
 }
 
 #[async_trait]

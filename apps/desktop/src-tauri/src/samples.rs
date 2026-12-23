@@ -523,6 +523,7 @@ fn samples() -> serde_json::Value {
         NoteKind::NeedsPassword,
         NoteKind::WrongPassword,
         NoteKind::TooManyTries,
+        NoteKind::Busy,
         NoteKind::Unreachable,
         NoteKind::NoScreen,
         NoteKind::Version,

@@ -221,9 +221,9 @@ async fn attended_login(
     hello: &Hello,
 ) -> Result<(AuthMethod, PermissionSet), CloseReason> {
     let (context, connection) = (visit.context.as_ref(), visit.connection.as_ref());
-    // A second request while one prompt is open is declined, so prompts cannot pile up.
+    // One question at a time, so that they cannot pile up on the screen.
     let Ok(_prompt) = context.consent_prompt.try_lock() else {
-        return Err(CloseReason::ConsentDenied);
+        return Err(CloseReason::Busy);
     };
     let short_auth_code = connection
         .short_auth_code()

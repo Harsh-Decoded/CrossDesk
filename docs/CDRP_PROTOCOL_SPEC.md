@@ -75,6 +75,20 @@ The viewer's fingerprint is in the host's trust store. mTLS already proved the v
 
 Failed password or trusted-device attempts are counted per IP address: 3 free attempts, then a lockout that doubles from 5 s up to 15 min. During lockout the host answers `AuthResult{granted: false, reason: TOO_MANY_ATTEMPTS, retry_after_secs}`.
 
+### Busy
+
+At most 4 people are connected and 8 sign in at the same time, and only one question is open at the host. Whoever comes then learns `BUSY`, which is neither a failed attempt nor a refusal:
+
+- Another question is open: `AuthResult{granted: false, reason: BUSY}`.
+- Too many people: the host closes the connection with the close code of `BUSY` before it reads `Hello`, or sends `Goodbye{BUSY}` when the last place was taken while a screen was chosen.
+- Too many TLS handshakes: QUIC refuses the connection (`CONNECTION_REFUSED`).
+
+A host before 1.4.0 closes with the code of `HOST_DISCONNECTED` when it is full, and nothing else ends a connection that way before `HelloAck`. The viewer reads that as `BUSY` too.
+
+### The close code
+
+The application close code of the QUIC connection is the wire value of the `CloseReason`. It tells the reason when no message could: before the control stream exists, and when the other side reads no more. `0` stands for no reason.
+
 ## Permissions
 
 `permissions` fields are bit sets:
@@ -120,4 +134,4 @@ When the viewer may not control any more, or the session ends, the host lets go 
 
 ## Versioning
 
-`protocol_version` is `1`. A host that does not speak the viewer's version answers `VERSION_MISMATCH`. New optional protobuf fields do not change the version; changed meaning or removed fields do.
+`protocol_version` is `1`. A host that does not speak the viewer's version answers `VERSION_MISMATCH`. New optional protobuf fields and new close reasons do not change the version; changed meaning or removed fields do. An unknown close reason is read as `HOST_DISCONNECTED`.

@@ -175,6 +175,7 @@ Some messages have no screen on the canvas:
 | No network | The row of the own address: "No network" |
 | The app cannot start | "*Company* could not start. Open it again. If this keeps happening, install it again." |
 | Connecting to a device that asks nobody, without a password | "Studio needs its password" and "Nobody is asked there. Only the password lets you in.", with the field for the password |
+| Four people are connected there, or somebody else is asking | "Studio is busy" and "Someone else is asking there, or too many people are connected. Try again in a moment.", with "Try again" |
 | Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." On a phone: "Another app uses port 46464. Close it and try again." |
 
 ## 5. The screens and their data
@@ -217,7 +218,7 @@ Hosting on, nobody may ask and no password set is possible in old settings: show
 
 On Android every choice but "Nobody" makes Android ask its own question. If the person says no, the choice goes back to "Nobody" and the page says so. The same happens without a question after a restart of the phone, or when Android stops the sharing.
 
-The messages before and after a session (`NOTES` in `src/words.js`) and their reasons in the core: `noanswer` ConsentTimedOut, `declined` ConsentDenied, `password` AuthenticationFailed, `toomany` TooManyAttempts, `unreachable` Unreachable, `noscreen` ScreenUnavailable, `version` VersionMismatch, `removed` DeviceRevoked, `different` HostIdentityChanged, `notproven` HostNotVerified, `failed` ProtocolViolation, `ended` ended here, `endedthere` HostDisconnected, `lost` NetworkLost.
+The messages before and after a session (`NOTES` in `src/words.js`) and their reasons in the core: `noanswer` ConsentTimedOut, `declined` ConsentDenied, `password` AuthenticationFailed, `toomany` TooManyAttempts, `unreachable` Unreachable, `noscreen` ScreenUnavailable, `version` VersionMismatch, `removed` DeviceRevoked, `different` HostIdentityChanged, `notproven` HostNotVerified, `failed` ProtocolViolation, `ended` ended here, `endedthere` HostDisconnected, `lost` NetworkLost. Not on the canvas: Busy (section 4).
 
 ## 6. The brand of a company
 

@@ -20,6 +20,8 @@ pub enum NoteKind {
     NeedsPassword,
     WrongPassword,
     TooManyTries,
+    /// It cannot ask about this device now, or takes nobody more.
+    Busy,
     Unreachable,
     NoScreen,
     Version,
@@ -103,6 +105,7 @@ impl NoteKind {
             CloseReason::NetworkLost => Self::Lost,
             CloseReason::TooManyAttempts => Self::TooManyTries,
             CloseReason::ScreenUnavailable => Self::NoScreen,
+            CloseReason::Busy => Self::Busy,
         }
     }
 
@@ -186,6 +189,15 @@ impl NoteKind {
                 ..say(
                     "Too many wrong tries".to_owned(),
                     format!("{name} takes no more for now. Wait a few minutes, then try again."),
+                )
+            },
+            Self::Busy => Note {
+                again: some("Try again"),
+                ..say(
+                    format!("{name} is busy"),
+                    "Someone else is asking there, or too many people are connected. Try again in \
+                     a moment."
+                        .to_owned(),
                 )
             },
             Self::Unreachable => Note {
@@ -328,6 +340,19 @@ mod tests {
                 Some(NoteKind::Unreachable)
             );
         }
+    }
+
+    #[test]
+    fn a_busy_device_is_there_and_nobody_said_no() {
+        assert_eq!(rejected(CloseReason::Busy, false), Some(NoteKind::Busy));
+        let note = NoteKind::Busy.note(NAMES, None);
+        assert_eq!(note.title, "Front desk PC is busy");
+        assert_eq!(
+            note.text,
+            "Someone else is asking there, or too many people are connected. Try again in a moment."
+        );
+        assert_eq!(note.again.as_deref(), Some("Try again"));
+        assert!(note.is_there);
     }
 
     #[test]

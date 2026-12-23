@@ -72,7 +72,7 @@ pub struct ConnectRequest {
 #[derive(Debug, Error)]
 pub enum ConnectError {
     #[error("could not reach the host: {0}")]
-    Unreachable(#[from] TransportError),
+    Unreachable(TransportError),
     #[error("the host's identity changed (expected {expected}, got {actual}); refusing to connect")]
     HostIdentityChanged {
         expected: cdrp_domain::DeviceId,
@@ -91,6 +91,38 @@ pub enum ConnectError {
     Cancelled,
 }
 
+impl From<TransportError> for ConnectError {
+    fn from(error: TransportError) -> Self {
+        match error {
+            TransportError::Busy => Self::rejected(CloseReason::Busy),
+            other => Self::Unreachable(other),
+        }
+    }
+}
+
+impl ConnectError {
+    const fn rejected(reason: CloseReason) -> Self {
+        Self::Rejected {
+            reason,
+            retry_after_secs: 0,
+        }
+    }
+
+    /// A host that takes nobody more closes the connection without a message. The reason is then
+    /// only in the way it was closed.
+    fn or_why_it_was_closed(self, connection: &dyn PeerConnection) -> Self {
+        if !matches!(self, Self::Unreachable(_) | Self::Session(_)) {
+            return self;
+        }
+        match connection.closed_by_peer() {
+            // What versions before 1.4.0 say when too many people are connected.
+            Some(CloseReason::HostDisconnected) => Self::rejected(CloseReason::Busy),
+            Some(reason) => Self::rejected(reason),
+            None => self,
+        }
+    }
+}
+
 pub(crate) struct Established {
     pub host: DeviceInfo,
     pub session_id: SessionId,
@@ -102,6 +134,17 @@ pub(crate) struct Established {
 }
 
 pub(crate) async fn handshake(
+    connection: &Arc<dyn PeerConnection>,
+    request: &ConnectRequest,
+    device_name: &DeviceName,
+    observer: &dyn ViewerObserver,
+) -> Result<Established, ConnectError> {
+    sign_in(connection, request, device_name, observer)
+        .await
+        .map_err(|error| error.or_why_it_was_closed(connection.as_ref()))
+}
+
+async fn sign_in(
     connection: &Arc<dyn PeerConnection>,
     request: &ConnectRequest,
     device_name: &DeviceName,
@@ -174,10 +217,9 @@ pub(crate) async fn handshake(
         Body::SessionStarted(started) => started,
         // The host could not share its screen, or its user chose not to.
         Body::Goodbye(goodbye) => {
-            return Err(ConnectError::Rejected {
-                reason: close_reason_from_wire(goodbye.reason()),
-                retry_after_secs: 0,
-            });
+            return Err(ConnectError::rejected(close_reason_from_wire(
+                goodbye.reason(),
+            )));
         }
         _ => return Err(SessionError::Protocol("expected SessionStarted").into()),
     };

@@ -51,6 +51,8 @@ pub enum NoteKind {
     NeedsPassword,
     WrongPassword,
     TooManyTries,
+    /// It cannot ask about this device now, or takes nobody more.
+    Busy,
     Unreachable,
     NoScreen,
     Version,

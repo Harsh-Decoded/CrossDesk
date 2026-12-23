@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use cdrp_application::CancellationToken;
 use cdrp_application::host::HostPolicy;
 use cdrp_application::ports::{ConsentDecision, Dialer, HostEvent, Listener, ViewerEvent};
-use cdrp_application::viewer::{ConnectError, ViewerCredentials, ViewerSession};
+use cdrp_application::viewer::{ConnectError, ViewerCredentials};
 use cdrp_domain::{CloseReason, PROTOCOL_VERSION, Permission, PermissionSet};
 use cdrp_protocol::pb::control_message::Body;
 use cdrp_protocol::{StreamKind, pb, read_message, write_message};
@@ -28,14 +28,6 @@ fn host_that_does_not_answer() -> Host {
     let host = start_host(|_| {}, YES_ALWAYS);
     *host.consent.delay.lock().unwrap() = WAIT * 2;
     host
-}
-
-/// Why the viewer was not let in, as it was told.
-fn refusal(result: Result<ViewerSession, ConnectError>) -> CloseReason {
-    match result {
-        Err(ConnectError::Rejected { reason, .. }) => reason,
-        other => panic!("let in, or not told why: {other:?}"),
-    }
 }
 
 /// Asks to connect, does something at the host while the question is open, and tells how it ended.
@@ -76,6 +68,69 @@ async fn a_question_goes_away_when_the_door_closes() {
     assert_eq!(reason, CloseReason::ConsentDenied);
     assert!(question_was_taken_away(&host));
     assert!(host.trust.devices.lock().unwrap().is_empty());
+}
+
+/// More tries than a wrong password has.
+const MANY_TRIES: usize = 5;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_asks_while_a_question_is_open_may_try_again() {
+    let host = host_that_does_not_answer();
+    let (first, second) = (new_viewer(), new_viewer());
+    let ask = || request(host.address, ViewerCredentials::Attended);
+    let leave = CancellationToken::new();
+
+    let first_asks = connect_until(&first, ask(), &leave);
+    let second_asks = async {
+        eventually(|| !host.consent.asked.lock().unwrap().is_empty()).await;
+        for _ in 0..MANY_TRIES {
+            let (result, _) = connect(&second, ask()).await;
+            assert_eq!(refusal(result), CloseReason::Busy);
+        }
+        leave.cancel();
+    };
+    let ((left, _), ()) = tokio::join!(first_asks, second_asks);
+
+    assert!(matches!(left, Err(ConnectError::Cancelled)));
+
+    assert_eq!(host.consent.asked.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_comes_when_four_are_connected_may_try_again() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let mut people = Vec::new();
+    for _ in 0..4 {
+        let viewer = new_viewer();
+        let (session, out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+        people.push((session.unwrap(), viewer, out));
+    }
+
+    let late = new_viewer();
+    for _ in 0..MANY_TRIES {
+        let (result, _) = connect(&late, request(host.address, password(PASSWORD))).await;
+        assert_eq!(refusal(result), CloseReason::Busy);
+    }
+
+    people.pop().unwrap().0.disconnect();
+    eventually(|| host.service.sessions().len() == 3).await;
+    let (result, _) = connect(&late, request(host.address, password(PASSWORD))).await;
+    assert!(result.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_host_of_an_earlier_version_is_busy_too() {
+    let identity = DeviceIdentity::generate().unwrap();
+    let door = QuicListener::bind_to(&identity, "127.0.0.1:0".parse().unwrap()).unwrap();
+    let address = door.local_address().unwrap();
+    let full = async {
+        let visitor = door.accept().await.unwrap().unwrap();
+        visitor.close(CloseReason::HostDisconnected);
+    };
+    let viewer = new_viewer();
+    let connecting = connect(&viewer, request(address, ViewerCredentials::Attended));
+    let ((), (result, _)) = tokio::join!(full, connecting);
+    assert_eq!(refusal(result), CloseReason::Busy);
 }
 
 /// On Wayland the person is asked for a screen after the viewer was let in.
