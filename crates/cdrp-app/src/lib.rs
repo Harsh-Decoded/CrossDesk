@@ -1,7 +1,7 @@
 //! What the desktop and phone apps have in common, above the use cases and below the screens.
 //!
 //! An app creates one [`App`], hands in what only its system can do, calls it when the person does
-//! something, and draws the [`State`] it gives back. All rules live here or below, so that the
+//! something, and draws the [`Overview`] it gives back. All rules live here or below, so that the
 //! same thing works in the same way on every system.
 
 mod connecting;
@@ -9,9 +9,9 @@ mod downloads;
 mod error;
 mod files;
 mod known_devices;
+mod overview;
 mod settings;
 mod sharing;
-mod state;
 
 use std::sync::{Arc, Mutex};
 
@@ -32,9 +32,9 @@ pub use cdrp_application::CancellationToken;
 pub use connecting::{ConnectFailure, Connected, SessionNews, SessionScreen};
 pub use error::{AppError, AppResult};
 pub use files::{send_file, stop_file};
+pub use overview::{AccessState, Overview, SettingsState, ThisDevice};
 pub use settings::{Change, NewPassword};
 pub use sharing::{Answer, HostPorts, HostScreen};
-pub use state::{AccessState, SettingsState, State, ThisDevice};
 
 use downloads::Downloads;
 use files::Files;
@@ -43,7 +43,7 @@ use sharing::{Door, Host};
 
 /// What an app is told while it runs.
 pub trait AppListener: Send + Sync {
-    /// The [`State`] on the screen is out of date.
+    /// The [`Overview`] on the screen is out of date.
     fn changed(&self);
     /// A file moved on. This happens often, so it does not count as a change of the state.
     fn file(&self, row: &FileRow);

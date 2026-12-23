@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use cdrp_app::{
     Answer, App, AppConfig, AppListener, CancellationToken, Change, ConnectFailure, Connected,
-    HostPorts, HostScreen, SessionNews, SessionScreen, State,
+    HostPorts, HostScreen, Overview, SessionNews, SessionScreen,
 };
 use cdrp_application::ports::{
     InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
@@ -162,8 +162,8 @@ impl Device {
         }
     }
 
-    pub fn state(&self) -> State {
-        self.app.state(&["192.168.1.24".parse().unwrap()])
+    pub fn overview(&self) -> Overview {
+        self.app.overview(&["192.168.1.24".parse().unwrap()])
     }
 
     pub fn address(&self) -> String {
@@ -187,8 +187,8 @@ impl Device {
 
     /// Answers the question that is on the screen, once it is there.
     pub async fn answer(&self, answer: Answer) -> Ask {
-        eventually(|| self.state().ask.is_some()).await;
-        let ask = self.state().ask.unwrap();
+        eventually(|| self.overview().ask.is_some()).await;
+        let ask = self.overview().ask.unwrap();
         self.app.answer(&ask.id, answer);
         ask
     }

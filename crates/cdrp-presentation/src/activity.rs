@@ -91,7 +91,7 @@ pub struct ActivityDay {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Activity {
+pub struct ActivityLog {
     /// Newest first.
     pub rows: Vec<ActivityRow>,
     /// The last visits and failed sign-ins. Whoever is connected now comes first.
@@ -119,7 +119,7 @@ struct Entry<'a> {
     ended_unix: Option<u64>,
 }
 
-impl Activity {
+impl ActivityLog {
     /// `records` are sorted with the newest first, as the log is read.
     pub(crate) fn new(records: &[AuditRecord], sources: &ActivitySources<'_>) -> Self {
         let entries = with_ends(records);
@@ -438,9 +438,9 @@ mod tests {
     }
 
     /// `records` with the oldest first, because that is easier to read.
-    fn activity(records: &[AuditRecord], live: &[SessionId]) -> Activity {
+    fn activity(records: &[AuditRecord], live: &[SessionId]) -> ActivityLog {
         let newest_first: Vec<AuditRecord> = records.iter().rev().cloned().collect();
-        Activity::new(
+        ActivityLog::new(
             &newest_first,
             &ActivitySources {
                 clock: &StoppedClock(NOW),

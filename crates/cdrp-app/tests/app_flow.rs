@@ -49,17 +49,17 @@ async fn someone_asks_and_is_let_in_with_fewer_rights() {
     assert_eq!(connected.remote.name, "Front desk PC");
     assert!(connected.remote.rights.control && !connected.remote.rights.files);
 
-    let state = desk.state();
-    assert!(state.ask.is_none(), "the question was answered");
-    assert_eq!(state.people.title, "1 connected");
+    let overview = desk.overview();
+    assert!(overview.ask.is_none(), "the question was answered");
+    assert_eq!(overview.people.title, "1 connected");
     assert_eq!(
         *desk.told.connected.lock().unwrap(),
         ["Priya's Pixel is connected"]
     );
-    let saved = phone.state().devices.saved;
+    let saved = phone.overview().devices.saved;
     assert_eq!(saved.first().unwrap().id, desk.app.device_id());
 
-    let person = state.people.persons.first().unwrap();
+    let person = overview.people.persons.first().unwrap();
     desk.app
         .allow(&person.session_id, Rights::default())
         .unwrap();
@@ -71,7 +71,7 @@ async fn someone_asks_and_is_let_in_with_fewer_rights() {
         Some(SessionNews::Ended(note)) => assert_eq!(note.kind, NoteKind::EndedThere),
         other => panic!("{other:?}"),
     }
-    eventually(|| desk.state().people.persons.is_empty()).await;
+    eventually(|| desk.overview().people.persons.is_empty()).await;
     assert_eq!(
         desk.app.end_person(&person.session_id),
         Err(AppError::SessionOver)
@@ -96,9 +96,9 @@ async fn a_device_that_is_always_let_in_is_not_asked_about_until_that_is_taken_b
     let (second, screen) = phone.connect(&desk.app.device_id(), None).await;
     assert!(second.is_ok() && desk.told.asks.lock().unwrap().len() == 1);
 
-    let trusted = desk.state().devices.trusted;
+    let trusted = desk.overview().devices.trusted;
     desk.app.make_ask(&trusted.first().unwrap().id).unwrap();
-    assert!(desk.state().devices.trusted.is_empty());
+    assert!(desk.overview().devices.trusted.is_empty());
     eventually(|| !screen.news.lock().unwrap().is_empty()).await;
     match screen.news.lock().unwrap().first() {
         Some(SessionNews::Ended(note)) => assert_eq!(note.kind, NoteKind::Removed),
@@ -125,7 +125,7 @@ async fn the_password_is_asked_only_when_it_is_needed() {
     desk.app
         .set_access(Access::OnlyPassword, password())
         .unwrap();
-    assert_eq!(desk.state().access.choice, Access::OnlyPassword);
+    assert_eq!(desk.overview().access.choice, Access::OnlyPassword);
 
     let (nothing_typed, _) = laptop.connect(&address, None).await;
     assert_eq!(why(nothing_typed.unwrap_err()), NoteKind::NeedsPassword);
@@ -135,9 +135,9 @@ async fn the_password_is_asked_only_when_it_is_needed() {
     assert!(right.is_ok());
 
     desk.app.set_access(Access::Ask, None).unwrap();
-    let state = desk.state();
-    assert!(!state.access.password_set, "it must not let anyone in");
-    assert_eq!(state.access.password_text, "None is set yet");
+    let overview = desk.overview();
+    assert!(!overview.access.password_set, "it must not let anyone in");
+    assert_eq!(overview.access.password_text, "None is set yet");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -152,9 +152,9 @@ async fn nobody_can_connect_until_someone_may() {
     session.unwrap();
 
     desk.app.set_access(Access::Nobody, None).unwrap();
-    assert_eq!(desk.state().access.choice, Access::Nobody);
-    eventually(|| desk.state().people.persons.is_empty()).await;
-    assert!(desk.state().access.password_set, "it is kept for later");
+    assert_eq!(desk.overview().access.choice, Access::Nobody);
+    eventually(|| desk.overview().people.persons.is_empty()).await;
+    assert!(desk.overview().access.password_set, "it is kept for later");
 
     desk.app.resume_sharing();
     assert!(!desk.app.is_reachable(), "nobody may connect");
@@ -170,14 +170,14 @@ async fn a_port_that_is_taken_changes_nothing() {
     let taken = Change::Port(other.port.to_string());
     let problem = desk.app.change(taken).unwrap_err().to_string();
     assert!(problem.contains("Another program uses port"), "{problem}");
-    assert_eq!(desk.state().settings.port, desk.port);
+    assert_eq!(desk.overview().settings.port, desk.port);
     assert!(desk.app.is_reachable());
 
     let free = free_port();
     desk.app.change(Change::Port(free.to_string())).unwrap();
     assert!(desk.app.is_reachable());
     assert_eq!(
-        desk.state().here.addresses,
+        desk.overview().here.addresses,
         [format!("192.168.1.24:{free}")]
     );
 }
@@ -203,11 +203,16 @@ async fn settings_are_checked_kept_and_logged_once() {
     desk.app.change(Change::ShareFiles(false)).unwrap();
     desk.app.set_access(Access::Ask, None).unwrap();
 
-    let state = desk.state();
-    assert_eq!(state.here.name, "Reception");
-    assert_eq!(state.settings.theme, Theme::Dark);
-    assert!(!state.settings.share_files);
-    assert_eq!(state.activity.rows.len(), 3, "{:?}", state.activity.rows);
+    let overview = desk.overview();
+    assert_eq!(overview.here.name, "Reception");
+    assert_eq!(overview.settings.theme, Theme::Dark);
+    assert!(!overview.settings.share_files);
+    assert_eq!(
+        overview.activity.rows.len(),
+        3,
+        "{:?}",
+        overview.activity.rows
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -224,27 +229,27 @@ async fn files_go_both_ways_and_can_be_shown() {
 
     send_file(&session, &plan).await.unwrap();
     eventually(|| {
-        let files = desk.state().files;
+        let files = desk.overview().files;
         files
             .first()
             .is_some_and(|file| file.action == FileAction::Show)
     })
     .await;
-    let received = desk.state().files.remove(0);
+    let received = desk.overview().files.remove(0);
     let path = desk.app.received_file(&received.id).unwrap();
     assert_eq!(std::fs::read(path).unwrap(), b"not really a plan");
-    let sent = laptop.state().files.remove(0);
+    let sent = laptop.overview().files.remove(0);
     assert_eq!(
         (sent.note.as_str(), sent.action),
         ("17 bytes, sent", FileAction::Close)
     );
     assert!(laptop.app.received_file(&sent.id).is_none());
 
-    let person = desk.state().people.persons.remove(0).session_id;
+    let person = desk.overview().people.persons.remove(0).session_id;
     desk.app.send_to_person(&person, &plan).await.unwrap();
-    assert_eq!(desk.state().files.len(), 2);
+    assert_eq!(desk.overview().files.len(), 2);
     desk.app.close_file(&received.id);
-    assert_eq!(desk.state().files.len(), 1);
+    assert_eq!(desk.overview().files.len(), 1);
     assert_eq!(
         desk.app
             .send_to_person(&person, &desk.folder.path().join("no such file"))
@@ -253,7 +258,7 @@ async fn files_go_both_ways_and_can_be_shown() {
     );
 
     session.disconnect();
-    eventually(|| desk.state().files.is_empty()).await;
+    eventually(|| desk.overview().files.is_empty()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -267,10 +272,10 @@ async fn saved_devices_can_be_forgotten() {
     session.unwrap();
 
     let id = desk.app.device_id();
-    assert_eq!(laptop.state().devices.saved.len(), 1);
+    assert_eq!(laptop.overview().devices.saved.len(), 1);
     laptop.app.forget(&id).unwrap();
     laptop.app.forget(&id).unwrap();
-    assert!(laptop.state().devices.saved.is_empty());
+    assert!(laptop.overview().devices.saved.is_empty());
     assert!(laptop.app.find(" ").is_err());
 }
 

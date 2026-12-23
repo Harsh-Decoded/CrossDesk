@@ -4,7 +4,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use cdrp_domain::Platform;
 use cdrp_presentation::{
-    Access, Activity, Ask, DeviceList, FileRow, Notice, People, Rights, Theme, password_rights,
+    Access, ActivityLog, Ask, DeviceList, FileRow, Notice, People, Rights, Theme, password_rights,
 };
 use serde::Serialize;
 
@@ -15,7 +15,7 @@ const ACTIVITY_ROWS: usize = 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct State {
+pub struct Overview {
     pub here: ThisDevice,
     pub access: AccessState,
     /// Someone waits for an answer.
@@ -24,7 +24,7 @@ pub struct State {
     pub devices: DeviceList,
     /// Files on their way in every session, to and from this device.
     pub files: Vec<FileRow>,
-    pub activity: Activity,
+    pub activity: ActivityLog,
     pub settings: SettingsState,
 }
 
@@ -68,12 +68,12 @@ pub struct SettingsState {
 
 impl App {
     /// `addresses` are the ones of this device, the best one first.
-    pub fn state(&self, addresses: &[IpAddr]) -> State {
+    pub fn overview(&self, addresses: &[IpAddr]) -> Overview {
         let settings = self.settings();
         let book = self.device_book();
         let sessions = self.sessions();
         let password_set = settings.unattended_password.is_some();
-        State {
+        Overview {
             here: ThisDevice {
                 id: self.device_id(),
                 name: settings.device_name.clone(),

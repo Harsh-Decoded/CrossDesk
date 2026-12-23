@@ -7,7 +7,7 @@ use cdrp_application::ports::{AuditRecord, ConsentRequest, TransferUpdate};
 use cdrp_domain::{DeviceInfo, MonitorInfo, PermissionSet, Platform, SessionId};
 use serde::Serialize;
 
-use crate::activity::{Activity, ActivitySources};
+use crate::activity::{ActivityLog, ActivitySources};
 use crate::brand::Brand;
 use crate::devices::{DeviceBook, DeviceList, address_text};
 use crate::look::Look;
@@ -109,9 +109,9 @@ impl Presenter {
         records: &[AuditRecord],
         sessions: &[ActiveSessionInfo],
         devices: &DeviceBook,
-    ) -> Activity {
+    ) -> ActivityLog {
         let live: Vec<SessionId> = sessions.iter().map(|session| session.session_id).collect();
-        Activity::new(
+        ActivityLog::new(
             records,
             &ActivitySources {
                 clock: self.clock.as_ref(),

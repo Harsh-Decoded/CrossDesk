@@ -19,7 +19,7 @@ mod time;
 mod transfers;
 mod words;
 
-pub use activity::{Activity, ActivityDay, ActivityKind, ActivityRow};
+pub use activity::{ActivityDay, ActivityKind, ActivityLog, ActivityRow};
 pub use brand::{BRAND_FILE, Brand, BrandError, BrandFiles, FontFile, Frame, Purpose};
 pub use color::{Color, InvalidColor};
 pub use devices::{Device, DeviceBook, DeviceList, NearbyDevice, SavedDevice, Target};
