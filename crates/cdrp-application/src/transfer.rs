@@ -286,7 +286,8 @@ pub(crate) async fn receive_file(
     let result = match outcome {
         Ok(()) => target.commit().await.map_err(SessionError::from),
         Err(error) => {
-            target.discard().await;
+            // Removes the half file. Whoever reads below that it was stopped must not find it.
+            drop(target);
             Err(error)
         }
     };

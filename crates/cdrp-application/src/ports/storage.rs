@@ -28,12 +28,14 @@ pub trait TrustStore: Send + Sync {
 }
 
 /// A file being received. Data goes to a temporary file until `commit`.
+///
+/// Dropping it without `commit` must remove that temporary file: a session can end in the middle
+/// of a transfer, and then nothing else runs.
 #[async_trait]
 pub trait IncomingFile: Send {
     async fn write(&mut self, chunk: &[u8]) -> Result<(), StorageError>;
     /// Moves the file into place and returns its final path.
     async fn commit(self: Box<Self>) -> Result<String, StorageError>;
-    async fn discard(self: Box<Self>);
 }
 
 /// Where received files are saved.

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use async_trait::async_trait;
 use cdrp_application::ports::{DownloadStore, IncomingFile, OutgoingFile, StorageError};
 use cdrp_domain::transfer::SafeFileName;
-use tokio::fs::{self, File, OpenOptions};
+use tempfile::TempPath;
+use tokio::fs::{self, File};
 use tokio::io::AsyncWriteExt;
 
 use crate::json_file::io_error;
@@ -37,14 +38,14 @@ impl DownloadStore for FolderDownloadStore {
             name.as_str(),
             uuid::Uuid::new_v4().simple()
         ));
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
+        // In one piece on its own thread: if nobody waits for it any more, the file that was
+        // just created is removed as well.
+        let (file, temporary) = tokio::task::spawn_blocking(move || create(temporary))
             .await
+            .map_err(io_error)?
             .map_err(io_error)?;
         Ok(Box::new(PartFile {
-            file,
+            file: File::from_std(file),
             temporary,
             folder: self.folder.clone(),
             name: name.clone(),
@@ -52,9 +53,16 @@ impl DownloadStore for FolderDownloadStore {
     }
 }
 
+fn create(path: PathBuf) -> std::io::Result<(std::fs::File, TempPath)> {
+    let file = std::fs::File::create_new(&path)?;
+    Ok((file, TempPath::try_from_path(path)?))
+}
+
+/// A file on its way in. However that ends, dropping this removes what was written so far.
 struct PartFile {
+    /// Closed before `temporary` removes it, because Windows keeps files that are still open.
     file: File,
-    temporary: PathBuf,
+    temporary: TempPath,
     folder: PathBuf,
     name: SafeFileName,
 }
@@ -88,15 +96,8 @@ impl IncomingFile for PartFile {
         self.file.flush().await.map_err(io_error)?;
         self.file.sync_all().await.map_err(io_error)?;
         let target = self.free_target().await?;
-        fs::rename(&self.temporary, &target)
-            .await
-            .map_err(io_error)?;
+        self.temporary.persist(&target).map_err(io_error)?;
         Ok(target.display().to_string())
-    }
-
-    async fn discard(self: Box<Self>) {
-        drop(self.file);
-        let _ = fs::remove_file(&self.temporary).await;
     }
 }
 
@@ -137,16 +138,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn discarded_files_leave_nothing_behind() {
+    async fn a_file_that_is_not_committed_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
         let store = FolderDownloadStore::new(dir.path().to_path_buf());
-        let mut file = store
-            .begin(&SafeFileName::sanitize("b.bin").unwrap())
-            .await
-            .unwrap();
+        let name = SafeFileName::sanitize("b.bin").unwrap();
+        let mut file = store.begin(&name).await.unwrap();
         file.write(b"partial").await.unwrap();
-        file.discard().await;
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        drop(file);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_committed_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderDownloadStore::new(dir.path().to_path_buf());
+        let name = SafeFileName::sanitize("c.txt").unwrap();
+        let mut file = store.begin(&name).await.unwrap();
+        file.write(b"complete").await.unwrap();
+        // Every name is taken.
+        std::fs::write(dir.path().join("c.txt"), b"").unwrap();
+        for n in 2..MAX_DUPLICATES {
+            std::fs::write(dir.path().join(name.numbered(n)), b"").unwrap();
+        }
+        assert!(file.commit().await.is_err());
+        let files = std::fs::read_dir(dir.path()).unwrap().flatten();
+        let half = files.filter(|file| file.path().extension().is_some_and(|e| e == "part"));
+        assert_eq!(half.count(), 0);
     }
 
     #[tokio::test]
