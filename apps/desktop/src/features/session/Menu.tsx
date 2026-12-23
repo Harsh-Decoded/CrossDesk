@@ -110,6 +110,19 @@ function entries(list: HTMLElement | null): HTMLElement[] {
   return Array.from(list?.querySelectorAll<HTMLElement>("button") ?? []);
 }
 
+/** Choices that belong together. Their title is read out with them. */
+export function MenuGroup(props: { title: string; children: ReactNode }) {
+  const titleId = useId();
+  return (
+    <div role="group" aria-labelledby={titleId}>
+      <p id={titleId} className="menu__title">
+        {props.title}
+      </p>
+      {props.children}
+    </div>
+  );
+}
+
 /** One of several choices. The chosen one has a tick. */
 export function MenuChoice(props: { isOn: boolean; onPick: () => void; children: ReactNode }) {
   const close = useContext(CloseMenu);

@@ -210,6 +210,7 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
     pressKeys: done,
     setQuality: done,
     selectScreen: done,
+    showPointer: done,
     requestKeyframe: done,
     shareClipboard: done,
     sendFileToDevice: done,

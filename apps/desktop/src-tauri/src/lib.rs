@@ -188,6 +188,7 @@ pub fn run() {
             session_window::press_keys,
             session_window::set_quality,
             session_window::select_screen,
+            session_window::show_pointer,
             session_window::request_keyframe,
             session_window::share_clipboard,
             session_window::send_file_to_device,

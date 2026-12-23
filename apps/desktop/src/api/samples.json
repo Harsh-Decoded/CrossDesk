@@ -5757,7 +5757,8 @@
           "id": 2,
           "label": "Screen 2, 1280 × 1024"
         }
-      ]
+      ],
+      "showsPointer": true
     },
     "phone": {
       "buttons": [
@@ -5835,7 +5836,8 @@
           "id": 1,
           "label": "Screen 1, 1080 × 2400"
         }
-      ]
+      ],
+      "showsPointer": null
     },
     "watching": {
       "buttons": [],
@@ -5922,7 +5924,8 @@
           "id": 2,
           "label": "Screen 2, 1280 × 1024"
         }
-      ]
+      ],
+      "showsPointer": true
     }
   }
 }
