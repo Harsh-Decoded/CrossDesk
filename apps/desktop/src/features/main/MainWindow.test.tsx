@@ -1,0 +1,368 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { SampleOptions } from "../../api/sampleBackend";
+import type { FileRow } from "../../api/types";
+import { renderPage } from "../../test/renderPage";
+import { MainWindow } from "./MainWindow";
+
+const open = (options?: SampleOptions) => renderPage(<MainWindow />, options);
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const heading = (name: string) => screen.getByRole("heading", { name });
+const list = () => within(screen.getByRole("navigation", { name: "Devices" }));
+
+describe("someone asks to connect", () => {
+  it("shows who it is, from where, and the code", async () => {
+    await open({ overview: "asked" });
+    const dialog = within(screen.getByRole("dialog", { name: "Karim’s PC wants to connect" }));
+    expect(dialog.getByText(/Windows/)).toHaveTextContent(/203\.0\.113\.131/);
+    expect(dialog.getByText(/^\d{3} \d{3}$/)).toBeVisible();
+  });
+
+  it("does not let anyone in when Enter is pressed by accident", async () => {
+    const { backend, user } = await open({ overview: "asked" });
+    expect(heading("Karim’s PC wants to connect")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(backend.answerAsk).not.toHaveBeenCalled();
+  });
+
+  it("does not let anyone in when Enter is pressed on a box", async () => {
+    const { backend, user } = await open({ overview: "asked" });
+    screen.getByRole("checkbox", { name: "Share the clipboard" }).focus();
+    await user.keyboard("{Enter}");
+    expect(backend.answerAsk).not.toHaveBeenCalled();
+  });
+
+  it("allows what is ticked", async () => {
+    const { backend, user } = await open({ overview: "asked" });
+    expect(screen.getByRole("checkbox", { name: "See this screen" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Send and receive files" })).not.toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "Share the clipboard" }));
+    await user.click(screen.getByRole("checkbox", { name: /without asking from now on/ }));
+    await user.click(button("Allow"));
+    expect(backend.answerAsk).toHaveBeenCalledWith(expect.any(String), {
+      allow: true,
+      rights: { control: true, clipboard: false, files: false },
+      always: true,
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closing the question means no", async () => {
+    const { backend } = await open({ overview: "asked" });
+    screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+    expect(backend.answerAsk).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ allow: false }),
+    );
+  });
+
+  it("the next question starts with its own boxes", async () => {
+    const { change, user } = await open({ overview: "asked" });
+    await user.click(screen.getByRole("checkbox", { name: /without asking from now on/ }));
+    await change((now) => {
+      if (now.ask) now.ask = { ...now.ask, id: "another", title: "Till wants to connect" };
+    });
+    expect(heading("Till wants to connect")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: /without asking from now on/ })).not.toBeChecked();
+  });
+});
+
+describe("people who are connected", () => {
+  it("are always in the list, also on another page and while searching", async () => {
+    const { user } = await open({ overview: "one" });
+    await user.click(button("Settings"));
+    await user.type(screen.getByLabelText("Connect to name, ID or address"), "meeting");
+    expect(list().getByRole("heading", { name: "Connected now" })).toBeVisible();
+    expect(button("End the session with Ana’s laptop")).toBeVisible();
+  });
+
+  it("are listed once, not again as a saved device", async () => {
+    await open({ overview: "one" });
+    expect(list().getAllByTitle("Ana’s laptop")).toHaveLength(1);
+  });
+
+  it("can be ended one by one, or all at once", async () => {
+    const { backend, user } = await open({ overview: "two" });
+    await user.click(button("End the session with Front desk PC"));
+    expect(backend.endPerson).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "End all" })).not.toBeInTheDocument();
+  });
+
+  it("“End all” ends everyone", async () => {
+    const { backend, user } = await open({ overview: "four" });
+    await user.click(button("End all"));
+    expect(backend.endEveryone).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("heading", { name: "Connected now" })).not.toBeInTheDocument();
+  });
+
+  it("can be allowed less while they are connected", async () => {
+    const { backend, user } = await open({ overview: "one" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    expect(screen.getByText("Always, while connected")).toBeVisible();
+    await user.click(screen.getByRole("switch", { name: "Share the clipboard" }));
+    expect(backend.allowPerson).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ clipboard: false }),
+    );
+  });
+
+  it("turn into a normal device page when they leave", async () => {
+    const { user } = await open({ overview: "one" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    await user.click(button("End session"));
+    expect(heading("Ana’s laptop")).toBeVisible();
+    expect(button("Connect")).toBeVisible();
+  });
+});
+
+describe("files with a connected person", () => {
+  it("shows them moving without asking for everything again", async () => {
+    const { backend, fileMoved, user } = await open({ overview: "files" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    const [file] = (await backend.getOverview()).files;
+    const asked = backend.getOverview.mock.calls.length;
+    await fileMoved({ ...(file as FileRow), percent: 90, note: "Nearly there" });
+    expect(screen.getByText("Nearly there")).toBeVisible();
+    expect(backend.getOverview).toHaveBeenCalledTimes(asked);
+  });
+
+  it("can be stopped", async () => {
+    const { backend, user } = await open({ overview: "files" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    await user.click(button("Cancel"));
+    expect(backend.stopFile).toHaveBeenCalledOnce();
+    expect(screen.queryByText("site-photos.zip")).not.toBeInTheDocument();
+  });
+
+  it("says why a file could not be sent", async () => {
+    const { backend, user } = await open({ overview: "files" });
+    backend.sendFileToPerson.mockRejectedValue("The file could not be read.");
+    await user.click(list().getByTitle("Ana’s laptop"));
+    await user.click(button("Send a file…"));
+    expect(screen.getByRole("alert")).toHaveTextContent("The file could not be read.");
+  });
+
+  it("cannot be sent to someone who may not have files", async () => {
+    const { change, user } = await open({ overview: "files" });
+    await change((now) => now.people.persons.forEach((person) => (person.rights.files = false)));
+    await user.click(list().getByTitle("Ana’s laptop"));
+    expect(button("Send a file…")).toBeDisabled();
+  });
+});
+
+describe("connecting to a device", () => {
+  const field = () => screen.getByLabelText("Connect to name, ID or address");
+
+  it("filters the list while typing, also by address", async () => {
+    const { user } = await open();
+    await user.type(field(), "192.168.1.31");
+    expect(list().getByTitle("Front desk PC")).toBeVisible();
+    expect(list().queryByTitle("Meeting room")).not.toBeInTheDocument();
+  });
+
+  it("connects to what was typed, and empties the field", async () => {
+    const { backend, user } = await open();
+    await user.type(field(), " 10.0.0.7 {Enter}");
+    expect(backend.openSession).toHaveBeenCalledWith("10.0.0.7");
+    expect(field()).toHaveValue("");
+  });
+
+  it("does nothing on Enter in an empty field", async () => {
+    const { backend, user } = await open();
+    await user.type(field(), " {Enter}");
+    expect(backend.openSession).not.toHaveBeenCalled();
+  });
+
+  it("says why it did not work, until something else is typed", async () => {
+    const { backend, user } = await open();
+    backend.openSession.mockRejectedValueOnce("No device has this ID.");
+    await user.type(field(), "ABCD{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("No device has this ID.");
+    expect(field()).toHaveValue("ABCD");
+    await user.type(field(), "E");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("lets the person choose when several devices have the name", async () => {
+    const { backend, user } = await open();
+    const { devices } = await backend.getOverview();
+    const [first, second] = devices.saved.map((device) => device.id) as [string, string];
+    backend.openSession.mockResolvedValueOnce({ kind: "several", value: [first, second] });
+    await user.type(field(), "office{Enter}");
+    expect(list().getByTitle("Ana’s laptop")).toBeVisible();
+    expect(list().getByTitle("Home office")).toBeVisible();
+    expect(list().queryByTitle("Meeting room")).not.toBeInTheDocument();
+  });
+
+  it("connects from the page of a device, and with a double click", async () => {
+    const { backend, user } = await open();
+    await user.click(list().getByTitle("Front desk PC"));
+    await user.click(button("Connect"));
+    await user.dblClick(list().getByTitle("Meeting room"));
+    expect(backend.openSession).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("who can connect", () => {
+  const choice = () => screen.getByRole("combobox", { name: "Who can connect" });
+
+  it("changes at once when no password is needed", async () => {
+    const { backend, user } = await open();
+    await user.selectOptions(choice(), "nobody");
+    expect(backend.setAccess).toHaveBeenCalledWith("nobody");
+    expect(choice()).toHaveValue("nobody");
+  });
+
+  it("asks for a password first, and changes nothing when that is cancelled", async () => {
+    const { backend, user } = await open();
+    await user.selectOptions(choice(), "onlyPassword");
+    expect(screen.getByRole("dialog", { name: "Password for this computer" })).toBeVisible();
+    await user.click(button("Cancel"));
+    expect(backend.setAccess).not.toHaveBeenCalled();
+    expect(choice()).toHaveValue("ask");
+  });
+
+  it("saves the password together with the choice", async () => {
+    const { backend, user } = await open();
+    await user.selectOptions(choice(), "askOrPassword");
+    await user.type(screen.getByLabelText("New password"), "correct horse");
+    await user.type(screen.getByLabelText("The same again"), "correct horse{Enter}");
+    expect(backend.setAccess).toHaveBeenCalledWith("askOrPassword", {
+      password: "correct horse",
+      rights: { control: true, clipboard: true, files: false },
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(choice()).toHaveValue("askOrPassword");
+  });
+
+  it("keeps the dialog open when the password is not good", async () => {
+    const { backend, user } = await open();
+    await user.selectOptions(choice(), "onlyPassword");
+    await user.type(screen.getByLabelText("New password"), "correct horse");
+    await user.type(screen.getByLabelText("The same again"), "another horse{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("The two passwords are not the same.");
+    expect(backend.setAccess).not.toHaveBeenCalled();
+  });
+
+  it("offers connecting before anyone signs in only where that works", async () => {
+    const { backend, user } = await open({ platform: "windows" });
+    await user.selectOptions(choice(), "onlyPassword");
+    await user.type(screen.getByLabelText("New password"), "correct horse");
+    await user.type(screen.getByLabelText("The same again"), "correct horse");
+    await user.click(screen.getByRole("checkbox", { name: /before anyone signs in/ }));
+    await user.click(button("Save password"));
+    expect(backend.changeSetting).toHaveBeenCalledWith({ kind: "signInAccess", value: true });
+  });
+
+  it("goes back and says why when it cannot be saved", async () => {
+    const { backend, user } = await open();
+    backend.setAccess.mockRejectedValueOnce("This could not be saved.");
+    await user.selectOptions(choice(), "nobody");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This could not be saved.");
+    expect(choice()).toHaveValue("ask");
+  });
+
+  it("a trusted device can be made to ask again", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Show"));
+    await user.click(button("Make Home office ask"));
+    expect(backend.makeAsk).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/Home office/, { selector: ".row p" })).not.toBeInTheDocument();
+  });
+});
+
+describe("forgetting a device", () => {
+  it("asks first, and then shows this computer", async () => {
+    const { backend, user } = await open();
+    await user.click(list().getByTitle("Warehouse till"));
+    await user.click(button("Forget this device…"));
+    expect(heading("Forget Warehouse till?")).toHaveFocus();
+    await user.click(button("Forget"));
+    expect(backend.forgetDevice).toHaveBeenCalledOnce();
+    expect(list().queryByTitle("Warehouse till")).not.toBeInTheDocument();
+    expect(heading("Studio workstation")).toBeVisible();
+  });
+});
+
+describe("settings", () => {
+  it("saves a name when the person leaves the field, and Escape undoes it", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    const name = screen.getByLabelText("Name shown to others");
+    await user.type(name, " 2{Escape}");
+    expect(name).toHaveValue("Studio workstation");
+    await user.type(name, " 2{Enter}");
+    expect(backend.changeSetting).toHaveBeenCalledExactlyOnceWith({
+      kind: "deviceName",
+      value: "Studio workstation 2",
+    });
+    expect(name).toHaveValue("Studio workstation 2");
+  });
+
+  it("goes back and says why when a value is refused", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    backend.changeSetting.mockRejectedValueOnce("A port is a number from 1024 to 65535.");
+    const port = screen.getByLabelText("Port");
+    await user.clear(port);
+    await user.type(port, "80{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("A port is a number");
+    await waitFor(() => expect(port).toHaveValue("46464"));
+  });
+
+  it("installs an update only when asked to", async () => {
+    const { backend, user } = await open({ update: "1.4.0" });
+    await user.click(button("Update ready"));
+    expect(screen.getByText("Version 1.4.0 is ready")).toBeVisible();
+    expect(backend.installUpdate).not.toHaveBeenCalled();
+    await user.click(button("Install and restart"));
+    expect(backend.installUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("finds an update, or says that there is none", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    await user.click(button("Check now"));
+    expect(screen.getByText("CrossDesk 1.3.2 is up to date")).toBeVisible();
+    backend.checkForUpdate.mockResolvedValueOnce("1.4.0");
+    await user.click(button("Check now"));
+    expect(button("Install and restart")).toBeVisible();
+  });
+
+  it("always names the maker of the video codec", async () => {
+    const { user } = await open({ brand: "fennick" });
+    await user.click(button("Settings"));
+    expect(screen.getByText("OpenH264 Video Codec provided by Cisco Systems, Inc.")).toBeVisible();
+  });
+});
+
+describe("activity", () => {
+  it("shows one kind at a time", async () => {
+    const { user } = await open();
+    await user.click(button("All activity"));
+    const rows = () => within(screen.getByRole("table")).getAllByRole("row").length;
+    const everything = rows();
+    await user.click(screen.getByRole("button", { name: "Failed sign-ins", pressed: false }));
+    expect(rows()).toBeLessThan(everything);
+    expect(screen.getByRole("button", { name: "Failed sign-ins", pressed: true })).toBeVisible();
+  });
+});
+
+describe("a company’s own app", () => {
+  it("shows its name and its help line", async () => {
+    const { backend } = await open({ brand: "oakfen" });
+    const { look } = await backend.getStart();
+    expect(look.company).not.toBe("CrossDesk");
+    expect(screen.getByText(look.help ?? "no help line")).toBeVisible();
+    expect(screen.queryByText(/CrossDesk/)).not.toBeInTheDocument();
+  });
+
+  it("copies the ID, and says so in place", async () => {
+    const { user } = await open();
+    const write = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(button(/^Copy ?your ID$/));
+    expect(write).toHaveBeenCalledWith(expect.stringMatching(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/));
+    expect(button(/^Copied ?your ID$/)).toBeVisible();
+  });
+});

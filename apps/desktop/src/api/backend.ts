@@ -1,78 +1,75 @@
 import type {
-  AuditRecord,
-  ConnectRequest,
-  ConsentAnswer,
-  ConsentRequest,
-  HostEvent,
-  HostSession,
-  InputMessage,
-  NearbyDevice,
+  Access,
+  Answer,
+  Attempt,
+  Change,
+  FileRow,
+  NewPassword,
+  Opening,
   Overview,
-  Permissions,
+  PageInput,
   Quality,
-  SavedHost,
-  Settings,
-  TrustedDevice,
-  Unsubscribe,
-  UpdateInfo,
-  ViewerEvent,
-  ViewerSessionInfo,
+  Rights,
+  SessionNews,
+  SessionTarget,
+  Start,
+  Theme,
 } from "./types";
 
-/** Everything the UI can ask of the CrossDesk core. Implemented by Tauri and by a mock. */
+export type Unsubscribe = () => void;
+
+/** Everything a page can ask of the core. Implemented by Tauri, and by samples in a browser. */
 export interface Backend {
-  getOverview(): Promise<Overview>;
-  getSettings(): Promise<Settings>;
-  saveSettings(settings: Settings): Promise<void>;
-  setUnattendedPassword(password: string): Promise<void>;
-  clearUnattendedPassword(): Promise<void>;
-  setHosting(enabled: boolean): Promise<void>;
-
-  listNearby(): Promise<NearbyDevice[]>;
-  listSavedHosts(): Promise<SavedHost[]>;
-  forgetSavedHost(fingerprint: string): Promise<void>;
-
-  /** Opens a new session window that connects to `request.address`. */
-  openSession(request: ConnectRequest): Promise<void>;
-  /** In a session window: where it is about to connect. */
-  sessionTarget(): Promise<string | null>;
-  /** In a session window: connects to the device the window was opened for. */
-  connect(
-    decodeInCore: boolean,
-    onEvent: (event: ViewerEvent) => void,
-    onFrame: (frame: ArrayBuffer) => void,
-  ): Promise<ViewerSessionInfo>;
-  sendInput(sessionId: string, input: InputMessage): Promise<void>;
-  setQuality(sessionId: string, quality: Quality): Promise<void>;
-  selectMonitor(sessionId: string, monitorId: number): Promise<void>;
-  requestKeyframe(sessionId: string): Promise<void>;
-  setClipboardSync(sessionId: string, enabled: boolean): Promise<void>;
-  sendFileToHost(sessionId: string, path: string): Promise<void>;
-  disconnect(sessionId: string): Promise<void>;
-
-  hostSessions(): Promise<HostSession[]>;
-  endHostSession(sessionId: string): Promise<void>;
-  endAllHostSessions(): Promise<void>;
-  setHostSessionPermissions(sessionId: string, permissions: Permissions): Promise<void>;
-  sendFileToViewer(sessionId: string, path: string): Promise<void>;
-  answerConsent(requestId: string, answer: ConsentAnswer): Promise<void>;
-
-  trustedDevices(): Promise<TrustedDevice[]>;
-  revokeDevice(fingerprint: string): Promise<void>;
-  auditLog(limit: number): Promise<AuditRecord[]>;
-
-  /** Tells the app this page still responds; see src-tauri/src/watchdog.rs. */
+  getStart(): Promise<Start>;
+  /** The file of the font with this number in `Start.fonts`. */
+  getFont(index: number): Promise<ArrayBuffer>;
+  /** Tells the app that this page still responds; see src-tauri/src/watchdog.rs. */
   heartbeat(): Promise<void>;
-
-  checkForUpdate(): Promise<UpdateInfo | null>;
-  installUpdate(): Promise<void>;
-
-  onHostEvent(listener: (event: HostEvent) => void): Promise<Unsubscribe>;
-  onConsentRequest(listener: (request: ConsentRequest) => void): Promise<Unsubscribe>;
-  /** A request nobody waits for any more: the viewer left, or nobody answered in time. */
-  onConsentClosed(listener: (requestId: string) => void): Promise<Unsubscribe>;
-  onNearbyChanged(listener: (devices: NearbyDevice[]) => void): Promise<Unsubscribe>;
-
+  onThemeChanged(listener: (theme: Theme) => void): Promise<Unsubscribe>;
+  onFileChanged(listener: (file: FileRow) => void): Promise<Unsubscribe>;
+  closeFile(fileId: string): Promise<void>;
+  showFile(fileId: string): Promise<void>;
   pickFile(): Promise<string | null>;
   pickFolder(): Promise<string | null>;
+
+  // The main window
+  getOverview(): Promise<Overview>;
+  onOverviewChanged(listener: () => void): Promise<Unsubscribe>;
+  /** Opens a window that connects to a listed device, or to a typed ID, name or address. */
+  openSession(target: string): Promise<Opening>;
+  forgetDevice(deviceId: string): Promise<void>;
+  makeAsk(deviceId: string): Promise<void>;
+  answerAsk(id: string, answer: Answer): Promise<void>;
+  allowPerson(sessionId: string, rights: Rights): Promise<void>;
+  endPerson(sessionId: string): Promise<void>;
+  endEveryone(): Promise<void>;
+  sendFileToPerson(sessionId: string, path: string): Promise<void>;
+  stopFile(fileId: string): Promise<void>;
+  /** What is wrong with a new password, or nothing. */
+  checkPassword(password: string, repeated: string): Promise<string | null>;
+  setAccess(access: Access, password?: NewPassword): Promise<void>;
+  changeSetting(change: Change): Promise<void>;
+  openPrivacy(): Promise<void>;
+  /** The number of a newer version, or nothing. */
+  checkForUpdate(): Promise<string | null>;
+  installUpdate(): Promise<void>;
+
+  // A session window. The core knows which session belongs to which window.
+  sessionTarget(): Promise<SessionTarget>;
+  /** Calling it again stops the attempt before. */
+  connect(
+    password: string | null,
+    decodeInCore: boolean,
+    onNews: (news: SessionNews) => void,
+    onPicture: (picture: ArrayBuffer) => void,
+  ): Promise<Attempt>;
+  disconnect(): Promise<void>;
+  sendInput(input: PageInput): Promise<void>;
+  pressKeys(codes: number[]): Promise<void>;
+  setQuality(quality: Quality): Promise<void>;
+  selectScreen(screenId: number): Promise<void>;
+  requestKeyframe(): Promise<void>;
+  shareClipboard(on: boolean): Promise<void>;
+  sendFileToDevice(path: string): Promise<void>;
+  stopSessionFile(fileId: string): Promise<void>;
 }

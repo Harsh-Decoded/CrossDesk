@@ -3,65 +3,52 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import type { Backend } from "./backend";
-import type { ConsentRequest, HostEvent, NearbyDevice, ViewerEvent } from "./types";
-
-function single(selection: string | string[] | null): string | null {
-  return Array.isArray(selection) ? (selection[0] ?? null) : selection;
-}
+import type { FileRow, SessionNews, Theme } from "./types";
 
 export const tauriBackend: Backend = {
-  getOverview: () => invoke("get_overview"),
-  getSettings: () => invoke("get_settings"),
-  saveSettings: (settings) => invoke("save_settings", { settings }),
-  setUnattendedPassword: (password) => invoke("set_unattended_password", { password }),
-  clearUnattendedPassword: () => invoke("clear_unattended_password"),
-  setHosting: (enabled) => invoke("set_hosting", { enabled }),
-
-  listNearby: () => invoke("list_nearby"),
-  listSavedHosts: () => invoke("list_saved_hosts"),
-  forgetSavedHost: (fingerprint) => invoke("forget_saved_host", { fingerprint }),
-
-  openSession: (request) => invoke("open_session", { request }),
-  sessionTarget: () => invoke("session_target"),
-  connect: (decodeInCore, onEvent, onFrame) => {
-    const events = new Channel<ViewerEvent>();
-    events.onmessage = onEvent;
-    const frames = new Channel<ArrayBuffer>();
-    frames.onmessage = onFrame;
-    return invoke("connect", { decodeInCore, events, frames });
-  },
-  sendInput: (sessionId, input) => invoke("send_input", { sessionId, input }),
-  setQuality: (sessionId, quality) => invoke("set_quality", { sessionId, quality }),
-  selectMonitor: (sessionId, monitorId) => invoke("select_monitor", { sessionId, monitorId }),
-  requestKeyframe: (sessionId) => invoke("request_keyframe", { sessionId }),
-  setClipboardSync: (sessionId, enabled) => invoke("set_clipboard_sync", { sessionId, enabled }),
-  sendFileToHost: (sessionId, path) => invoke("send_file_to_host", { sessionId, path }),
-  disconnect: (sessionId) => invoke("disconnect", { sessionId }),
-
-  hostSessions: () => invoke("host_sessions"),
-  endHostSession: (sessionId) => invoke("end_host_session", { sessionId }),
-  endAllHostSessions: () => invoke("end_all_host_sessions"),
-  setHostSessionPermissions: (sessionId, permissions) =>
-    invoke("set_host_session_permissions", { sessionId, permissions }),
-  sendFileToViewer: (sessionId, path) => invoke("send_file_to_viewer", { sessionId, path }),
-  answerConsent: (requestId, answer) => invoke("answer_consent", { requestId, answer }),
-
-  trustedDevices: () => invoke("trusted_devices"),
-  revokeDevice: (fingerprint) => invoke("revoke_device", { fingerprint }),
-  auditLog: (limit) => invoke("audit_log", { limit }),
-
+  getStart: () => invoke("get_start"),
+  getFont: (index) => invoke("get_font", { index }),
   heartbeat: () => invoke("ui_heartbeat"),
+  onThemeChanged: (listener) => listen<Theme>("theme-changed", (e) => listener(e.payload)),
+  onFileChanged: (listener) => listen<FileRow>("file-changed", (e) => listener(e.payload)),
+  closeFile: (fileId) => invoke("close_file", { fileId }),
+  showFile: (fileId) => invoke("show_file", { fileId }),
+  pickFile: () => open({ multiple: false, directory: false }),
+  pickFolder: () => open({ multiple: false, directory: true }),
 
+  getOverview: () => invoke("get_overview"),
+  onOverviewChanged: (listener) => listen("overview-changed", listener),
+  openSession: (target) => invoke("open_session", { target }),
+  forgetDevice: (deviceId) => invoke("forget_device", { deviceId }),
+  makeAsk: (deviceId) => invoke("make_ask", { deviceId }),
+  answerAsk: (id, answer) => invoke("answer_ask", { id, answer }),
+  allowPerson: (sessionId, rights) => invoke("allow_person", { sessionId, rights }),
+  endPerson: (sessionId) => invoke("end_person", { sessionId }),
+  endEveryone: () => invoke("end_everyone"),
+  sendFileToPerson: (sessionId, path) => invoke("send_file_to_person", { sessionId, path }),
+  stopFile: (fileId) => invoke("stop_file", { fileId }),
+  checkPassword: (password, repeated) => invoke("check_password", { password, repeated }),
+  setAccess: (access, password) => invoke("set_access", { access, password: password ?? null }),
+  changeSetting: (change) => invoke("change_setting", { change }),
+  openPrivacy: () => invoke("open_privacy"),
   checkForUpdate: () => invoke("check_for_update"),
   installUpdate: () => invoke("install_update"),
 
-  onHostEvent: (listener) => listen<HostEvent>("host-event", (e) => listener(e.payload)),
-  onConsentRequest: (listener) =>
-    listen<ConsentRequest>("consent-request", (e) => listener(e.payload)),
-  onConsentClosed: (listener) => listen<string>("consent-closed", (e) => listener(e.payload)),
-  onNearbyChanged: (listener) =>
-    listen<NearbyDevice[]>("nearby-changed", (e) => listener(e.payload)),
-
-  pickFile: async () => single(await open({ multiple: false, directory: false })),
-  pickFolder: async () => single(await open({ multiple: false, directory: true })),
+  sessionTarget: () => invoke("session_target"),
+  connect: (password, decodeInCore, onNews, onPicture) => {
+    const news = new Channel<SessionNews>();
+    news.onmessage = onNews;
+    const pictures = new Channel<ArrayBuffer>();
+    pictures.onmessage = onPicture;
+    return invoke("connect", { password, decodeInCore, news, pictures });
+  },
+  disconnect: () => invoke("disconnect"),
+  sendInput: (input) => invoke("send_input", { input }),
+  pressKeys: (codes) => invoke("press_keys", { codes }),
+  setQuality: (quality) => invoke("set_quality", { quality }),
+  selectScreen: (screenId) => invoke("select_screen", { screenId }),
+  requestKeyframe: () => invoke("request_keyframe"),
+  shareClipboard: (on) => invoke("share_clipboard", { on }),
+  sendFileToDevice: (path) => invoke("send_file_to_device", { path }),
+  stopSessionFile: (fileId) => invoke("stop_session_file", { fileId }),
 };

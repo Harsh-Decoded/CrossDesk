@@ -361,7 +361,12 @@ struct Scene {
 }
 
 fn overview(presenter: &Presenter, scene: Scene) -> Overview {
-    let sessions = sessions(scene.people);
+    let mut sessions = sessions(scene.people);
+    if scene.files {
+        for session in &mut sessions {
+            session.permissions = PermissionSet::all();
+        }
+    }
     let book = if scene.first_start {
         book(&[Sample {
             last_connected: None,
@@ -404,8 +409,8 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
                 Access::Ask
             },
             password_set: false,
-            password_text: password_rights(PermissionSet::all(), false),
-            password_rights: PermissionSet::all().into(),
+            password_text: password_rights(PermissionSet::usual(), false),
+            password_rights: PermissionSet::usual().into(),
             sign_in_access: false,
             problem: scene.no_screen.then(|| presenter.no_screen_notice()),
         },

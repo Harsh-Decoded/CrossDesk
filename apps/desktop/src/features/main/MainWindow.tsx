@@ -1,0 +1,88 @@
+import { useState } from "react";
+
+import type { Overview } from "../../api/types";
+import { Company } from "../../components/Company";
+import { WindowButtons } from "../../components/WindowButtons";
+import { useStart } from "../../look";
+import { ActivityPage } from "./ActivityPage";
+import { AskDialog } from "./AskDialog";
+import { DeviceList } from "./DeviceList";
+import { DevicePage } from "./DevicePage";
+import { PersonPage } from "./PersonPage";
+import { shownPage, type Place, type Shown } from "./place";
+import { SettingsPage } from "./SettingsPage";
+import { ThisComputerPage } from "./ThisComputerPage";
+import { TrustedPage } from "./TrustedPage";
+import { useOverview } from "./useOverview";
+
+/** The company and the devices in the frame, one page beside them, and the question on top. */
+export function MainWindow() {
+  const { look } = useStart();
+  const { overview, renew } = useOverview();
+  const [place, setPlace] = useState<Place>({ page: "self" });
+  const shown = overview && shownPage(place, overview, look);
+
+  return (
+    <div className="window">
+      <header className="title-bar" data-tauri-drag-region>
+        <div className="title-bar__company" data-tauri-drag-region>
+          <Company />
+        </div>
+        <WindowButtons />
+      </header>
+      {overview && shown && (
+        <>
+          <div className="window__body">
+            <DeviceList overview={overview} shown={shown} onOpen={setPlace} />
+            <main className="page">
+              <div className="page__content">
+                <Page overview={overview} shown={shown} onOpen={setPlace} renew={renew} />
+              </div>
+            </main>
+          </div>
+          {overview.ask && <AskDialog key={overview.ask.id} ask={overview.ask} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+export interface PageProps {
+  overview: Overview;
+  onOpen: (place: Place) => void;
+  /** Asks the core again, and waits for the answer. */
+  renew: () => Promise<void>;
+}
+
+function Page({ shown, ...props }: PageProps & { shown: Shown }) {
+  const { overview, onOpen } = props;
+  switch (shown.page) {
+    case "self":
+      return <ThisComputerPage {...props} />;
+    case "device":
+      return (
+        <DevicePage
+          key={shown.device.id}
+          device={shown.device}
+          visits={overview.activity.rows.filter(
+            (row) => row.kind === "visit" && row.deviceId === shown.device.id,
+          )}
+          onForgotten={() => onOpen({ page: "self" })}
+        />
+      );
+    case "person":
+      return (
+        <PersonPage
+          key={shown.person.sessionId}
+          person={shown.person}
+          files={overview.files.filter((file) => file.sessionId === shown.person.sessionId)}
+        />
+      );
+    case "trusted":
+      return <TrustedPage {...props} />;
+    case "activity":
+      return <ActivityPage {...props} />;
+    case "settings":
+      return <SettingsPage {...props} />;
+  }
+}

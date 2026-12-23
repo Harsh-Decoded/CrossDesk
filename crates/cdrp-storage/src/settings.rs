@@ -41,7 +41,7 @@ impl Default for AppSettings {
             hosting_enabled: true,
             allow_attended: true,
             unattended_password: None,
-            unattended_permissions: PermissionSet::all(),
+            unattended_permissions: PermissionSet::usual(),
             clipboard_enabled: true,
             file_transfer_enabled: true,
             download_folder: None,

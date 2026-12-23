@@ -1461,7 +1461,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -1827,7 +1827,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -1838,7 +1838,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -1914,7 +1914,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -1925,7 +1925,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [
@@ -1996,7 +1996,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -2331,7 +2331,7 @@
         "rights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "title": "Karim’s PC wants to connect"
       },
@@ -2375,7 +2375,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -2386,7 +2386,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -2462,7 +2462,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -2473,7 +2473,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [
@@ -2544,7 +2544,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -2910,7 +2910,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -2921,7 +2921,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -2997,7 +2997,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -3008,7 +3008,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [
@@ -3097,7 +3097,7 @@
             "rights": {
               "clipboard": true,
               "control": true,
-              "files": false
+              "files": true
             },
             "sessionId": "00000000-0000-0006-0000-00006b2a3f58",
             "summary": "Controls, since 09:14"
@@ -3121,7 +3121,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -3275,7 +3275,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -3683,7 +3683,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -3694,7 +3694,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -3770,7 +3770,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -3781,7 +3781,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [
@@ -3917,7 +3917,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -4287,7 +4287,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -4298,7 +4298,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -4374,7 +4374,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -4385,7 +4385,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [
@@ -4456,7 +4456,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -4822,7 +4822,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -4833,7 +4833,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -4909,7 +4909,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -4920,7 +4920,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [
@@ -5008,7 +5008,7 @@
         "passwordRights": {
           "clipboard": true,
           "control": true,
-          "files": true
+          "files": false
         },
         "passwordSet": false,
         "passwordText": "None is set yet",
@@ -5388,7 +5388,7 @@
             "about": "Linux, on your network now",
             "address": "192.168.1.63",
             "id": "AMBQ-GAYD-AMBQ",
-            "last": "Wednesday at 11:05",
+            "last": "16 December at 11:05",
             "lastVisit": "",
             "may": "",
             "name": "Packing bench",
@@ -5399,7 +5399,7 @@
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
             "trusted": false,
-            "when": "Wed"
+            "when": "16 Dec"
           },
           {
             "about": "Android, on your network now",
@@ -5475,7 +5475,7 @@
             "about": "Windows, not on your network",
             "address": "203.0.113.90",
             "id": "A4DQ-OBYH-A4DQ",
-            "last": "Friday at 08:02",
+            "last": "18 December at 08:02",
             "lastVisit": "",
             "may": "",
             "name": "Warehouse till",
@@ -5486,7 +5486,7 @@
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
             "trusted": false,
-            "when": "Fri"
+            "when": "18 Dec"
           }
         ],
         "trusted": [

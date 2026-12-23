@@ -1,26 +1,21 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import { useBackend } from "../../api";
-import type { InputMessage } from "../../api/types";
+import type { PageInput } from "../../api/types";
 import { WheelAccumulator, buttonName, toRemotePoint } from "../../lib/pointer";
 
 /**
  * Captures mouse and keyboard on the remote-screen canvas and sends them to the host.
  * Held keys are released when the canvas loses focus, so nothing sticks on the host.
  */
-export function useRemoteInput(
-  canvasRef: RefObject<HTMLCanvasElement | null>,
-  sessionId: string,
-  enabled: boolean,
-) {
+export function useRemoteInput(canvasRef: RefObject<HTMLCanvasElement | null>, enabled: boolean) {
   const backend = useBackend();
   const pressedKeys = useRef(new Set<string>());
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !enabled) return;
-    const send = (input: InputMessage) =>
-      void backend.sendInput(sessionId, input).catch(() => undefined);
+    const send = (input: PageInput) => void backend.sendInput(input).catch(() => undefined);
     const wheel = new WheelAccumulator();
     let pendingMove: { x: number; y: number } | null = null;
     let frame = 0;
@@ -93,5 +88,5 @@ export function useRemoteInput(
       canvas.removeEventListener("blur", releaseAll);
       canvas.removeEventListener("contextmenu", preventMenu);
     };
-  }, [backend, canvasRef, sessionId, enabled]);
+  }, [backend, canvasRef, enabled]);
 }

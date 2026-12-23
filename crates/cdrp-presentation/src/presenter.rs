@@ -34,6 +34,7 @@ pub struct Ask {
     /// "418 902"
     pub code: String,
     pub code_hint: String,
+    /// What is ticked at first. The person can tick more.
     pub rights: Rights,
 }
 
@@ -90,7 +91,7 @@ impl Presenter {
             ),
             code: request.short_auth_code.clone(),
             code_hint: "They must see this same code. If not, decline.".to_owned(),
-            rights: request.requested.into(),
+            rights: request.requested.intersect(PermissionSet::usual()).into(),
             name,
         }
     }

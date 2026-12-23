@@ -1,77 +1,46 @@
-import { LoaderCircle, Unplug } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { currentWindow } from "../../api/appWindow";
-import { TitleBar } from "../../components/TitleBar";
-import { Toast } from "../../components/Toast";
-import { RemoteSession } from "./RemoteSession";
-import { useViewerSession, type ViewerState } from "./useViewerSession";
+import { WindowButtons } from "../../components/WindowButtons";
+import { useStart } from "../../look";
+import { LiveSession } from "./LiveSession";
+import { NotePage } from "./NotePage";
+import { OtherDevice } from "./OtherDevice";
+import { useSession } from "./useSession";
 
-/** The whole page of a session window: connecting, the remote screen, then the end. */
+/** The window of one session: connecting, the screen of the other device, and the end. */
 export function SessionWindow() {
-  const viewer = useViewerSession();
-  const [toast, setToast] = useState<string | null>(null);
-  const { state } = viewer;
+  const { look } = useStart();
+  const { target, view, files, closeFile, showPictures, connect } = useSession();
+  // A typed address turns into a device with a name once it has answered.
+  const device = view?.kind === "live" ? view.session : target;
+  const name = device?.name;
 
   useEffect(() => {
-    const name = state.phase === "live" ? state.info.host.name : null;
-    if (name) void currentWindow().setTitle(`${name} - CrossDesk`);
-  }, [state]);
+    if (name) void currentWindow().setTitle(`${name} - ${look.company}`);
+  }, [name, look.company]);
 
+  if (view?.kind === "live") {
+    return (
+      <LiveSession
+        session={view.session}
+        rights={view.rights}
+        files={files}
+        onCloseFile={closeFile}
+        showPictures={showPictures}
+      />
+    );
+  }
   return (
-    <div className="session-window">
-      {state.phase === "live" ? (
-        <RemoteSession
-          info={state.info}
-          permissions={state.permissions}
-          transfers={viewer.transfers}
-          attachFrames={viewer.attachFrames}
-          onDisconnect={viewer.disconnect}
-          onMessage={setToast}
-        />
-      ) : (
-        <>
-          <TitleBar title="CrossDesk" />
-          <StatusCard state={state} />
-        </>
-      )}
-      <Toast message={toast} onDone={() => setToast(null)} />
+    <div className="window">
+      <header className="title-bar" data-tauri-drag-region>
+        <div className="title-bar__tools" data-tauri-drag-region>
+          {target && <OtherDevice name={target.name} platform={target.platform} />}
+        </div>
+        <WindowButtons />
+      </header>
+      {target && view && <NotePage target={target} note={view.note} onConnect={connect} />}
+      {!target && view && <NotePage target={null} note={view.note} onConnect={connect} />}
     </div>
-  );
-}
-
-function StatusCard({ state }: { state: Exclude<ViewerState, { phase: "live" }> }) {
-  const close = () => void currentWindow().close();
-  return (
-    <main className="status-card-wrap">
-      <section className="panel status-card" aria-live="polite">
-        {state.phase === "connecting" && (
-          <>
-            <LoaderCircle className="spin" size={32} aria-hidden="true" />
-            <h1 className="dialog__title">Connecting to {state.target || "the device"}</h1>
-            <p className="field__hint">Checking the device's identity and signing in.</p>
-          </>
-        )}
-        {state.phase === "awaiting" && (
-          <>
-            <h1 className="dialog__title">Waiting for the other person to accept</h1>
-            <div className="code-match">
-              <span className="field__hint">They should see the same code on their screen:</span>
-              <span className="code-match__value">{state.code}</span>
-            </div>
-          </>
-        )}
-        {state.phase === "ended" && (
-          <>
-            <Unplug size={32} aria-hidden="true" />
-            <h1 className="dialog__title">Session ended</h1>
-            <p>{state.reason}</p>
-          </>
-        )}
-        <button type="button" className="button" onClick={close}>
-          {state.phase === "ended" ? "Close window" : "Cancel"}
-        </button>
-      </section>
-    </main>
   );
 }

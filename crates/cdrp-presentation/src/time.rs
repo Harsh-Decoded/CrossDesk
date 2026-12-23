@@ -27,6 +27,7 @@ const WEEKDAYS: [&str; 7] = [
 ];
 /// From this many days on, a date also names its year.
 const DAYS_WITHOUT_YEAR: i64 = 330;
+const DAYS_IN_WEEK: i64 = 7;
 
 /// The clock of the device, in the time zone of its user.
 pub trait LocalClock: Send + Sync {
@@ -59,10 +60,15 @@ impl LocalTime {
         year * 365 + leap_days + day_of_year - 719_468
     }
 
-    fn weekday(&self) -> &'static str {
+    /// 0 is Monday.
+    fn day_of_week(&self) -> i64 {
         // 1 January 1970 was a Thursday.
-        let index = (self.day_number() + 3).rem_euclid(7);
-        WEEKDAYS.get(index as usize).copied().unwrap_or_default()
+        (self.day_number() + 3).rem_euclid(DAYS_IN_WEEK)
+    }
+
+    fn weekday(&self) -> &'static str {
+        let index = self.day_of_week() as usize;
+        WEEKDAYS.get(index).copied().unwrap_or_default()
     }
 
     fn month_name(&self) -> &'static str {
@@ -99,6 +105,11 @@ impl Moment {
         }
     }
 
+    /// Before today, but not before Monday.
+    fn is_this_week(&self) -> bool {
+        self.days_ago > 0 && self.time.day_of_week() + self.days_ago < DAYS_IN_WEEK
+    }
+
     fn date(&self) -> String {
         if self.days_ago < DAYS_WITHOUT_YEAR {
             self.time.short_date()
@@ -111,7 +122,7 @@ impl Moment {
     pub(crate) fn in_list(&self) -> String {
         match self.days_ago {
             0 => self.time.to_string(),
-            1..=6 => self.time.weekday().chars().take(3).collect(),
+            _ if self.is_this_week() => self.time.weekday().chars().take(3).collect(),
             _ => self.date(),
         }
     }
@@ -142,7 +153,7 @@ impl Moment {
     pub(crate) fn on_page(&self) -> String {
         let day = match self.days_ago {
             0 => "Today".to_owned(),
-            1..=6 => self.time.weekday().to_owned(),
+            _ if self.is_this_week() => self.time.weekday().to_owned(),
             days if days < DAYS_WITHOUT_YEAR => {
                 format!("{} {}", self.time.day, self.time.month_name())
             }
@@ -274,12 +285,12 @@ pub(crate) mod tests {
         assert_eq!(yesterday.in_log(), "Yesterday 10:45");
         assert_eq!(yesterday.on_page(), "Monday at 10:45");
         assert_eq!(yesterday.since(), "yesterday 10:45");
-        assert_eq!(moment(NOW - 6 * DAY).in_list(), "Wed");
-        assert_eq!(moment(NOW - 6 * DAY).in_log(), "16 Dec 10:45");
     }
 
     #[test]
     fn before_that_it_is_a_date() {
+        assert_eq!(moment(NOW - 2 * DAY).in_list(), "20 Dec", "last Sunday");
+        assert_eq!(moment(NOW - 6 * DAY).in_log(), "16 Dec 10:45");
         assert_eq!(moment(NOW - 7 * DAY).in_list(), "15 Dec");
         assert_eq!(moment(NOW - 7 * DAY).on_page(), "15 December at 10:45");
         assert_eq!(moment(NOW - 365 * DAY).in_list(), "22 Dec 2025");
