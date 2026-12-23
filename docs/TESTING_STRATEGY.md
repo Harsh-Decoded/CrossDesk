@@ -49,7 +49,7 @@ Run on real machines with the release build.
 - [ ] Connect to a device by its name; with two devices of the same name both are shown first
 - [ ] Cancel a large file on either side: both stop, no half file stays, the session goes on
 - [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
-- [ ] Update over 1.3.2: devices, password, settings and the old activity are still there
+- [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
 
 **Windows 10 and 11**

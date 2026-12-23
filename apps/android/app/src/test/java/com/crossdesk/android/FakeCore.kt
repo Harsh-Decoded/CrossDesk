@@ -14,6 +14,7 @@ import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.Overview
 import uniffi.crossdesk_ffi.Rights
 import uniffi.crossdesk_ffi.SessionScreen
+import uniffi.crossdesk_ffi.Theme
 
 /** Answers like the Rust core, without its library: that one only runs on a phone. */
 class FakeCore(
@@ -47,6 +48,12 @@ class FakeCore(
         calls += listOfNotNull("access $access", password).joinToString(" ")
         overview = overview.copy(access = overview.access.copy(choice = access))
         isShared = access != Access.NOBODY
+    }
+
+    override fun useTheme(theme: Theme) {
+        problem?.let { throw FfiException.Failed(it) }
+        calls += "theme $theme"
+        overview = overview.copy(settings = overview.settings.copy(theme = theme))
     }
 
     override fun find(text: String): Found {

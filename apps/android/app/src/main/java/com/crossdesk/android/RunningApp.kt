@@ -10,6 +10,7 @@ import com.crossdesk.android.core.ChangeMark
 import com.crossdesk.android.core.NetworkAddresses
 import com.crossdesk.android.core.OverviewStore
 import com.crossdesk.android.core.WallClock
+import com.crossdesk.android.core.takeOverOldTheme
 import com.crossdesk.android.host.AccessModel
 import com.crossdesk.android.host.ScreenShareService
 import com.crossdesk.android.look.Brand
@@ -66,6 +67,7 @@ fun startApp(application: Application): AppStart {
             return AppStart.Failed(brand, error.message.orEmpty())
         }
 
+    takeOverOldTheme(application, core)
     val overviews = OverviewStore(core, mark, Dispatchers.IO) { NetworkAddresses.current(application) }
     val scope = MainScope()
     scope.launch { overviews.follow() }
