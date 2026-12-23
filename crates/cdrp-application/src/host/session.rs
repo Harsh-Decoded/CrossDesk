@@ -5,29 +5,26 @@ use std::sync::mpsc as std_mpsc;
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
-    CloseReason, EncodedFrame, InputEvent, MonitorInfo, Permission, PermissionSet, SessionId,
-    VideoSettings,
+    CloseReason, EncodedFrame, MonitorInfo, Permission, PermissionSet, SessionId, VideoSettings,
 };
-use cdrp_protocol::convert::{
-    close_reason_to_wire, frame_to_wire, input_from_wire, monitor_to_wire,
-};
+use cdrp_protocol::convert::{close_reason_to_wire, frame_to_wire, monitor_to_wire};
 use cdrp_protocol::pb::control_message::Body;
-use cdrp_protocol::{StreamKind, pb, read_message, write_message};
+use cdrp_protocol::{StreamKind, pb, write_message};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use super::HostContext;
+use super::input::receive_input;
 use crate::clipboard_sync::ClipboardSync;
 use crate::control::{ControlReader, ControlWriter, run_writer};
 use crate::ports::{
-    AuditEvent, ByteReceiver, ByteSender, HostEvent, IncomingStream, InputInjector, MediaError,
-    PeerConnection, VideoSource,
+    AuditEvent, ByteReceiver, ByteSender, HostEvent, IncomingStream, MediaError, PeerConnection,
+    VideoSource,
 };
 use crate::transfer::receive_file;
 
-const MAX_INVALID_INPUT: u32 = 100;
 /// Capture threads can be slow to stop; the session is already over for the user by then.
 const CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -451,13 +448,18 @@ impl StreamAcceptor {
                     send,
                     recv,
                 }) => {
-                    children.spawn(self.clone().receive_upload(send, recv));
+                    let upload = self.clone().receive_upload(send, recv);
+                    let cancel = cancel.clone();
+                    children.spawn(async move {
+                        cancel.run_until_cancelled(upload).await;
+                    });
                 }
                 Ok(other) => tracing::debug!(?other, "ignoring unexpected stream"),
                 Err(_) => break,
             }
         }
-        children.abort_all();
+        // They end by themselves, and leave no key down and no half file behind.
+        while children.join_next().await.is_some() {}
     }
 
     async fn receive_upload(self, send: ByteSender, recv: ByteReceiver) {
@@ -475,53 +477,6 @@ impl StreamAcceptor {
             });
         }
     }
-}
-
-async fn receive_input(
-    mut recv: ByteReceiver,
-    injector: Arc<dyn InputInjector>,
-    permissions: watch::Receiver<PermissionSet>,
-    monitor: watch::Receiver<MonitorInfo>,
-    cancel: CancellationToken,
-) {
-    let (event_tx, mut event_rx) = mpsc::channel::<(InputEvent, MonitorInfo)>(512);
-    let worker = tokio::task::spawn_blocking(move || {
-        while let Some((event, monitor)) = event_rx.blocking_recv() {
-            if let Err(error) = injector.inject(&event, &monitor) {
-                tracing::debug!(%error, "input injection failed");
-            }
-        }
-    });
-
-    let max = StreamKind::Input.max_message_bytes();
-    let mut invalid = 0u32;
-    loop {
-        let message = tokio::select! {
-            () = cancel.cancelled() => break,
-            message = read_message::<_, pb::InputMessage>(&mut recv, max) => message,
-        };
-        let Ok(Some(message)) = message else { break };
-        if !permissions.borrow().allows(Permission::ControlInput) {
-            continue;
-        }
-        match input_from_wire(message) {
-            Ok(event) => {
-                let target = monitor.borrow().clone();
-                if event_tx.send((event, target)).await.is_err() {
-                    break;
-                }
-            }
-            Err(_) => {
-                invalid += 1;
-                if invalid > MAX_INVALID_INPUT {
-                    tracing::warn!("too many invalid input events, ignoring input stream");
-                    break;
-                }
-            }
-        }
-    }
-    drop(event_tx);
-    let _ = worker.await;
 }
 
 async fn forward_permission_changes(

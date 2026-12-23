@@ -1,6 +1,7 @@
 //! Host use cases: accept viewers, authorize them and run their sessions.
 
 mod admission;
+mod input;
 mod policy;
 mod registry;
 mod session;
