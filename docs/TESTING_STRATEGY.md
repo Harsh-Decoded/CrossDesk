@@ -97,6 +97,7 @@ Run on real machines with the release build.
 - [ ] The question can be answered with TalkBack, and while a notice of Android slides in from above
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
 - [ ] Viewer with a real keyboard: arrows, Home, End, Page up and down, Delete, Ctrl+C, Ctrl+V and Alt+F do on the computer what they say; letters, punctuation and @ arrive once
+- [ ] The same while someone asks to connect to this phone: hold Ctrl when the question opens; on the computer Ctrl is up, and after the answer the real keyboard goes on typing
 - [ ] Viewer with the keyboard of the phone: suggestions, swiping over the letters, emoji, Backspace held down, and another script such as Japanese
 
 **iOS 16 and latest**

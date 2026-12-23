@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.crossdesk.android.ui.parts.LocalIsBehindASheet
 import com.crossdesk.android.viewer.HardwareKey
 import com.crossdesk.android.viewer.SpecialKeys
 import com.crossdesk.android.viewer.Typing
@@ -71,10 +73,14 @@ fun KeyboardCatcher(
             Modifier
                 .size(1.dp)
                 .focusRequester(focus)
+                .onFocusChanged { if (!it.isFocused) typing.letGo() }
                 // Before the field: it would use the arrow keys and Ctrl+C for itself.
                 .onPreviewKeyEvent { typing.handle(it.asHardwareKey()) },
     )
-    LaunchedEffect(Unit) {
+    val isBehindASheet = LocalIsBehindASheet.current
+    LaunchedEffect(isBehindASheet) {
+        if (isBehindASheet) return@LaunchedEffect
+        // Also after a sheet, because that takes the focus away.
         focus.requestFocus()
         keyboard?.show()
     }
