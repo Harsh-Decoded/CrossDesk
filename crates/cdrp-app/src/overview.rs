@@ -75,6 +75,7 @@ impl App {
         let sessions = self.sessions();
         let password_set = settings.unattended_password.is_some();
         let access = self.access();
+        let shared = settings.host_policy().permission_cap();
         Overview {
             here: ThisDevice {
                 id: self.device_id(),
@@ -89,7 +90,10 @@ impl App {
             access: AccessState {
                 choice: access,
                 password_set,
-                password_text: password_rights(settings.unattended_permissions, password_set),
+                password_text: password_rights(
+                    settings.unattended_permissions.intersect(shared),
+                    password_set,
+                ),
                 password_rights: settings.unattended_permissions.into(),
                 sign_in_access: settings.sign_in_access,
                 problem: self.sharing_problem(),

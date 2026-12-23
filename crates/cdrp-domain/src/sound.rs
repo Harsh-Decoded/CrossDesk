@@ -19,4 +19,6 @@ pub enum SoundProblem {
     OtherDirection,
     /// The host cannot record what it plays.
     NotRecorded,
+    /// Less than the sound needs comes through, so the viewer does without it for a while.
+    SlowNetwork,
 }

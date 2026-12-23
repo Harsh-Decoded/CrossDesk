@@ -229,6 +229,7 @@ pub fn sound_problem_to_wire(problem: Option<SoundProblem>) -> pb::SoundProblem 
         Some(SoundProblem::NoOutput) => pb::SoundProblem::NoOutput,
         Some(SoundProblem::OtherDirection) => pb::SoundProblem::OtherDirection,
         Some(SoundProblem::NotRecorded) => pb::SoundProblem::NotRecorded,
+        Some(SoundProblem::SlowNetwork) => pb::SoundProblem::SlowNetwork,
     }
 }
 
@@ -238,6 +239,7 @@ pub fn sound_problem_from_wire(status: &pb::SoundStatus) -> Option<SoundProblem>
         Ok(pb::SoundProblem::None) => None,
         Ok(pb::SoundProblem::NoOutput) => Some(SoundProblem::NoOutput),
         Ok(pb::SoundProblem::OtherDirection) => Some(SoundProblem::OtherDirection),
+        Ok(pb::SoundProblem::SlowNetwork) => Some(SoundProblem::SlowNetwork),
         Ok(pb::SoundProblem::NotRecorded) | Err(_) => Some(SoundProblem::NotRecorded),
     }
 }
@@ -356,6 +358,7 @@ mod tests {
             Some(SoundProblem::NoOutput),
             Some(SoundProblem::OtherDirection),
             Some(SoundProblem::NotRecorded),
+            Some(SoundProblem::SlowNetwork),
         ] {
             assert_eq!(read(sound_problem_to_wire(problem).into()), problem);
         }

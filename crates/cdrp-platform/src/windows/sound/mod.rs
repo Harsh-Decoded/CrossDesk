@@ -4,6 +4,7 @@
 //! itself. A stream of Windows does not follow, so a new one is opened then.
 
 mod pace;
+mod user;
 mod wasapi;
 
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::core::{Error, HRESULT, Result as WindowsResult};
 
-use pace::{Lookout, Pauses, last_silence, wait_unless_stopped};
+use pace::{LOOK_AGAIN, Lookout, Pauses, last_silence, wait_unless_stopped};
 use wasapi::{Outputs, Playing, Recording, SoundPriority};
 
 /// Windows can make samples of 1 and -1 out of silence when it converts it. Nobody hears them, but
@@ -31,6 +32,10 @@ pub struct WasapiRecorder;
 impl SoundRecorder for WasapiRecorder {
     fn record(&self, mut to: SoundIntake, stop: &CancellationToken) -> Result<(), SoundError> {
         follow_standard_output(stop, |outputs| {
+            if !user::is_at_the_screen() {
+                wait_unless_stopped(LOOK_AGAIN, stop);
+                return Ok(());
+            }
             let ended = record_one_output(outputs, &mut to, stop);
             to.sound(&last_silence());
             if matches!(&ended, Err(error) if Trouble::of(error.code()) == Trouble::NoOutput) {
@@ -49,7 +54,8 @@ impl SoundPlayer for WasapiPlayer {
     }
 }
 
-/// Ends when `stop` fires or another output became the standard one, or with an error.
+/// Ends when `stop` fires, another output became the standard one or another user is at the screen,
+/// or with an error.
 fn record_one_output(
     outputs: &Outputs,
     to: &mut SoundIntake,
@@ -68,7 +74,9 @@ fn record_one_output(
             pauses.heard_something(Instant::now());
         }
         to.sound(&pauses.silence(Instant::now()));
-        if lookout.is_due(Instant::now()) && !recording.is_on_standard_output() {
+        if lookout.is_due(Instant::now())
+            && !(recording.is_on_standard_output() && user::is_at_the_screen())
+        {
             break;
         }
     }

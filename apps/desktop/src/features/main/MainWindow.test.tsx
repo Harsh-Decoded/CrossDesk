@@ -457,22 +457,11 @@ describe("who can connect", () => {
     });
   });
 
-  it("a password lets nobody hear while the sound is not shared", async () => {
-    const { backend, change, user } = await open();
-    await change((now) => {
-      now.settings.shareSound = false;
-      now.access.passwordRights.hear = true;
-    });
+  it("a new password has no tick for hearing while the sound is not shared", async () => {
+    const { change, user } = await open();
+    await change((now) => (now.settings.shareSound = false));
     await user.selectOptions(choice(), "onlyPassword");
     expect(hearBox()).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText("New password"), "correct horse");
-    await user.type(screen.getByLabelText("The same again"), "correct horse{Enter}");
-    expect(backend.setAccess).toHaveBeenCalledWith(
-      "onlyPassword",
-      expect.objectContaining({
-        rights: { hear: false, control: true, clipboard: true, files: false },
-      }),
-    );
   });
 
   it("keeps the dialog open when the password is not good", async () => {

@@ -35,10 +35,11 @@ const MOMENT_BYTES: usize = CHANNELS * size_of::<i16>();
 
 /// A connection to PipeWire, with the loop on which PipeWire calls back.
 struct Connection {
+    /// First, because it has to go before the core: it is in a list that the core frees.
+    _listener: pw::core::Listener,
     mainloop: pw::main_loop::MainLoopRc,
     core: pw::core::CoreRc,
     is_lost: Rc<Cell<bool>>,
-    _listener: pw::core::Listener,
 }
 
 impl Connection {
@@ -66,10 +67,10 @@ impl Connection {
             })
             .register();
         Ok(Self {
+            _listener: listener,
             mainloop,
             core,
             is_lost,
-            _listener: listener,
         })
     }
 

@@ -19,6 +19,9 @@ use crate::sound::{SoundBuffer, SoundPartners};
 const PLAYER_WAITS: Duration = Duration::from_secs(5);
 /// How long to wait after the sound could not be played.
 const RETRY: Duration = Duration::from_secs(5);
+/// How long a network that is too slow for sound has only the picture to carry. Twice as long after
+/// each new try, because a try costs the picture some seconds.
+const PAUSE: Duration = Duration::from_secs(60);
 
 /// What the viewer needs to let its person hear a host.
 #[derive(Clone)]
@@ -44,6 +47,7 @@ pub(super) struct SoundListener {
     switched_on: Arc<watch::Sender<bool>>,
     /// The last word of the host.
     problem_there: Arc<watch::Sender<Option<SoundProblem>>>,
+    network_is_too_slow: Arc<watch::Sender<bool>>,
     /// What the person here was told.
     told: Arc<watch::Sender<Option<SoundProblem>>>,
     events: Arc<dyn ViewerObserver>,
@@ -64,6 +68,7 @@ impl SoundListener {
             sharing: Sharing::new(Permission::Sound, permissions, is_on),
             switched_on: Arc::new(switched_on),
             problem_there: Arc::default(),
+            network_is_too_slow: Arc::default(),
             told: Arc::default(),
             events,
             one_stream: Arc::default(),
@@ -110,14 +115,32 @@ impl SoundListener {
             self.tell(Some(SoundProblem::OtherDirection));
             partners.wait_for(try_ask).await
         };
-        if outgoing.send(sound_switch(true)).await.is_err() {
-            return;
+        let mut pause = PAUSE;
+        loop {
+            self.network_is_too_slow.send_replace(false);
+            if outgoing.send(sound_switch(true)).await.is_err() {
+                return;
+            }
+            self.pass_on_problems_until_too_slow().await;
+            self.tell(Some(SoundProblem::SlowNetwork));
+            if outgoing.send(sound_switch(false)).await.is_err() {
+                return;
+            }
+            tokio::time::sleep(pause).await;
+            pause *= 2;
         }
+    }
+
+    async fn pass_on_problems_until_too_slow(&self) {
         let mut problem_there = self.problem_there.subscribe();
+        let mut too_slow = self.network_is_too_slow.subscribe();
         loop {
             self.tell(*problem_there.borrow_and_update());
-            // Never an error: this holds the sender.
-            let _ = problem_there.changed().await;
+            // Never an error: this holds both senders.
+            tokio::select! {
+                _ = problem_there.changed() => {}
+                _ = too_slow.wait_for(|is_too_slow| *is_too_slow) => return,
+            }
         }
     }
 
@@ -157,6 +180,9 @@ impl SoundListener {
                 Ok(samples) if self.sharing.is_on() => {
                     let playing = playing.get_or_insert_with(|| self.start_player());
                     playing.sound.push(&samples);
+                    if playing.sound.is_hopeless() {
+                        self.network_is_too_slow.send_replace(true);
+                    }
                 }
                 Ok(_) => {}
                 Err(error) => tracing::debug!(%error, "sound that this version cannot play"),

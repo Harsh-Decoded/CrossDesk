@@ -505,6 +505,60 @@ async fn who_connects_hears_the_other_device_until_that_is_not_shared_any_more()
     eventually(|| laptop.told.heard.load(Ordering::Relaxed)).await;
 }
 
+/// The page has no tick for it then, on every device.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_password_made_while_the_sound_is_not_shared_never_lets_anyone_hear() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    desk.app.change(Change::ShareSound(false)).unwrap();
+    desk.app
+        .set_access(Access::OnlyPassword, password())
+        .unwrap();
+    assert!(!desk.overview().access.password_rights.hear);
+
+    desk.app.change(Change::ShareSound(true)).unwrap();
+    let (connected, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    assert!(!connected.unwrap().remote.rights.hear);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_others_may_do_leaves_out_what_the_settings_switch_off() {
+    let desk = Device::new("Front desk PC");
+    let phone = Device::new("Priya's Pixel");
+    desk.app
+        .set_access(Access::AskOrPassword, password())
+        .unwrap();
+    let always = Answer {
+        allow: true,
+        rights: ALL_RIGHTS,
+        always: true,
+    };
+    let address = desk.address();
+    let ((connected, _), _) = tokio::join!(phone.connect(&address, None), desk.answer(always));
+    connected.unwrap();
+    let texts = || {
+        let overview = desk.overview();
+        let trusted = overview.devices.trusted.first().unwrap().may.clone();
+        (overview.access.password_text, trusted)
+    };
+    let all = texts();
+    assert_eq!(
+        all.0,
+        "With it they see, hear, control, share the clipboard and send files"
+    );
+    assert_eq!(all.1, "See, hear, control, clipboard and files");
+
+    desk.app.change(Change::ShareSound(false)).unwrap();
+    assert_eq!(
+        texts().0,
+        "With it they see, control, share the clipboard and send files"
+    );
+    assert_eq!(texts().1, "See, control, clipboard and files");
+    // Only the words change: the ticks come back with the switch.
+    desk.app.change(Change::ShareSound(true)).unwrap();
+    assert_eq!(texts(), all);
+}
+
 /// Each would play what it hears, record that and send it back.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_devices_that_show_each_other_do_not_hear_each_other() {

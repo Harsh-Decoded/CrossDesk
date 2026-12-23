@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use cdrp_application::ports::{AuditEvent, AuditLog, ChangedSetting};
-use cdrp_domain::{DeviceName, PermissionSet};
+use cdrp_domain::{DeviceName, Permission, PermissionSet};
 use cdrp_presentation::{Access, Rights, Theme, password_problem};
 use cdrp_security::PasswordVerifier;
 use cdrp_storage::{AppSettings, SettingsStore};
@@ -151,6 +151,11 @@ impl App {
         if let Some((password, rights)) = new {
             settings.unattended_password = Some(password);
             settings.unattended_permissions = PermissionSet::from(rights);
+            // Without the switch no app shows a tick for it, so nobody agreed to it.
+            if !settings.sound_enabled {
+                settings.unattended_permissions =
+                    settings.unattended_permissions.without(Permission::Sound);
+            }
         }
         if access.needs_password() && settings.unattended_password.is_none() {
             return Err(AppError::invalid(CHOOSE_PASSWORD));

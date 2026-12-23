@@ -76,7 +76,7 @@ fn connect(stream: &Stream) -> Result<(), pw::Error> {
     )
 }
 
-/// Runs on the thread of the sound card: it must not wait.
+/// Runs on the thread of the sound card, so it has to be quick.
 fn play_next(stream: &Stream, from: &SoundBuffer, samples: &mut [i16]) {
     let Some(mut block) = stream.dequeue_buffer() else {
         return;

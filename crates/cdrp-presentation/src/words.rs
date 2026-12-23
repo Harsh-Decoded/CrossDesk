@@ -229,6 +229,7 @@ pub(crate) fn no_sound(problem: SoundProblem, device: &str) -> String {
             format!("You hear {device} only while it does not hear you")
         }
         SoundProblem::NotRecorded => format!("The sound of {device} cannot be recorded"),
+        SoundProblem::SlowNetwork => "The network is too slow for sound now".to_owned(),
     }
 }
 

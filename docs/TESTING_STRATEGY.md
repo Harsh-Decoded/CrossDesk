@@ -71,7 +71,7 @@ Run on real machines with the release build.
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
 
 **Sound** (play a video, or a test tone, on the shared device)
-- [ ] Connect to Windows and to Ubuntu from the other computer: the sound is there at once, without cracks, and fits the lips in a video. After half an hour it still does
+- [ ] Connect to Windows and to Ubuntu from the other computer: the sound is there at once, without cracks, and on a fast network it fits the lips in a video. After half an hour it still does
 - [ ] "Sound" off: silence here, the shared computer goes on playing. On again, several times in a row: it comes back each time
 - [ ] At the shared computer: take "Hear what this computer plays" away on the visitor's page, give it back, then switch "Share the sound" off in the settings. The visitor's "Sound" goes and comes with it, and picture and control go on
 - [ ] Mute the shared computer: on Ubuntu the visitor still hears it. On Windows nobody has tried it yet, so note what happens, also at a low volume (ADR-021)
@@ -80,7 +80,9 @@ Run on real machines with the release build.
 - [ ] A Windows PC without any output (all disabled in the sound settings): "No sound" with the reason; enable one again: "Sound" is back
 - [ ] The keys louder, quieter and mute act on the computer whose keys they are, also on Windows and with a keyboard that has them as extra buttons
 - [ ] The volume mixer of Windows and the sound settings of Ubuntu show CrossDesk with a name that a person understands. A call on Windows does not make the other computer quieter
-- [ ] Windows: the sound during a UAC question, on the lock screen, after switching the user, and with a player that takes the sound card for itself (exclusive mode): it may stop, but it comes back by itself
+- [ ] Windows, with two users: connect to the first one and hear a video there. Then "Switch user", and play something as the second one: the visitor hears nothing of it. Back to the first user: the sound is back
+- [ ] Windows: the sound during a UAC question, on the lock screen, and with a player that takes the sound card for itself (exclusive mode): it may stop, but it comes back by itself
+- [ ] A very slow network (weak Wi-Fi at the edge of its range): the picture goes on, and "No sound" says that the network is too slow
 - [ ] Two computers that show each other: one hears, the other says why it does not
 - [ ] A device that was let in without asking before 1.5.0, and an old password: no "Sound" until it is allowed again
 

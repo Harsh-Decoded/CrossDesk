@@ -45,9 +45,7 @@ export function PasswordDialog(props: PasswordDialogProps) {
       const wrong = await backend.checkPassword(password, repeated);
       setProblem(wrong);
       if (wrong) return;
-      // Nobody may get a right that this dialog did not show.
-      const shownRights = { ...rights, hear: rights.hear && canHear };
-      await backend.setAccess(access, { password, rights: shownRights });
+      await backend.setAccess(access, { password, rights });
       if (hasSignInAccess && beforeSignIn !== now.signInAccess) {
         await backend.changeSetting({ kind: "signInAccess", value: beforeSignIn });
       }

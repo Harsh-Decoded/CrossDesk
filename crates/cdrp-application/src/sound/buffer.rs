@@ -25,8 +25,14 @@ const MORE_AFTER_A_GAP: usize = moments(20);
 /// Given back after [`QUIET_TIME`] without a gap.
 const LESS_AFTER_QUIET: usize = moments(10);
 const QUIET_TIME: usize = moments(30_000);
+/// If waiting for [`MOST_WAITING`] did not help so many times, each soon after the one before, the
+/// network is too slow for sound.
+const HOPELESS: usize = 3;
+const SOON: usize = moments(5000);
 /// If so much more waits than should, the oldest is left out.
 const TOO_MUCH: usize = moments(100);
+/// Room for the most that waits and one more packet, so that no memory is needed later.
+const ROOM: usize = MOST_WAITING + TOO_MUCH + PACKET_SAMPLES / CHANNELS;
 
 /// How fast the speed follows what waits: a wrong amount is gone after about this time.
 const CORRECTION_TIME: f64 = 10.0 * SAMPLE_RATE as f64;
@@ -50,7 +56,7 @@ impl Default for SoundBuffer {
     fn default() -> Self {
         Self {
             waiting: Mutex::new(Waiting {
-                sound: VecDeque::new(),
+                sound: VecDeque::with_capacity(ROOM),
                 between: 0.0,
                 collecting: true,
                 ends_silent: true,
@@ -58,6 +64,7 @@ impl Default for SoundBuffer {
                 taken: 0,
                 average: 0.0,
                 since_gap: 0,
+                hopeless_gaps: 0,
             }),
         }
     }
@@ -66,13 +73,24 @@ impl Default for SoundBuffer {
 impl SoundBuffer {
     /// Puts in what came from the other device, in the format of [`cdrp_domain::sound`].
     pub fn push(&self, samples: &[i16]) {
-        self.lock().push(samples);
+        let (moments, _) = samples.as_chunks::<CHANNELS>();
+        if moments.is_empty() {
+            return;
+        }
+        // Before the lock, so that a player waits as little as possible.
+        let is_silent = moments.iter().flatten().all(|sample| *sample == 0);
+        self.lock().push(moments, is_silent);
     }
 
-    /// Fills `out` with what to play next: sound, or silence if there is none. Never waits, so a
-    /// player may call it on the thread of the sound card.
+    /// Fills `out` with what to play next: sound, or silence if there is none. Waits at most while
+    /// one packet is put in, so a player may call it on the thread of the sound card.
     pub fn fill(&self, out: &mut [i16]) {
         self.lock().fill(out);
+    }
+
+    /// The sound comes too late again and again, although as much waits as may.
+    pub fn is_hopeless(&self) -> bool {
+        self.lock().hopeless_gaps >= HOPELESS
     }
 
     fn lock(&self) -> MutexGuard<'_, Waiting> {
@@ -97,16 +115,14 @@ struct Waiting {
     average: f64,
     /// Moments played since the sound came too late.
     since_gap: usize,
+    /// How often that happened although the most waited, each time soon after the time before.
+    hopeless_gaps: usize,
 }
 
 impl Waiting {
-    fn push(&mut self, samples: &[i16]) {
-        let (moments, _) = samples.as_chunks::<CHANNELS>();
-        if moments.is_empty() {
-            return;
-        }
+    fn push(&mut self, moments: &[Moment], is_silent: bool) {
         self.sound.extend(moments);
-        self.ends_silent = moments.iter().flatten().all(|sample| *sample == 0);
+        self.ends_silent = is_silent;
         if self.sound.len() > self.wanted() + TOO_MUCH {
             self.leave_out_late_sound();
         }
@@ -174,16 +190,27 @@ impl Waiting {
         self.sound.clear();
         self.between = 0.0;
         self.collecting = true;
-        self.since_gap = 0;
         if !self.ends_silent {
-            self.needed = (self.needed + MORE_AFTER_A_GAP).min(MOST_WAITING);
+            self.count_gap();
         }
+        self.since_gap = 0;
+    }
+
+    fn count_gap(&mut self) {
+        if self.since_gap >= SOON {
+            self.hopeless_gaps = 0;
+        }
+        if self.needed == MOST_WAITING {
+            self.hopeless_gaps += 1;
+        }
+        self.needed = (self.needed + MORE_AFTER_A_GAP).min(MOST_WAITING);
     }
 
     fn count_quiet_time(&mut self, played: usize) {
         self.since_gap += played;
         if self.since_gap >= QUIET_TIME {
             self.since_gap = 0;
+            self.hopeless_gaps = 0;
             self.needed = (self.needed - LESS_AFTER_QUIET).max(LEAST_WAITING);
         }
     }
@@ -394,6 +421,38 @@ mod tests {
             needed - 2 * LESS_AFTER_QUIET,
             "slowly shorter again on a good network"
         );
+    }
+
+    #[test]
+    fn a_network_that_is_too_slow_is_noticed() {
+        let seconds_until_hopeless = |percent: usize| {
+            let mut rig = Rig::new();
+            (1..=60).find(|_| {
+                for _ in 0..100 {
+                    rig.record(PACKET * percent / 100);
+                    rig.arrive();
+                    rig.play(PACKET);
+                }
+                rig.buffer.is_hopeless()
+            })
+        };
+        assert!(seconds_until_hopeless(50).unwrap() <= 6);
+        assert!(seconds_until_hopeless(85).unwrap() <= 15);
+        assert_eq!(seconds_until_hopeless(100), None);
+    }
+
+    #[test]
+    fn a_stall_now_and_then_is_not_hopeless() {
+        let mut rig = Rig::new();
+        for _ in 0..20 {
+            for _ in 0..50 {
+                rig.record(PACKET);
+                rig.play(PACKET);
+            }
+            rig.arrive();
+            rig.run(6000);
+            assert!(!rig.buffer.is_hopeless());
+        }
     }
 
     #[test]

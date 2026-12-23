@@ -9,8 +9,8 @@ use cdrp_domain::sound::{CHANNELS, SAMPLE_RATE};
 const SHORTEST_PAUSE: Duration = Duration::from_millis(50);
 /// More silence at once is of no use to anybody, for example after the computer slept.
 const MOST_SILENCE: Duration = Duration::from_secs(1);
-/// How often to look whether another output became the standard one.
-const LOOK_AGAIN: Duration = Duration::from_secs(1);
+/// How often to look whether another output became the standard one, or another user came.
+pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(1);
 /// How fast a wait notices that it should stop.
 const STOP_CHECK: Duration = Duration::from_millis(50);
 

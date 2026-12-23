@@ -304,6 +304,10 @@ mod tests {
             why(SoundProblem::NotRecorded),
             "The sound of Studio cannot be recorded"
         );
+        assert_eq!(
+            why(SoundProblem::SlowNetwork),
+            "The network is too slow for sound now"
+        );
     }
 
     #[test]

@@ -38,12 +38,13 @@ SCREENS
     Settings > Sharing       the switch "Share the sound"; on Android also what to do after a "no"
     notices and activity     say it when somebody may hear: "It can watch and hear.", "It can use the
                              mouse and keyboard, and hear this computer.", "See, hear and control"
-  Pictures: folder CD-023-remote-sound in the project files. Source: docs/design/src.
+  Pictures: docs/design/screens/remote-sound/. Source: docs/design/src.
 
   What "No sound" gives as its reason:
     Front desk PC has no sound output
     You hear Front desk PC only while it does not hear you     (rule 8)
     The sound of Front desk PC cannot be recorded              (rule 7)
+    The network is too slow for sound now                      (rule 7, added during the build)
 
 BUSINESS RULES
   1. Hearing is a permission of its own, like the clipboard. The shared device checks it before it

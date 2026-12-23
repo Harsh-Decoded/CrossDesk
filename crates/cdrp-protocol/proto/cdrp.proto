@@ -181,6 +181,8 @@ enum SoundProblem {
   SOUND_PROBLEM_OTHER_DIRECTION = 2;
   // The host cannot record what it plays.
   SOUND_PROBLEM_NOT_RECORDED = 3;
+  // Less than the sound needs comes through. Today only the viewer notices that, so no host says it.
+  SOUND_PROBLEM_SLOW_NETWORK = 4;
 }
 
 // Host to viewer: the first answer to every "on", and again after each change.

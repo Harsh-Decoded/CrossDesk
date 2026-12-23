@@ -217,6 +217,8 @@ impl ClipboardPort for MemoryClipboard {
 #[derive(Default)]
 pub struct Music {
     pub is_paused: AtomicBool,
+    /// Half of the sound does not come in time.
+    pub is_slow: AtomicBool,
     pub no_output: AtomicBool,
     pub recordings: AtomicUsize,
     pub is_recorded: AtomicBool,
@@ -234,7 +236,8 @@ impl SoundRecorder for Music {
                 let is_paused = self.is_paused.load(Ordering::SeqCst);
                 to.sound(&[if is_paused { 0 } else { 1000 }; PACKET_SAMPLES]);
             }
-            std::thread::sleep(Duration::from_millis(10));
+            let is_slow = self.is_slow.load(Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(if is_slow { 20 } else { 10 }));
         }
         self.is_recorded.store(false, Ordering::SeqCst);
         Ok(())
@@ -246,6 +249,7 @@ impl SoundRecorder for Music {
 pub struct Loudspeaker {
     pub heard: AtomicU64,
     pub is_open: AtomicBool,
+    pub is_broken: AtomicBool,
 }
 
 impl Loudspeaker {
@@ -264,6 +268,9 @@ impl Loudspeaker {
 
 impl SoundPlayer for Loudspeaker {
     fn play(&self, from: Arc<SoundBuffer>, stop: &CancellationToken) -> Result<(), SoundError> {
+        if self.is_broken.load(Ordering::SeqCst) {
+            return Err(SoundError("broken".to_owned()));
+        }
         self.is_open.store(true, Ordering::SeqCst);
         let mut out = [0; PACKET_SAMPLES];
         while !stop.is_cancelled() {

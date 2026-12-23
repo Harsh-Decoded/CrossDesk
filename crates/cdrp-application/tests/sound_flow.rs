@@ -185,6 +185,42 @@ async fn after_a_long_silence_the_next_sound_is_heard() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn sound_that_cannot_be_played_does_not_harm_the_session() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    viewer.loudspeaker.is_broken.store(true, Ordering::SeqCst);
+    let (session, out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    viewer.loudspeaker.stays_silent().await;
+    let frames = || out.sink.frames.load(Ordering::SeqCst);
+    let before = frames();
+    eventually(|| frames() > before).await;
+    assert!(session.is_active());
+
+    // It is tried again by itself, for example after headphones were plugged in.
+    viewer.loudspeaker.is_broken.store(false, Ordering::SeqCst);
+    viewer.loudspeaker.hears_more().await;
+}
+
+/// The host sends more slowly than this device plays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_network_that_is_too_slow_carries_no_sound_for_a_while() {
+    let mut visit = Visit::start().await;
+    visit.host.music.is_slow.store(true, Ordering::SeqCst);
+    visit.is_told(Some(SoundProblem::SlowNetwork)).await;
+    let is_recorded = || visit.host.music.is_recorded.load(Ordering::SeqCst);
+    eventually(|| !is_recorded()).await;
+    visit.viewer.loudspeaker.stays_silent().await;
+
+    // The next try is a minute later, but this starts anew.
+    visit.host.music.is_slow.store(false, Ordering::SeqCst);
+    visit.session.set_sound(false);
+    visit.is_told(None).await;
+    visit.session.set_sound(true);
+    visit.viewer.loudspeaker.hears_more().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_viewer_and_a_host_from_before_sound_still_work() {
     let new_host = start_host(|_| {}, ConsentDecision::Deny);
     let old_host = start_host_without_sound();

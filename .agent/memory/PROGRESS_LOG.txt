@@ -6,6 +6,28 @@ old progress file and stays unchanged: later December entries go to PROGRESS_LOG
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-023
+DONE: Part 1 of hearing the other device, after the owner's yes (Q-017): the core, Linux, Windows and
+  the desktop app. Four independent readers looked at the whole change and others checked what they
+  found; it is fixed, except (f) in KI-31.
+  Passed in the container: all tests of the workspace, clippy (Linux and Windows code), 7 tests with a
+  real PipeWire (valgrind finds no memory error in them, but is too slow for three of them to pass),
+  7 tests of the portal and the 8 scenarios in the headless GNOME,
+  303 tests of the desktop's screens, the checks of the design. Between two sound systems of Linux: a
+  delay of 47 ms in the middle, no gap in a minute of tone, muted is still heard, 20 times off and on,
+  outputs that come later, two real desktop apps operated through their buttons. With a relay of 1 to
+  10 Mbit/s and stalls of 5 s. With the real 1.4.0 and 1.3.2, both ways.
+  Not tried: a real sound card, a real Ubuntu desktop, sound on a real Windows PC (only in Wine 9 with a
+  loopback made for the test; GitHub's Windows compiled it and ran the tests that need no output).
+IN PROGRESS: Part 2, the phones: not begun. They know the permission already, and offer nothing.
+NEXT STEP: Merge part 1. Then Android (records and plays) and iPhone (plays): notes in the brief.
+BLOCKERS / WAITING ON: real devices, with the points under "Sound" in docs/TESTING_STRATEGY.md
+DECISIONS MADE: ADR-021
+NOTES: CI does not run tests/pipewire_sound.rs: a change of ci.yml needs the owner's yes. The note of the
+  entry below that a recording right after another one can stay silent was wrong about the cause: it was
+  the wish for short blocks (LESSONS).
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-023
 DONE: Brief and drawings for hearing the sound of the other device. All design checks pass. Tried with
   throwaway programs, not committed: on Linux (PipeWire 1.0.5, a virtual sound card) the crate
   pipewire 0.10 records what the computer plays, without a portal; the WASAPI calls of the crate

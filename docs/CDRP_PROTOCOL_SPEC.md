@@ -137,12 +137,14 @@ Since 1.5.0. `SoundPacket` on the sound stream: 10 ms of 48 kHz stereo, signed 1
 
 1. The viewer asks for the permission in `Hello`. When it is granted, at once or later, the viewer sends `SoundSwitch{on: true}` if its person wants to hear the host.
 2. The host answers with `SoundStatus`, opens a sound stream and sends what it plays. After half a second of silence it sends nothing until something plays again.
-3. After `SoundSwitch{on: false}`, or when the permission is taken away, the host ends the stream. With no listener left it stops recording.
+3. After `SoundSwitch{on: false}`, or when the permission is taken away, the host resets the stream, so that sound which still waits for the network never leaves. With no listener left it stops recording.
 4. If two devices show each other, each would record what it plays, which is the sound of the other one, and send it back. So only one of them hears the other: whoever was first. The host does not send to a device that it hears; it answers `SoundStatus{OTHER_DIRECTION}` and starts when that ends. If both ask at the same moment, the one with the smaller fingerprint sends.
 
 A host up to 1.4.0 ends the session on a control message that it does not know, and a viewer up to 1.3.2 loses its picture on a stream that it does not know. Neither happens: an old host never grants the permission, so the viewer never asks, and without being asked the host sends nothing.
 
-The viewer keeps about 60 ms of sound before it plays it, up to 200 ms after gaps, and plays a little faster or slower (0.5 % at most) to stay there, because the two sound cards do not run at exactly the same speed. Sound that comes too late is left out, so the delay does not grow. The sound stream goes before all other streams of the host (QUIC priority 1 instead of 0), so a large picture does not hold it up.
+The viewer keeps about 60 ms of sound before it plays it, up to 200 ms after gaps, and plays a little faster or slower (0.5 % at most) to stay there, because the two sound cards do not run at exactly the same speed. Sound that comes too late is left out, so the delay does not grow. All streams of the host take turns (QUIC, same priority), so neither holds up the other: a large picture not the sound, and the sound not the picture.
+
+A network that carries less than the sound and its share of the picture need cannot be helped by waiting. After three gaps, each less than 5 s after the one before although 200 ms wait, the viewer sends `SoundSwitch{on: false}` and shows "No sound" with the reason. It tries again after one minute, then after two, four and so on.
 
 ## Files
 

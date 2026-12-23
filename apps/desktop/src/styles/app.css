@@ -1327,6 +1327,29 @@ button[aria-disabled="true"] {
   gap: 8px;
 }
 
+/* ---------------------------------------------------------------- a small session window */
+
+/* The name is beside the buttons of the window, and the tools have the whole next line. */
+@media (max-width: 899px) {
+  .title-bar {
+    flex-wrap: wrap;
+  }
+
+  .title-bar__tools {
+    display: contents;
+  }
+
+  .title-bar .other-device {
+    min-height: 44px;
+  }
+
+  .title-bar .toolbar {
+    flex: 1 1 100%;
+    order: 1;
+    padding: 0 4px 4px;
+  }
+}
+
 /* ---------------------------------------------------------------- very little room */
 
 /* With 200 % zoom the smallest windows have the room of 450x260 and 400x210. Everything can still
@@ -1428,22 +1451,12 @@ button[aria-disabled="true"] {
     padding-bottom: 16px;
   }
 
-  .title-bar {
-    flex-wrap: wrap;
-  }
-
-  /* The name is beside the buttons of the window, and the tools have the next line. */
-  .title-bar__tools {
-    display: contents;
-  }
-
   .title-bar .other-device {
     flex: 1 1 0;
     flex-wrap: wrap;
     align-content: center;
     gap: 0 10px;
     min-width: 0;
-    min-height: 44px;
     padding: 0 8px 0 12px;
   }
 
@@ -1460,12 +1473,6 @@ button[aria-disabled="true"] {
 
   .toolbar {
     position: relative;
-  }
-
-  .title-bar .toolbar {
-    flex: 1 1 100%;
-    order: 1;
-    padding: 0 4px 4px;
   }
 
   /* A list opens below its tool, but starts at the edge: beside it there is no room. */
