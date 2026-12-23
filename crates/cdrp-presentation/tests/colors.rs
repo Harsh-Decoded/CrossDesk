@@ -34,7 +34,7 @@ fn all_colors(roles: &Roles) -> Vec<Color> {
     page.into_iter().chain(frame_colors(&roles.frame)).collect()
 }
 
-fn frame_colors(frame: &FrameRoles) -> [Color; 16] {
+fn frame_colors(frame: &FrameRoles) -> [Color; 18] {
     [
         frame.bg,
         frame.ink,
@@ -52,6 +52,8 @@ fn frame_colors(frame: &FrameRoles) -> [Color; 16] {
         frame.on_unlit,
         frame.live,
         frame.on_live,
+        frame.close,
+        frame.on_close,
     ]
 }
 

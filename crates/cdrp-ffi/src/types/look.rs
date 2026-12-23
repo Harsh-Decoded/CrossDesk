@@ -173,4 +173,7 @@ pub struct FrameRoles {
     pub on_unlit: ArgbColor,
     pub live: ArgbColor,
     pub on_live: ArgbColor,
+    /// The button that closes the window, under the pointer. Only a computer has it.
+    pub close: ArgbColor,
+    pub on_close: ArgbColor,
 }

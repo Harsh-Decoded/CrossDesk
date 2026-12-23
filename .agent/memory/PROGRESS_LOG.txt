@@ -5,6 +5,37 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-018
+DONE: The owner approved the brief with centred pages (Q-012). Points 1, 2, 3 and 5 are built: design
+  source, canvas, two colour roles in the core (close, onClose), app, tests, documents. Tried in the
+  real Linux app on X11 and in a headless GNOME: buttons, double click, smallest size, right click,
+  closing to the tray and opening again. The code review found ten things. Nine are fixed, among
+  them: Close stayed red after closing to the tray, and the new ring was cut off on one side when the
+  Tab key scrolled. The tenth is KI-27.
+IN PROGRESS: nothing half done.
+NEXT STEP: After the merge of PR 34 a look on Windows with the first points of
+  "Windows 10 and 11" in docs/TESTING_STRATEGY.md.
+BLOCKERS / WAITING ON: a Windows computer
+DECISIONS MADE: none
+NOTES: Never run on Windows, only compiled for it. The canvas shows this work and the proposal of
+  CD-019 and CD-023 together: whoever publishes it next must build from all of them until they are in
+  main.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-018
+DONE: All five points of the owner's list "Minor" were checked in the real Linux app and in a browser.
+  Point 4, the focus colour, is fixed on the desktop: the ring has the text colour of its ground, and
+  a test measures it in every example brand. Seen in Chromium and in WebKitGTK. In the code of the
+  phone apps nothing draws it black.
+IN PROGRESS: nothing. Points 1, 2, 3 and 5 were described with pictures (built later that day, see
+  above).
+NEXT STEP: see above
+BLOCKERS / WAITING ON: nothing (Q-012 is answered)
+DECISIONS MADE: none
+NOTES: Black in dark mode was not seen here, because there is no Windows. Seen were black on the dark
+  frame of two brands in light mode, and blue in WebKitGTK. The cause is the same for all of them.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-020
 DONE: The shared picture stays clean while windows open, move and fade, see ADR-019. Reproduced first:
   with the pipeline of the desktop app and drawn pictures, and in a real X11 session under Xvfb

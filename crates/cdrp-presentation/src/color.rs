@@ -34,6 +34,8 @@ impl Color {
     pub const INK: Self = Self::rgb(0x1f, 0x1f, 0x1f);
     /// Amber: a person is connected. The same in every brand.
     pub const LIVE: Self = Self::rgb(0xff, 0xb2, 0x1a);
+    /// The red that Windows has for closing a window. The same in every brand.
+    pub const CLOSE: Self = Self::rgb(0xc4, 0x2b, 0x1c);
 
     pub const fn rgb(red: u8, green: u8, blue: u8) -> Self {
         Self { red, green, blue }

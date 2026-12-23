@@ -9,6 +9,7 @@ import { tauriBackend } from "./api/tauriBackend";
 import { MainWindow } from "./features/main/MainWindow";
 import { SessionWindow } from "./features/session/SessionWindow";
 import { StartProblem } from "./features/StartProblem";
+import { hideWebMenu } from "./lib/hideWebMenu";
 import { StartContext } from "./look";
 import { PageLook } from "./look/applyLook";
 import { loadFonts } from "./look/loadFonts";
@@ -31,6 +32,7 @@ function page(problem: string | null): ReactNode {
 }
 
 async function run() {
+  hideWebMenu();
   const backend = await openBackend();
   setInterval(() => void backend.heartbeat().catch(() => undefined), HEARTBEAT_MS);
 

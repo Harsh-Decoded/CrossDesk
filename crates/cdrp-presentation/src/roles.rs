@@ -75,6 +75,9 @@ pub struct FrameRoles {
     pub on_unlit: Color,
     pub live: Color,
     pub on_live: Color,
+    /// The button that closes the window, under the pointer.
+    pub close: Color,
+    pub on_close: Color,
 }
 
 const PALE_TEXT: Color = Color::rgb(0xe8, 0xe9, 0xea);
@@ -227,6 +230,8 @@ impl FrameRoles {
             on_unlit: bg,
             live,
             on_live,
+            close: Color::CLOSE,
+            on_close: Color::WHITE,
         }
     }
 }

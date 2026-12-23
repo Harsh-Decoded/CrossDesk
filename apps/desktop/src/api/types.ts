@@ -22,6 +22,8 @@ export interface FrameRoles {
   onUnlit: string;
   live: string;
   onLive: string;
+  close: string;
+  onClose: string;
   pale: boolean;
 }
 

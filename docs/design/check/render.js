@@ -17,7 +17,8 @@ const { look, NEVER_SAY } = require("./look");
 const { BUILD, PHONE, boards, files, isPhone, open, smallestTarget } = require("./screens");
 
 const PICTURES = path.join(BUILD, "pictures");
-const SMALL_WINDOW = { width: 760, height: 520 };
+const SMALL_WINDOW = { width: 900, height: 520 };
+const SMALL_SESSION = { width: 800, height: 420 };
 const SMALL_PHONE = { width: 360, height: 640 };
 
 const words = process.argv.slice(2);
@@ -69,7 +70,7 @@ function drawings() {
   for (const [file, board] of Object.entries(boards)) {
     if (!file.includes(name)) continue;
     let size = { width: board.w, height: board.h };
-    if (small && !isPhone(file)) size = SMALL_WINDOW;
+    if (small && !isPhone(file)) size = file.includes("Session") ? SMALL_SESSION : SMALL_WINDOW;
     if (small && isPhone(file)) size = board.w > board.h ? turned(SMALL_PHONE) : SMALL_PHONE;
     const drawing = { file, size, frame: small ? null : board.h, props: {} };
     if (!allBrands) list.push(drawing);

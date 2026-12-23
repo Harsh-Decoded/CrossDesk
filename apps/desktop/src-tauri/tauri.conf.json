@@ -16,10 +16,11 @@
         "title": "CrossDesk",
         "width": 1120,
         "height": 740,
-        "minWidth": 760,
+        "minWidth": 900,
         "minHeight": 520,
         "center": true,
         "decorations": false,
+        "browserAcceleratorKeys": false,
         "visible": false
       }
     ],
