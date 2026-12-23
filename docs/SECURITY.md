@@ -24,6 +24,7 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 - Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes. Declined or ignored consent requests count too.
 - Flood protection: at most 8 viewers may be signing in at once and 4 sessions may run; only one consent prompt is shown at a time.
 - Typed text and key codes are hidden from `Debug` output so they cannot reach logs by accident.
+- Android: a password that a visitor types on the phone stays in memory only while its field has the focus, because Android shows nothing but dots there. It is forgotten with the focus, when nobody may type any more and when the accessibility service stops.
 - Every host message handler checks the session's live permission set before acting.
 - Android: while someone asks to connect, no other app can lie over the question. Touches on a covered question do nothing (`FLAG_WINDOW_IS_OBSCURED`, `FLAG_WINDOW_IS_PARTIALLY_OBSCURED`), and from Android 12 on the windows of other apps are hidden (`setHideOverlayWindows`). The keyboard, the bars of Android and screen readers go on working.
 - All network input is size-limited per stream and validated before use; malformed input closes the connection.

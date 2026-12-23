@@ -89,10 +89,16 @@ Run on real machines with the release build.
 - [ ] Who can connect → "Anyone I allow": Android asks to share the screen; saying no goes back to "Nobody"; the lasting notice names the person who is connected
 - [ ] Android 14 or newer: that question offers only the whole screen, not a single app
 - [ ] Android 13 or newer, refuse the notices when Android asks: "Who can connect" says "Notices are off". "Allow notices" asks once more, and after a second no it opens the settings of the app. Allowed there, the line is gone after coming back. The same after only "Screen sharing" was switched off in those settings
+- [ ] Android 14 or newer: allow the sharing, wait ten minutes, then connect for the first time: the picture is there. End the session, wait again, connect again
+- [ ] Android 15 or newer: lock the phone while it is shared. Newer versions of Android stop the sharing then: everybody is disconnected and the notice says so
 - [ ] Two to four people at once: all see the screen, and when one leaves the others still do
 - [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
 - [ ] Restart the phone: it is back at "Nobody"
 - [ ] Accessibility input: tap, long press, drag, typing
+- [ ] Tap the smallest things at all four edges, also below the camera cutout and in the bar with "Back"; the same after the shared phone was turned to each side
+- [ ] Take "tap and type" away, or end the session, while the visitor holds the mouse button in the middle of a drag: nothing is tapped or moved on the phone
+- [ ] Type a password of eight characters from a computer into the sign-in of an app, a web page and Android's Wi-Fi settings: it is right, also with Backspace, and again after a wrong one. A field that already holds something stays as it is
+- [ ] Enter from a computer: Android 10 starts a new line in a field with several lines; from Android 11 on it searches, sends or goes on
 - [ ] Android 10 or 11: an app that shows itself over others (a screen dimmer, a chat bubble) lies over "wants to connect": "Allow" does nothing and the question says why; without that app it works. Android 12 or newer: the other app is hidden while the question is open and comes back after it. A small video window (picture in picture) over the question stays, and "Allow" does nothing until it is closed
 - [ ] The question can be answered with TalkBack, and while a notice of Android slides in from above
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
