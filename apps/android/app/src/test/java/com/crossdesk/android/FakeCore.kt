@@ -12,6 +12,7 @@ import uniffi.crossdesk_ffi.NoHandle
 import uniffi.crossdesk_ffi.Note
 import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.Overview
+import uniffi.crossdesk_ffi.RemoteSession
 import uniffi.crossdesk_ffi.Rights
 import uniffi.crossdesk_ffi.SessionScreen
 import uniffi.crossdesk_ffi.Theme
@@ -71,6 +72,14 @@ class FakeCore(
         problem?.let { throw FfiException.Failed(it) }
         calls += listOfNotNull("connect $target", password).joinToString(" ")
         return answer(screen)
+    }
+
+    override fun showPointer(
+        session: RemoteSession,
+        shown: Boolean,
+    ) {
+        problem?.let { throw FfiException.Failed(it) }
+        calls += "pointer $shown"
     }
 
     override fun disconnect() {

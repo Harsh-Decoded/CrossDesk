@@ -24,6 +24,8 @@ final class LiveSession: ObservableObject {
     @Published private(set) var quality = Quality.balanced
     @Published private(set) var screenId: UInt32?
     @Published private(set) var sharesClipboard = true
+    /// The mouse pointer of the other computer is seen. `nil` when that cannot be chosen there.
+    @Published private(set) var showsPointer: Bool?
     /// The keyboard of the phone is open.
     @Published var isTyping = false
     @Published private(set) var showsKeys = false
@@ -44,6 +46,7 @@ final class LiveSession: ObservableObject {
         code = session.code()
         self.rights = rights ?? remote.rights
         screenId = remote.firstScreen
+        showsPointer = remote.showsPointer
         send = { event in _ = try? session.sendInput(event: event) }
         // On a phone the finger is a finger.
         input = RemoteInputController(mode: remote.isPhone ? .touch : .saved, send: send)
@@ -119,6 +122,12 @@ final class LiveSession: ObservableObject {
         sharesClipboard = isShared
         session.setClipboardSync(on: isShared)
         followClipboard()
+    }
+
+    /// Later sessions start like that, too. If that cannot be saved, it still counts now.
+    func showPointer(_ isShown: Bool) {
+        showsPointer = isShown
+        try? core.showPointer(session: session, shown: isShown)
     }
 
     private func followClipboard() {

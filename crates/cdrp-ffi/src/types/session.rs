@@ -86,6 +86,9 @@ pub struct RemoteScreen {
     pub screens: Vec<ScreenChoice>,
     /// The ID of the screen that a session shows at the start.
     pub first_screen: Option<u32>,
+    /// Whether its mouse pointer is shown at the start. `None` if that cannot be chosen there. Who
+    /// may not control it always sees the pointer, and gets no choice.
+    pub shows_pointer: Option<bool>,
     pub rights: Rights,
     /// For the menu "Keys", or "Phone".
     pub keys: Vec<KeyAction>,
