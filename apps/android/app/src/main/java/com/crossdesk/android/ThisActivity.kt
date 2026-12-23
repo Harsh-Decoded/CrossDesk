@@ -44,11 +44,7 @@ class ThisActivity(
     private fun openNoticeSettings() =
         open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
 
-    /** The brand file may leave out "https://". */
-    override fun openWebPage(address: String) {
-        val page = if ("://" in address) address else "https://$address"
-        open(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
-    }
+    override fun openWebPage(address: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
 
     private fun open(intent: Intent) {
         try {

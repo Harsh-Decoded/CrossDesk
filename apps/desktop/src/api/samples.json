@@ -726,7 +726,7 @@
           ],
           "width": 32.0
         },
-        "privacy": "oakfen.example/privacy"
+        "privacy": "https://oakfen.example/privacy"
       },
       "words": {
         "access": [

@@ -78,7 +78,7 @@ pub struct Brand {
     pub font_files: Vec<FontFile>,
     /// One line that tells people where to get help.
     pub help: Option<String>,
-    /// The address of the privacy policy.
+    /// The full web address of the privacy policy, with "https://" or "http://".
     pub privacy: Option<String>,
     pub purpose: Purpose,
 }
@@ -91,6 +91,8 @@ pub enum BrandError {
     Name,
     #[error("\"{field}\" is longer than {MAX_LINE_CHARS} characters or not one line")]
     Line { field: &'static str },
+    #[error("\"{field}\" must be the address of a web page, such as \"company.example/{field}\"")]
+    WebAddress { field: &'static str },
     #[error("\"corners\" is more than {MAX_CORNERS}")]
     Corners,
     #[error("\"{field}\": {source}")]
@@ -188,7 +190,7 @@ impl Brand {
             heading_font,
             font_files,
             help: read_line("help", written.help)?,
-            privacy: read_line("privacy", written.privacy)?,
+            privacy: read_web_address("privacy", written.privacy)?,
             purpose: written.can,
         })
     }
@@ -221,6 +223,50 @@ fn read_line(field: &'static str, text: Option<String>) -> Result<Option<String>
         return Err(BrandError::Line { field });
     }
     Ok(Some(text).filter(|text| !text.is_empty()))
+}
+
+fn read_web_address(
+    field: &'static str,
+    text: Option<String>,
+) -> Result<Option<String>, BrandError> {
+    let Some(text) = read_line(field, text)? else {
+        return Ok(None);
+    };
+    match full_web_address(&text) {
+        Some(address) => Ok(Some(address)),
+        None => Err(BrandError::WebAddress { field }),
+    }
+}
+
+/// "company.example/privacy" becomes "https://company.example/privacy". The apps hand the address
+/// to the system, which can open far more than web pages, so everything else is refused.
+fn full_web_address(text: &str) -> Option<String> {
+    let is_scheme = |start: &str| start.chars().all(|c| c.is_ascii_alphanumeric());
+    let (scheme, page) = match text.split_once("://") {
+        Some((start, page)) if is_scheme(start) => (start.to_ascii_lowercase(), page),
+        // "intranet" alone may as well be a mistake.
+        _ if text.contains('.') => ("https".to_owned(), text),
+        _ => return None,
+    };
+    let (server, path) = page.split_at(page.find(['/', '?', '#']).unwrap_or(page.len()));
+    let is_right = ["http", "https"].contains(&scheme.as_str())
+        && is_server(server)
+        && path.chars().all(is_plain_in_an_address);
+    is_right.then(|| format!("{scheme}://{page}"))
+}
+
+/// "company.example" or "company.example:8443"
+fn is_server(text: &str) -> bool {
+    let (name, port) = text.split_once(':').unwrap_or((text, "443"));
+    let is_part = |part: &str| {
+        !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    name.split('.').all(is_part) && port.parse::<u16>().is_ok()
+}
+
+/// Characters that every system opens as they are.
+fn is_plain_in_an_address(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "-._~/?#@!$&()*+,;=:%".contains(c)
 }
 
 /// Font names also become file names and CSS, so only simple ones are allowed.
@@ -333,6 +379,10 @@ mod tests {
         assert_eq!(brand.corners, 2);
         assert_eq!(brand.heading_font.as_deref(), Some("Barlow Condensed"));
         assert_eq!(brand.help.as_deref(), Some("Depot IT, 0113 496 0021"));
+        assert_eq!(
+            brand.privacy.as_deref(),
+            Some("https://fennick.example/privacy")
+        );
         assert!(!brand.purpose.can_connect());
         let fonts: Vec<_> = brand
             .font_files
@@ -349,6 +399,47 @@ mod tests {
     fn headings_use_the_text_font_unless_they_have_their_own() {
         let brand = load(r#"{"name": "Lexend Ltd", "font": "Lexend"}"#).unwrap();
         assert_eq!(brand.heading_font.as_deref(), Some("Lexend"));
+    }
+
+    fn privacy(address: &str) -> Result<Option<String>, BrandError> {
+        load(&format!(r#"{{"name": "A", "privacy": "{address}"}}"#)).map(|brand| brand.privacy)
+    }
+
+    #[test]
+    fn the_privacy_policy_gets_a_full_web_address() {
+        for (written, full) in [
+            ("a.example", "https://a.example"),
+            (
+                " a.example:8443/en?x=1#top ",
+                "https://a.example:8443/en?x=1#top",
+            ),
+            ("https://a.example/privacy", "https://a.example/privacy"),
+            ("HTTP://intranet/privacy", "http://intranet/privacy"),
+            ("a.example/?at=http://b", "https://a.example/?at=http://b"),
+        ] {
+            let read = privacy(written).ok().flatten();
+            assert_eq!(read.unwrap_or_default(), full, "{written}");
+        }
+        assert_eq!(privacy(" ").unwrap(), None);
+    }
+
+    #[test]
+    fn only_a_web_page_can_be_the_privacy_policy() {
+        for wrong in [
+            "file:///etc/passwd",
+            "intent://a.example#Intent;end",
+            "mailto:it@a.example",
+            "javascript:alert(1.0)",
+            "a.example@b.example",
+            "calc",
+            "calc.exe a.example",
+            "a.example/' & calc",
+            "a..example",
+            "https://",
+        ] {
+            let problem = privacy(wrong).unwrap_err().to_string();
+            assert!(problem.contains("address of a web page"), "{wrong}");
+        }
     }
 
     #[test]

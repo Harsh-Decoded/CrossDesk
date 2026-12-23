@@ -27,6 +27,7 @@ pub struct Look {
     pub font: Option<String>,
     pub heading_font: Option<String>,
     pub help: Option<String>,
+    /// The full web address of the privacy policy.
     pub privacy: Option<String>,
     /// This app may connect to other devices.
     pub can_connect: bool,

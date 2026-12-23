@@ -12,7 +12,10 @@ pub fn show_in_folder(file: &Path) -> io::Result<()> {
 
 /// Opens a web page in the browser.
 pub fn open_web_page(address: &str) -> io::Result<()> {
-    start(web_command(&web_address(address)?))
+    if !is_web_page(address) {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    start(web_command(address))
 }
 
 #[cfg(target_os = "windows")]
@@ -50,22 +53,9 @@ fn web_command(address: &str) -> Command {
     command
 }
 
-/// "company.example/privacy" becomes a full address. Nothing but a web page is ever opened.
-fn web_address(address: &str) -> io::Result<String> {
-    let secure = address.strip_prefix("https://");
-    let page = secure
-        .or_else(|| address.strip_prefix("http://"))
-        .unwrap_or(address);
-    let is_plain = |c: char| c.is_ascii_graphic() && !matches!(c, '"' | '\'' | '<' | '>' | '\\');
-    if page.contains("://") || !page.contains('.') || !page.chars().all(is_plain) {
-        return Err(io::Error::from(io::ErrorKind::InvalidInput));
-    }
-    let scheme = if address.starts_with("http://") {
-        "http"
-    } else {
-        "https"
-    };
-    Ok(format!("{scheme}://{page}"))
+/// The programs behind [`web_command`] open files and other programs as well.
+fn is_web_page(address: &str) -> bool {
+    address.starts_with("https://") || address.starts_with("http://")
 }
 
 fn start(mut command: Command) -> io::Result<()> {
@@ -128,22 +118,11 @@ mod tests {
 
     #[test]
     fn only_web_pages_are_opened() {
-        let address = |text| web_address(text).ok();
-        assert_eq!(
-            address("fennick.example/privacy").as_deref(),
-            Some("https://fennick.example/privacy")
-        );
-        assert_eq!(
-            address("http://intranet.example").as_deref(),
-            Some("http://intranet.example")
-        );
-        for wrong in [
-            "file:///etc/passwd",
-            "calc",
-            "a.example/\" & calc",
-            "a.example b",
-        ] {
-            assert_eq!(address(wrong), None, "{wrong}");
+        assert!(is_web_page("https://fennick.example/privacy"));
+        assert!(is_web_page("http://intranet.example"));
+        for wrong in ["file:///etc/passwd", "calc", "fennick.example"] {
+            let refused = open_web_page(wrong).unwrap_err();
+            assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{wrong}");
         }
     }
 }

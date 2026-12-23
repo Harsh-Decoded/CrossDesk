@@ -249,7 +249,8 @@ A company fills in one small file. Only the name is required.
 | `frame` | `light` | `light`, `grey`, `color` (the main colour) or any colour |
 | `corners` | 6 | 0 to 16 |
 | `font`, `headingFont` | Each system's own | The company needs the licence for its font |
-| `help`, `privacy` | Not shown | One line; an address |
+| `help` | Not shown | One line |
+| `privacy` | Not shown | The address of a web page. Without `https://` it is added |
 | `can` | `both` | `connect`: only connect to others, so nothing about visitors is shown. `help`: only get help, so there is no field and no list of devices |
 
 What every brand shares: section 2, the layout and the words.

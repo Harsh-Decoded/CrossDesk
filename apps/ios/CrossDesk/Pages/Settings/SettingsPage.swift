@@ -57,8 +57,7 @@ struct SettingsPage: View {
         return "Version \(version). On an \(device) you can connect to others, but not share this screen."
     }
 
-    /// The brand file may leave out "https://".
     private var privacyPage: URL? {
-        model.design.look.privacy.flatMap { URL(string: $0.contains("://") ? $0 : "https://\($0)") }
+        model.design.look.privacy.flatMap { URL(string: $0) }
     }
 }
