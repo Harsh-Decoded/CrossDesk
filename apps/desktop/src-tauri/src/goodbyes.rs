@@ -4,8 +4,8 @@
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
-/// The core itself stops waiting for an answer after a second.
-const LONGEST_GOODBYE: Duration = Duration::from_millis(1200);
+/// The core itself stops waiting for an answer after a second, and then sends its last packets.
+const LONGEST_GOODBYE: Duration = Duration::from_millis(1500);
 
 /// Kept by a session until the other device knows that it is over. Nothing is ever sent with it:
 /// [`Goodbyes`] sees when the last one is gone.
