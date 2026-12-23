@@ -9,6 +9,8 @@ use cdrp_app::CancellationToken;
 use cdrp_application::viewer::ViewerSession;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+use crate::goodbyes::{Goodbye, Goodbyes};
+
 pub const MAIN_WINDOW: &str = "main";
 const SESSION_PREFIX: &str = "session-";
 
@@ -38,6 +40,15 @@ pub struct EndedSession {
     /// The name of the other device.
     pub device: String,
     pub seconds: u64,
+}
+
+/// A window that starts to connect.
+#[derive(Debug)]
+pub struct NewAttempt {
+    pub target: String,
+    /// Stops it, and silences its session.
+    pub cancel: CancellationToken,
+    pub goodbye: Goodbye,
 }
 
 /// What a session window does now.
@@ -82,6 +93,7 @@ impl SessionWindow {
 #[derive(Debug, Default)]
 pub struct SessionWindows {
     windows: Mutex<HashMap<String, SessionWindow>>,
+    goodbyes: Goodbyes,
 }
 
 impl SessionWindows {
@@ -134,14 +146,20 @@ impl SessionWindows {
         self.all().get(label).map(|window| window.target.clone())
     }
 
-    /// Starts to connect the window again. This stops what it did before.
-    pub fn start_attempt(&self, label: &str) -> Option<(String, CancellationToken)> {
+    /// Starts to connect the window again. This stops what it did before. Returns `None` if the
+    /// window was closed, or if the app ends.
+    pub fn start_attempt(&self, label: &str) -> Option<NewAttempt> {
         let mut windows = self.all();
         let window = windows.get_mut(label)?;
+        let goodbye = self.goodbyes.one_more()?;
         window.stop();
         window.attempt = CancellationToken::new();
         window.stage = Stage::Connecting;
-        Some((window.target.clone(), window.attempt.clone()))
+        Some(NewAttempt {
+            target: window.target.clone(),
+            cancel: window.attempt.clone(),
+            goodbye,
+        })
     }
 
     /// Returns `false`, and ends the session, if the window no longer waits for it.
@@ -201,6 +219,16 @@ impl SessionWindows {
         Some(ended)
     }
 
+    /// Ends the sessions of all windows for good, and returns when the other devices know it. That
+    /// takes about a second at most.
+    pub fn quit(&self) {
+        self.goodbyes.no_more();
+        for window in self.all().values_mut() {
+            window.stop();
+        }
+        self.goodbyes.wait();
+    }
+
     /// Forgets a closed window. Closing it while it connects also closes the question on the other
     /// device.
     pub fn close(&self, label: &str) {
@@ -213,6 +241,7 @@ impl SessionWindows {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::time::Duration;
 
     use cdrp_app::SessionNews;
     use tokio::runtime::Handle;
@@ -234,7 +263,7 @@ mod tests {
         let open = |label: &str| windows.add(label, TARGET.to_owned());
         let first = Err("session-1".to_owned());
         assert_eq!(open("session-2"), first, "its page still loads");
-        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        let attempt = windows.start_attempt("session-1").unwrap().cancel;
         assert_eq!(open("session-2"), first, "it connects");
         assert_eq!(windows.add("another", "192.168.1.31".to_owned()), Ok(()));
 
@@ -248,7 +277,7 @@ mod tests {
     #[test]
     fn an_attempt_that_was_replaced_says_nothing_about_the_new_one() {
         let windows = windows();
-        let (_, first) = windows.start_attempt("session-1").unwrap();
+        let first = windows.start_attempt("session-1").unwrap().cancel;
         windows.start_attempt("session-1").unwrap();
         windows.attempt_failed("session-1", &first);
         assert!(windows.add("session-2", TARGET.to_owned()).is_err());
@@ -257,11 +286,11 @@ mod tests {
     #[test]
     fn a_new_attempt_stops_the_one_before() {
         let windows = windows();
-        let (target, first) = windows.start_attempt("session-1").unwrap();
-        assert_eq!(target, TARGET);
-        let (_, second) = windows.start_attempt("session-1").unwrap();
-        assert!(first.is_cancelled());
-        assert!(!second.is_cancelled());
+        let first = windows.start_attempt("session-1").unwrap();
+        assert_eq!(first.target, TARGET);
+        let second = windows.start_attempt("session-1").unwrap();
+        assert!(first.cancel.is_cancelled());
+        assert!(!second.cancel.is_cancelled());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -271,7 +300,7 @@ mod tests {
         let address = host.open_to_others();
         let viewer = Device::new("Studio workstation", Handle::current());
         let windows = windows();
-        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        let attempt = windows.start_attempt("session-1").unwrap().cancel;
         let screen = Arc::new(Screen::default());
         let connected = viewer
             .connect(&host, &address, Arc::clone(&screen), &attempt)
@@ -305,7 +334,7 @@ mod tests {
         let address = host.open_to_others();
         let viewer = Device::new("Studio workstation", Handle::current());
         let windows = windows();
-        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        let attempt = windows.start_attempt("session-1").unwrap().cancel;
         let screen = Arc::new(Screen::default());
         let connected = viewer
             .connect(&host, &address, Arc::clone(&screen), &attempt)
@@ -321,10 +350,76 @@ mod tests {
         assert_eq!(windows.disconnect("session-1"), None);
     }
 
+    /// Like the app: when `quit` returns, the process is gone.
+    fn quit_and_vanish(windows: &SessionWindows, process: tokio::runtime::Runtime) {
+        tokio::task::block_in_place(|| windows.quit());
+        process.shutdown_background();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_app_that_quits_tells_the_other_device_first() {
+        let process = tokio::runtime::Runtime::new().unwrap();
+        let host = Device::new("Front desk PC", Handle::current());
+        let address = host.open_to_others();
+        let viewer = Device::new("Studio workstation", process.handle().clone());
+        let windows = windows();
+        let new = windows.start_attempt("session-1").unwrap();
+        let screen = Arc::new(Screen::with(new.goodbye));
+        let connected = viewer.connect(&host, &address, screen, &new.cancel).await;
+        assert!(windows.show_session("session-1", &new.cancel, connected.session));
+        assert_eq!(host.app.people().persons.len(), 1);
+
+        quit_and_vanish(&windows, process);
+        // Without the goodbye the host would find out only after 30 seconds.
+        eventually(|| host.app.people().persons.is_empty()).await;
+        assert!(windows.start_attempt("session-1").is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_app_that_quits_takes_back_its_question() {
+        let process = tokio::runtime::Runtime::new().unwrap();
+        let host = Device::new("Front desk PC", Handle::current());
+        let address = host.open_to_others();
+        let viewer = Arc::new(Device::new("Studio workstation", process.handle().clone()));
+        let windows = windows();
+        let new = windows.start_attempt("session-1").unwrap();
+        let screen = Arc::new(Screen::with(new.goodbye));
+        let asking = Arc::clone(&viewer);
+        process.spawn(async move {
+            let _ = asking
+                .app
+                .connect(&address, None, screen, &new.cancel)
+                .await;
+        });
+        let is_asked = || host.app.overview(&[]).ask.is_some();
+        eventually(is_asked).await;
+
+        quit_and_vanish(&windows, process);
+        eventually(|| !is_asked()).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_app_that_quits_does_not_wait_long_for_a_device_that_is_gone() {
+        let far_away = tokio::runtime::Runtime::new().unwrap();
+        let host = Device::new("Front desk PC", far_away.handle().clone());
+        let address = host.open_to_others();
+        let viewer = Device::new("Studio workstation", Handle::current());
+        let windows = windows();
+        let new = windows.start_attempt("session-1").unwrap();
+        let screen = Arc::new(Screen::with(new.goodbye));
+        let connected = viewer.connect(&host, &address, screen, &new.cancel).await;
+        assert!(windows.show_session("session-1", &new.cancel, connected.session));
+        far_away.shutdown_background();
+
+        let start = Instant::now();
+        tokio::task::block_in_place(|| windows.quit());
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
     #[test]
     fn closing_a_window_stops_its_connecting() {
         let windows = windows();
-        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        let attempt = windows.start_attempt("session-1").unwrap().cancel;
         windows.close("session-1");
         assert!(attempt.is_cancelled());
         assert!(windows.target("session-1").is_none());

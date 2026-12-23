@@ -69,10 +69,7 @@ fn on_click(app: &AppHandle, entry: &str) {
         }
         END_ALL => state.app.end_everyone(),
         OPEN => reveal_main_window(app),
-        QUIT => {
-            state.app.quit();
-            app.exit(0);
-        }
+        QUIT => app.exit(0),
         _ => {
             if let Some(session_id) = entry.strip_prefix(END) {
                 // Fails if the person left just now.

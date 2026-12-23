@@ -69,7 +69,20 @@ async fn look(app: &AppHandle) -> Result<Option<Update>, Error> {
 }
 
 async fn ask_server(app: &AppHandle) -> Result<Option<Update>, Error> {
-    app.updater()?.check().await
+    let ending = app.clone();
+    app.updater_builder()
+        .on_before_exit(move || before_windows_installer(&ending))
+        .build()?
+        .check()
+        .await
+}
+
+/// On Windows the updater starts the installer and ends the process by itself, right after this.
+fn before_windows_installer(app: &AppHandle) {
+    // It waits for the other devices, and it runs where the async work of the app runs.
+    tokio::task::block_in_place(|| app.state::<AppState>().quit());
+    // What the updater does at this moment if nobody else asks for it.
+    app.cleanup_before_exit();
 }
 
 /// Looks for a newer version now and once a day. Nothing is installed without a click.
@@ -104,7 +117,6 @@ pub async fn install_update(app: AppHandle) -> CommandResult<()> {
         .download_and_install(|_, _| {}, || {})
         .await
         .map_err(failed)?;
-    app.state::<AppState>().app.quit();
     app.restart()
 }
 

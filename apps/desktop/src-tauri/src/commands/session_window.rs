@@ -16,6 +16,7 @@ use crate::error::{CommandError, CommandResult};
 use crate::input::PageInput;
 use crate::session_view::SessionView;
 use crate::state::AppState;
+use crate::windows::NewAttempt;
 
 /// The device a window connects to.
 #[derive(Debug, Serialize)]
@@ -92,13 +93,18 @@ pub async fn connect(
     pictures: Channel<InvokeResponseBody>,
 ) -> CommandResult<Attempt> {
     let label = window.label();
-    let Some((target, attempt)) = state.windows.start_attempt(label) else {
+    let Some(NewAttempt {
+        target,
+        cancel,
+        goodbye,
+    }) = state.windows.start_attempt(label)
+    else {
         return Ok(Attempt::Cancelled);
     };
-    let screen = SessionView::new(news, pictures, decode_in_core, &state.codec);
+    let screen = SessionView::new(news, pictures, decode_in_core, &state.codec, goodbye);
     let connected = state
         .app
-        .connect(&target, password, Arc::new(screen), &attempt)
+        .connect(&target, password, Arc::new(screen), &cancel)
         .await;
     Ok(match connected {
         Ok(Connected { session, remote }) => {
@@ -107,14 +113,14 @@ pub async fn connect(
                 code: session.short_auth_code().to_owned(),
                 remote,
             };
-            if state.windows.show_session(label, &attempt, session) {
+            if state.windows.show_session(label, &cancel, session) {
                 Attempt::Started(Box::new(started))
             } else {
                 Attempt::Cancelled
             }
         }
         Err(ConnectFailure::Note(note)) => {
-            state.windows.attempt_failed(label, &attempt);
+            state.windows.attempt_failed(label, &cancel);
             Attempt::Refused(note)
         }
         Err(ConnectFailure::Cancelled) => Attempt::Cancelled,

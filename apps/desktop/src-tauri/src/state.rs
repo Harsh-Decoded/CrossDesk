@@ -75,6 +75,13 @@ impl AppState {
             windows: SessionWindows::default(),
         })
     }
+
+    /// Ends every session, in both directions, and returns when the other devices know it. Every
+    /// way to end the app leads here. It takes a moment, and a second or two when nobody answers.
+    pub fn quit(&self) {
+        self.windows.quit();
+        self.app.quit();
+    }
 }
 
 /// At sign-in on Windows the sign-in screen host may hold the port a moment longer, while it ends

@@ -2,6 +2,7 @@
 
 mod commands;
 mod error;
+mod goodbyes;
 mod input;
 mod listeners;
 mod network;
@@ -22,7 +23,7 @@ mod windows;
 use std::path::Path;
 
 use cdrp_media::CodecLibrary;
-use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
 
 use crate::commands::{main_window, session_window};
 use crate::state::AppState;
@@ -107,6 +108,15 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// `Exit` comes for every way to end the app, except for an update on Windows: see `updates.rs`.
+fn on_run_event(app: &AppHandle, event: RunEvent) {
+    if let RunEvent::Exit = event
+        && let Some(state) = app.try_state::<AppState>()
+    {
+        state.quit();
+    }
+}
+
 /// WebKitGTK's DMA-BUF renderer shows a blank window on Wayland with NVIDIA drivers.
 #[cfg(target_os = "linux")]
 fn apply_wayland_workarounds() {
@@ -138,7 +148,7 @@ pub fn run() {
         fetch_codec(folder.unwrap_or_else(|| Path::new("codecs")));
     }
 
-    let result = tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             reveal_main_window(app);
         }))
@@ -185,10 +195,13 @@ pub fn run() {
             updates::check_for_update,
             updates::install_update,
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(error) = result {
-        tracing::error!(%error, "the app failed to start");
-        std::process::exit(1);
+    match app {
+        Ok(app) => app.run(on_run_event),
+        Err(error) => {
+            tracing::error!(%error, "the app failed to start");
+            std::process::exit(1);
+        }
     }
 }

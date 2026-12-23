@@ -8,6 +8,8 @@ use cdrp_domain::EncodedFrame;
 use cdrp_media::{CodecLibrary, H264Decoder};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+use crate::goodbyes::Goodbye;
+
 const HEADER_BYTES: usize = 20;
 const KIND_H264: u8 = 0;
 const KIND_RGBA: u8 = 1;
@@ -42,6 +44,8 @@ pub struct SessionView {
     pictures: Channel<InvokeResponseBody>,
     /// Decodes here when the page has no H.264 decoder.
     decoder: Option<Mutex<H264Decoder>>,
+    /// The core lets go of this view only after its goodbye to the other device.
+    _goodbye: Goodbye,
 }
 
 impl SessionView {
@@ -50,6 +54,7 @@ impl SessionView {
         pictures: Channel<InvokeResponseBody>,
         decode_in_core: bool,
         codec: &CodecLibrary,
+        goodbye: Goodbye,
     ) -> Self {
         let decoder = decode_in_core
             .then(|| {
@@ -63,6 +68,7 @@ impl SessionView {
             news,
             pictures,
             decoder,
+            _goodbye: goodbye,
         }
     }
 

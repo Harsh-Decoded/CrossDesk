@@ -20,6 +20,8 @@ use cdrp_presentation::{Access, Ask, Brand, FileRow, Notice, Person, Presenter, 
 use cdrp_storage::AppPaths;
 use tokio::runtime::Handle;
 
+use crate::goodbyes::Goodbye;
+
 /// One app. Its data folder goes away with it.
 pub struct Device {
     pub app: App,
@@ -120,6 +122,16 @@ pub async fn eventually(check: impl Fn() -> bool) {
 #[derive(Default)]
 pub struct Screen {
     pub news: Mutex<Vec<SessionNews>>,
+    _goodbye: Option<Goodbye>,
+}
+
+impl Screen {
+    pub fn with(goodbye: Goodbye) -> Self {
+        Self {
+            _goodbye: Some(goodbye),
+            ..Self::default()
+        }
+    }
 }
 
 impl VideoSink for Screen {

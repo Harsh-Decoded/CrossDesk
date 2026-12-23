@@ -70,6 +70,7 @@ Run on real machines with the release build.
 - [ ] First host start downloads the Cisco codec; the end of Settings credits Cisco
 - [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
 - [ ] Update over an installed version: settings, trusted devices and "connect before sign-in" survive
+- [ ] Install an update while a phone controls this computer and this computer controls another one: both read within a second or two that the session ended, not that the network dropped. The same with Quit in the tray
 
 **Windows and Android hosts** (the Ubuntu host is covered by the Scenarios job)
 - [ ] Connect without a password, then press Cancel while the host shows "Allow?": the host's prompt (and its Android notification) closes at once
