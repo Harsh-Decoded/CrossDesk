@@ -15,9 +15,11 @@ Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps c
 Q-011 | 2026-12-23 | Merge the new design into main now (PR 31)? | merge, then prepare 1.4.0 / only merge / not yet | answered | Merge, then prepare 1.4.0. | 2026-12-23 | CD-004
 Q-012 | 2026-12-23 | Build the desktop window changes as shown in the three pictures (briefs/CD-018_WINDOW_POLISH.txt)? | yes, with centred pages / yes, with two columns on "This computer" / yes, but keep the smallest size of 760 / not yet | answered | Yes, with centred pages. | 2026-12-23 | the brief
 Q-013 | 2026-12-23 | Build "hide the other computer's mouse pointer" as in briefs/CD-019_HIDE_OTHER_POINTER.txt? | build it and remember the choice / build it, every session starts with the pointer shown / change something first | answered | Build it and remember the choice. | 2026-12-23 | the brief
+Q-015 | 2026-12-23 | Build copy and paste of files between computers as briefs/CD-021_COPY_AND_PASTE_FILES.txt describes? | build it as described: Windows and Linux, with the rights visitors have already, new crate `fuser` (MIT) and package `fuse3` on Linux / the same with its own switch, off at first / only Windows for now, without the new dependency | answered | Build it as described. The same day: "Cover phone if possible" (own part of the brief, to be approved with a preview). | 2026-12-23 | ADR-020
+Q-015 part 2 | 2026-12-23 | Build files on phones as briefs/CD-021_PART_2_PHONES.txt and its preview show, after the part for computers? | build it as described / Android first, iPhone later / leave phones out for now | answered | build it as described: Android and iPhone, after the part for computers | 2026-12-23 | ADR-020
 
 WAITING FOR AN ANSWER
-nothing
+Q-019 | 2026-12-23 | Copied folder with something inside that cannot be read: what happens? | copy nothing and say why, as it is built / copy the rest and say what is missing | waiting | - | - | ADR-020
 
 NOT ASKED YET
 Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.

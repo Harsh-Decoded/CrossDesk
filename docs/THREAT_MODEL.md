@@ -28,6 +28,7 @@ Screen contents, keyboard and mouse control, clipboard text, transferred files, 
 | Information disclosure | Offline password guessing from traffic | SPAKE2 reveals nothing testable offline | — |
 | Information disclosure | Secrets in logs or crash reports | Redacted `Debug`, review rule, no secrets in `tracing` fields | Developer mistakes; covered by review checklist |
 | Information disclosure | Clipboard or files leaking without consent | Separate permission bits, host switches, per-session toggles | — |
+| Information disclosure | A changed program on the other side fetches copied files that nobody pasted | Only files copied during the session are offered, to sides with the control, clipboard and file permissions; the viewer offers them only to the window that the person goes into; the controlled computer writes into its activity log what was read | Whoever has these permissions can read what is copied, as with text. The visitor's computer keeps no log of files that left it |
 | Information disclosure | Silent observation | Everybody who is connected is shown all the time: on a computer at the top of the list, with an amber tray icon and a notification; on Android with a line on every page and a lasting notification. A brand cannot change this | Host user not looking at the screen |
 | Denial of service | Password brute force | Per-IP throttle with exponential lockout | Many source IPs on the same LAN |
 | Denial of service | Flood of consent prompts or half-open sign-ins | One prompt at a time, declines throttled, max 8 pending sign-ins, max 32 handshakes side by side with 10 s each | A LAN attacker can keep the host busy; the host can stop sharing |
@@ -35,7 +36,8 @@ Screen contents, keyboard and mouse control, clipboard text, transferred files, 
 | Elevation of privilege | Local malware uses the Windows SYSTEM agent to click UAC "Yes" | Agent serves only programs installed next to it in Program Files; pipe ACL limits it to SYSTEM and the signed-in user | Malware already running as the user could inject code into the CrossDesk process |
 | Denial of service | Oversized or malformed messages | Per-stream size caps, timeouts, protobuf validation | UDP flood at the network layer |
 | Elevation of privilege | Viewer exceeds granted permissions | Host checks permissions on every message; permission changes apply instantly | — |
-| Elevation of privilege | Path traversal through file names | Names sanitized, writes confined to the download folder via `.part` + rename | — |
+| Elevation of privilege | Path traversal through file names | Names sanitized, writes confined to the download folder via `.part` + rename. Lists of copied files carry no paths, and a list with a name such as `..` is refused | — |
+| Tampering | A hostile computer offers copied files that do harm when they are pasted: names that mislead, links out of the folder, sizes that are not true, a paste that never ends | Names are cleaned, links cannot be expressed in a list, a file that ends early or too late fails, 30 s of silence end it, and the lines on the screen say from whom the files come | Whoever pastes a program and starts it trusts the other computer. Windows does not get the mark "from another computer" |
 | Elevation of privilege | Webview script injection | Strict CSP, no remote content, typed commands with validated input | — |
 
 ## Out of scope for 1.x

@@ -5,6 +5,24 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-021
+DONE: Files that are copied on one computer can be pasted on the other, Windows and Linux in every
+  combination, after the owner's yes (Q-015). Two rounds of review with independent readers found 38
+  real faults, all fixed, each with a test that failed before.
+  Passed in the container: all tests of the workspace, clippy (Linux and Windows code), the ignored
+  tests of the Linux clipboard (Xvfb and real FUSE mounts), 21 tests of the Windows clipboard with
+  Wine, the tests of the desktop's screens, and the real app on two Ubuntu 24.04 desktops: both ways,
+  folders, umlauts, an empty file, 700 MB while something new was copied, Cancel and paste again.
+  Not tried: a real Windows Explorer, a real lock screen, KDE, an Ubuntu newer than 24.04.
+IN PROGRESS: nothing half done in the part for computers
+NEXT STEP: the part for phones, approved (Q-015 part 2): .agent/briefs/CD-021_PART_2_PHONES.txt. First
+  find out whether the visit lasts while Android's list of files is open, and how iCloud files come.
+BLOCKERS / WAITING ON: Q-019, which does not hold up the work
+DECISIONS MADE: ADR-020
+NOTES: The container has no Cisco codec, so the real app shows no picture there. For a try, build it
+  with the codec of the media tests in a throwaway worktree and never commit that.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-019
 DONE: Hiding the other computer's mouse pointer, in all apps, after the owner's yes (Q-013). Four
   independent readers looked at the whole change, and what they found is fixed. Two faults of 1.4.0

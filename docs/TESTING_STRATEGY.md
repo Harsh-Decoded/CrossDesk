@@ -5,10 +5,11 @@
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, the mouse pointer of the host (each viewer hides it for itself, who only watches sees it, a host that cannot or will not hide it, an older host), what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`, `pointer_flow.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, the mouse pointer of the host (each viewer hides it for itself, who only watches sees it, a host that cannot or will not hide it, an older host), what both screens show meanwhile, copying files on one side and pasting them on the other, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`, `pointer_flow.rs`, `copied_files.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
-| Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
+| Adapter (Linux) | X11 capture and input under Xvfb; copied files on a real clipboard and in real mounts (needs `/dev/fuse` and `fusermount3`); the lock screen with a stand-in for logind (needs `dbus-daemon`) | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
+| Adapter (Windows) | Copied files on the real clipboard, read by a second program as the Explorer does it, and which change of the clipboard is a new copy | `crates/cdrp-platform/tests/windows_clipboard/` | Yes |
 | Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer, two viewers on two screens, the sharing ends with the last viewer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
@@ -65,6 +66,11 @@ Run on real machines with the release build.
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens
 - [ ] Unattended password; wrong password three times triggers lockout
 - [ ] Mouse, keyboard (including Ctrl+Alt+arrow keys), clipboard both ways, file both ways
+- [ ] Copy and paste in the Explorer, from and to a second Windows PC: three files and a folder with files in folders. Names, contents and times are right, the line in the session window moves, and it goes away at the end
+- [ ] The same with a file of 5 GB while somebody uses the mouse in the picture, and with a folder of 10,000 small files. Cancel in the Explorer, and Cancel in the session window
+- [ ] Paste a file whose name exists already: the Explorer asks. Paste onto the desktop, and into a mail program: files arrive, or the program says that it cannot
+- [ ] Copy a file that lies in OneDrive and is not on this PC yet, a shortcut, and a folder that holds a junction (`mklink /J`): the first two are pasted, the junction is left out
+- [ ] Copy files, then end the session: "Paste" in the Explorer is grey, or pasting says that the files are gone. The Explorer does not hang
 - [ ] From a Windows PC with a German keyboard layout, control a Linux computer and a Windows computer with the same layout: AltGr+Q types @ and AltGr+E types €, also in a password field; Ctrl with the left Alt key and an arrow key still works. Only a real PC shows which keys Windows sends for AltGr
 - [ ] Multiple monitors, switch monitor, DPI 150 %
 - [ ] Revoke a trusted device during a session: session ends, next attempt refused
@@ -97,6 +103,12 @@ Run on real machines with the release build.
 - [ ] Untick "Remember This Selection" in GNOME's dialog: the viewer gets no choice for the pointer, everything else works
 - [ ] Remote input through the RemoteDesktop portal: typing, clicks, scrolling
 - [ ] Clipboard with a Wayland-native app and with an XWayland app
+- [ ] Copy and paste files between this computer and a Windows PC, both ways, with the file manager of the system
+- [ ] KDE Plasma with X11: the same with Dolphin, which has never been tried. Copy files, close Dolphin, then let somebody connect: they get nothing. KDE Plasma with Wayland: Ctrl+V in the picture says "Studio cannot take pasted files", and text still works
+- [ ] Copy files from the desktop icons of Ubuntu, not only from the file manager, and paste onto the desktop
+- [ ] With an Ubuntu newer than 24.04: pasting works. Its rules for programs (AppArmor) may stop `fusermount3`; the log of CrossDesk says so then
+- [ ] Lock the screen of the computer with the files (Super+L) and paste on the other: nothing arrives, and it works again after unlocking
+- [ ] Copy files, end the session, sign out and in again: no folder of CrossDesk is left in `mount`
 - [ ] Revoking the permission in system settings makes the next host start ask again
 
 **Ubuntu 24.04 — X11 session**
