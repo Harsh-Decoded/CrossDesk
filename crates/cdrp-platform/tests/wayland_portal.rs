@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 
 use cdrp_application::CancellationToken;
 use cdrp_application::ports::{MediaError, VideoSource, VideoSourceFactory};
-use cdrp_domain::VideoSettings;
-use cdrp_platform::{CodecLibrary, PlatformConfig, host_adapters};
+use cdrp_domain::{InputEvent, NormalizedPoint, VideoSettings};
+use cdrp_media::{DecodedImage, H264Decoder};
+use cdrp_platform::{CodecLibrary, HostAdapters, PlatformConfig, host_adapters};
 
 /// Dialogs of two tests would mix: run one at a time.
 static ONE_DIALOG_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -47,14 +48,18 @@ fn dialog(command: &str, argument: &str) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-fn wayland_video(folder: &tempfile::TempDir) -> Arc<dyn VideoSourceFactory> {
+fn wayland_adapters(folder: &tempfile::TempDir) -> HostAdapters {
     let adapters = host_adapters(&PlatformConfig {
         data_dir: folder.path().to_path_buf(),
         test_pattern: false,
         codec: CodecLibrary::built_in(),
     });
     assert!(adapters.warning.is_none(), "{:?}", adapters.warning);
-    adapters.video
+    adapters
+}
+
+fn wayland_video(folder: &tempfile::TempDir) -> Arc<dyn VideoSourceFactory> {
+    wayland_adapters(folder).video
 }
 
 type Opening = JoinHandle<Result<Box<dyn VideoSource>, MediaError>>;
@@ -179,4 +184,110 @@ fn the_next_viewer_after_one_left_gets_the_screen_without_being_asked_again() {
     assert_eq!(dialog("count", ""), "0");
     first_picture(&mut second);
     second.stop();
+}
+
+/// What one viewer of the shared screen sees.
+struct Viewer {
+    source: Box<dyn VideoSource>,
+    decoder: H264Decoder,
+    picture: Option<DecodedImage>,
+}
+
+impl Viewer {
+    fn new(mut source: Box<dyn VideoSource>) -> Self {
+        let monitor = source.monitors().unwrap().remove(0);
+        source.start(monitor.id, VideoSettings::default()).unwrap();
+        Self {
+            source,
+            decoder: H264Decoder::new(&CodecLibrary::built_in()).unwrap(),
+            picture: None,
+        }
+    }
+
+    fn look(&mut self) {
+        if let Some(frame) = self.source.next_frame().unwrap()
+            && let Some(picture) = self.decoder.decode(&frame.data).unwrap()
+        {
+            self.picture = Some(picture);
+        }
+    }
+}
+
+/// A place on the screen, from 0 to 1.
+type Place = (f32, f32);
+
+/// Where the pictures of the two viewers differ.
+fn differences(one: &DecodedImage, other: &DecodedImage) -> Vec<Place> {
+    assert_eq!((one.width, one.height), (other.width, other.height));
+    let is_other = |(a, b): (&[u8], &[u8])| a.iter().zip(b).any(|(a, b)| a.abs_diff(*b) > 80);
+    let pixels = one.rgba.chunks(4).zip(other.rgba.chunks(4));
+    let different = pixels.enumerate().filter(|(_, pair)| is_other(*pair));
+    different
+        .map(|(index, _)| {
+            let (x, y) = (index as u32 % one.width, index as u32 / one.width);
+            (x as f32 / one.width as f32, y as f32 / one.height as f32)
+        })
+        .collect()
+}
+
+/// Waits until the pictures of the two viewers differ near `place` and nowhere else, or not at
+/// all when there is no place.
+fn wait_for_difference(one: &mut Viewer, other: &mut Viewer, place: Option<Place>) {
+    let is_near = |(x, y): &Place| {
+        place.is_some_and(|place| (x - place.0).abs() < 0.05 && (y - place.1).abs() < 0.05)
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        one.look();
+        other.look();
+        if let (Some(one), Some(other)) = (&one.picture, &other.picture) {
+            let found = differences(one, other);
+            if found.iter().all(is_near) && found.is_empty() == place.is_none() {
+                return;
+            }
+        }
+        let pictures = (&one.picture, &other.picture);
+        assert!(Instant::now() < deadline, "{place:?}: {pictures:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs a GNOME session: scripts/headless-gnome.sh"]
+fn each_viewer_hides_the_mouse_pointer_for_itself() {
+    let _one = one_dialog_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let HostAdapters { video, input, .. } = wayland_adapters(&folder);
+    let opening = open_screen(&video, &CancellationToken::new());
+    dialog("allow-input", "");
+    dialog("press", "Share");
+    let mut first = Viewer::new(opening.join().unwrap().unwrap());
+    let mut second = Viewer::new(video.create(&CancellationToken::new()).unwrap());
+    assert!(first.source.can_hide_pointer() && second.source.can_hide_pointer());
+
+    let monitor = first.source.monitors().unwrap().remove(0);
+    let point_at = |x, y| {
+        let place = NormalizedPoint::new(x, y).unwrap();
+        input
+            .inject(&InputEvent::MouseMove(place), &monitor)
+            .unwrap();
+    };
+
+    point_at(0.3, 0.6);
+    wait_for_difference(&mut first, &mut second, None);
+    second.source.show_pointer(false).unwrap();
+    wait_for_difference(&mut first, &mut second, Some((0.3, 0.6)));
+    point_at(0.6, 0.4);
+    wait_for_difference(&mut first, &mut second, Some((0.6, 0.4)));
+    second.source.show_pointer(true).unwrap();
+    wait_for_difference(&mut first, &mut second, None);
+
+    // The screen goes on for the one who stays.
+    drop(second);
+    first.picture = None;
+    point_at(0.5, 0.5);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while first.picture.is_none() {
+        first.look();
+        assert!(Instant::now() < deadline, "no picture after the other left");
+    }
 }

@@ -14,6 +14,7 @@ mod desktop_shell;
 #[cfg(any(target_os = "windows", test))]
 mod fallback_capture;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", test))]
 mod latest_frame;
 #[cfg(target_os = "linux")]
 mod linux;

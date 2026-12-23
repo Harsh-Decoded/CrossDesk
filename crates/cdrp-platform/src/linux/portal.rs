@@ -28,6 +28,8 @@ use cdrp_application::ports::{InputInjector, MediaError, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo, MouseButton};
 use tokio::sync::mpsc;
 
+use super::pipewire_capture::SharedScreen;
+
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(120);
 const PORTAL_DESTINATION: &str = "org.freedesktop.portal.Desktop";
 const REQUEST_INTERFACE: &str = "org.freedesktop.portal.Request";
@@ -44,6 +46,7 @@ const BTN_EXTRA: i32 = 0x114;
 pub(crate) struct PortalStream {
     pub node_id: u32,
     pub info: MonitorInfo,
+    pub screen: Arc<SharedScreen>,
 }
 
 enum Command {
@@ -193,6 +196,7 @@ async fn ask_to_share(
     cancel: &CancellationToken,
 ) -> Result<(Vec<PortalStream>, OwnedFd), MediaError> {
     let token = std::fs::read_to_string(token_path).ok();
+    let pointer = pointer_mode(screencast).await;
     remote
         .select_devices(
             session,
@@ -207,7 +211,7 @@ async fn ask_to_share(
         .select_sources(
             session,
             SelectSourcesOptions::default()
-                .set_cursor_mode(CursorMode::EMBEDDED)
+                .set_cursor_mode(pointer)
                 .set_sources(SourceType::MONITOR)
                 .set_multiple(true),
         )
@@ -237,6 +241,7 @@ async fn ask_to_share(
                     height: u32::try_from(height).unwrap_or(0),
                     primary: index == 0,
                 },
+                screen: Arc::new(SharedScreen::new(pointer == CursorMode::METADATA)),
             }
         })
         .collect::<Vec<_>>();
@@ -248,6 +253,18 @@ async fn ask_to_share(
         .await
         .map_err(portal_error)?;
     Ok((streams, fd))
+}
+
+/// Apart from the picture, so that each viewer can hide the pointer, if the desktop can do that.
+async fn pointer_mode(screencast: &Screencast) -> CursorMode {
+    match screencast.available_cursor_modes().await {
+        Ok(modes) if modes.contains(CursorMode::METADATA) => CursorMode::METADATA,
+        Ok(_) => CursorMode::EMBEDDED,
+        Err(error) => {
+            tracing::debug!(%error, "the desktop does not say how it can show the pointer");
+            CursorMode::EMBEDDED
+        }
+    }
 }
 
 /// The portal's `Start`, which shows the "Remote Desktop" dialog, then waits for the answer.

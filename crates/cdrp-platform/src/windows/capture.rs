@@ -101,13 +101,20 @@ pub(crate) fn list_monitors() -> Result<Vec<(MonitorInfo, Monitor)>, MediaError>
         .collect())
 }
 
+/// Before version 2004, Windows 10 always draws the pointer.
+fn can_choose_pointer() -> bool {
+    GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false)
+}
+
 /// Optional capture features, only where this Windows has them: asking for a missing one
 /// makes the whole capture fail. Windows 10 cannot hide the yellow capture border, for example.
-fn supported_options() -> (CursorCaptureSettings, DrawBorderSettings) {
-    let cursor = if GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
+fn supported_options(pointer_shown: bool) -> (CursorCaptureSettings, DrawBorderSettings) {
+    let cursor = if !can_choose_pointer() {
+        CursorCaptureSettings::Default
+    } else if pointer_shown {
         CursorCaptureSettings::WithCursor
     } else {
-        CursorCaptureSettings::Default
+        CursorCaptureSettings::WithoutCursor
     };
     let border = if GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false) {
         DrawBorderSettings::WithoutBorder
@@ -120,6 +127,8 @@ fn supported_options() -> (CursorCaptureSettings, DrawBorderSettings) {
 pub(crate) struct WindowsCapture {
     frames: Arc<LatestFrame>,
     control: Option<CaptureControl<FrameHandler, HandlerError>>,
+    monitor_id: Option<u32>,
+    pointer_shown: bool,
 }
 
 impl std::fmt::Debug for WindowsCapture {
@@ -133,6 +142,8 @@ impl WindowsCapture {
         Self {
             frames: Arc::new(LatestFrame::default()),
             control: None,
+            monitor_id: None,
+            pointer_shown: true,
         }
     }
 }
@@ -149,7 +160,9 @@ impl ScreenCapture for WindowsCapture {
             .find(|(info, _)| info.id == monitor_id)
             .map(|(_, monitor)| monitor)
             .ok_or(MediaError::UnknownMonitor(monitor_id))?;
-        let (cursor, border) = supported_options();
+        let (cursor, border) = supported_options(self.pointer_shown);
+        // An old picture must not come after the new choice.
+        self.frames = Arc::new(LatestFrame::default());
         let settings = Settings::new(
             monitor,
             cursor,
@@ -162,6 +175,7 @@ impl ScreenCapture for WindowsCapture {
         );
         let control = FrameHandler::start_free_threaded(settings).map_err(media_error)?;
         self.control = Some(control);
+        self.monitor_id = Some(monitor_id);
         Ok(())
     }
 
@@ -177,6 +191,19 @@ impl ScreenCapture for WindowsCapture {
             && let Err(error) = control.stop()
         {
             tracing::debug!(?error, "capture stop failed");
+        }
+    }
+
+    fn can_hide_pointer(&self) -> bool {
+        can_choose_pointer()
+    }
+
+    /// Windows takes this choice only at the start of a capture.
+    fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        self.pointer_shown = shown;
+        match self.monitor_id {
+            Some(monitor_id) if self.control.is_some() => self.start(monitor_id),
+            _ => Ok(()),
         }
     }
 }

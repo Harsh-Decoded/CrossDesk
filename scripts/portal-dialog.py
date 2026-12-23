@@ -5,6 +5,7 @@ the accessibility bus. Used by the Wayland portal tests inside scripts/headless-
   portal-dialog.py count          prints how many screen-sharing dialogs are open
   portal-dialog.py wait-count N   waits until exactly N screen-sharing dialogs are open
   portal-dialog.py press LABEL    presses the button LABEL (Share, Cancel) in an open dialog
+  portal-dialog.py allow-input    turns on "Allow Remote Interaction" in an open dialog
 
 Needs python3-gi with the Atspi typelib (python3-pyatspi on Ubuntu).
 """
@@ -17,6 +18,8 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
 WAIT_SECONDS = 10
+BUTTONS = ("push button", "button")
+SWITCHES = ("switch", "toggle button", "toggle switch", "check box")
 
 
 def portal_apps():
@@ -38,13 +41,13 @@ def dialogs():
     return found
 
 
-def find_button(root, label):
+def find_control(root, roles, label):
     stack = [root]
     while stack:
         node = stack.pop()
         if node is None:
             continue
-        if node.get_role_name() in ("push button", "button") and node.get_name() == label:
+        if node.get_role_name() in roles and node.get_name() == label:
             return node
         stack.extend(node.get_child_at_index(i) for i in range(node.get_child_count()))
     return None
@@ -59,16 +62,16 @@ def wait_count(expected):
     sys.exit(f"expected {expected} screen-sharing dialogs, found {len(dialogs())}")
 
 
-def press(label):
+def press(roles, label):
     deadline = time.time() + WAIT_SECONDS
     while time.time() < deadline:
         for dialog in dialogs():
-            button = find_button(dialog, label)
-            if button is not None:
-                button.get_action_iface().do_action(0)
+            control = find_control(dialog, roles, label)
+            if control is not None:
+                control.get_action_iface().do_action(0)
                 return
         time.sleep(0.1)
-    sys.exit(f"no {label!r} button in a screen-sharing dialog")
+    sys.exit(f"no {label!r} in a screen-sharing dialog")
 
 
 if __name__ == "__main__":
@@ -78,6 +81,8 @@ if __name__ == "__main__":
     elif command == "wait-count":
         wait_count(int(argument))
     elif command == "press":
-        press(argument)
+        press(BUTTONS, argument)
+    elif command == "allow-input":
+        press(SWITCHES, "Allow Remote Interaction")
     else:
         sys.exit(f"unknown command {command!r}")
