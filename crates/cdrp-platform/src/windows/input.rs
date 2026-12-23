@@ -5,19 +5,21 @@
 
 use cdrp_application::ports::{InputInjector, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo, MouseButton};
+use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE,
     MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
-    MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_PAUSE,
+    MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_LWIN, VK_PAUSE,
+    VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
 
-use crate::keymap::{EVDEV_PAUSE, evdev_to_windows_scan};
+use crate::keymap::{EVDEV_L, EVDEV_LEFT_WIN, EVDEV_PAUSE, EVDEV_RIGHT_WIN, evdev_to_windows_scan};
 
 const WHEEL_DELTA: i32 = 120;
 const XBUTTON1: i32 = 1;
@@ -115,13 +117,45 @@ fn button_flags(button: MouseButton, pressed: bool) -> (MOUSE_EVENT_FLAGS, i32) 
 }
 
 fn press_key(evdev: u16, pressed: bool) -> Result<(), SystemError> {
+    if evdev == EVDEV_L && pressed && (is_down(VK_LWIN) || is_down(VK_RWIN)) {
+        return lock();
+    }
+    send(&[key_event(evdev, pressed)?])
+}
+
+/// Win L. Windows can ignore it from a program, so this also asks Windows itself.
+///
+/// The keys are let go before: what the viewer lets go later reaches only the lock screen, and
+/// here Win would stay down. L comes first, because Win alone opens the start menu.
+fn lock() -> Result<(), SystemError> {
+    send(&[
+        key_event(EVDEV_L, true)?,
+        key_event(EVDEV_L, false)?,
+        key_event(EVDEV_LEFT_WIN, false)?,
+        key_event(EVDEV_RIGHT_WIN, false)?,
+    ])?;
+    // SAFETY: LockWorkStation has no preconditions.
+    #[allow(unsafe_code)]
+    let locked = unsafe { LockWorkStation() };
+    locked.map_err(|error| SystemError::Other(error.to_string()))
+}
+
+fn is_down(key: VIRTUAL_KEY) -> bool {
+    // SAFETY: GetAsyncKeyState has no preconditions.
+    #[allow(unsafe_code)]
+    let state = unsafe { GetAsyncKeyState(i32::from(key.0)) };
+    // The highest bit is the sign.
+    state < 0
+}
+
+fn key_event(evdev: u16, pressed: bool) -> Result<INPUT, SystemError> {
     let up = if pressed {
         KEYBD_EVENT_FLAGS(0)
     } else {
         KEYEVENTF_KEYUP
     };
     if evdev == EVDEV_PAUSE {
-        return send(&[key(VK_PAUSE, 0, up)]);
+        return Ok(key(VK_PAUSE, 0, up));
     }
     let scan = evdev_to_windows_scan(evdev)
         .ok_or_else(|| SystemError::Unsupported(format!("key {evdev} has no Windows scan code")))?;
@@ -129,7 +163,7 @@ fn press_key(evdev: u16, pressed: bool) -> Result<(), SystemError> {
     if scan.extended {
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
-    send(&[key(VIRTUAL_KEY(0), scan.code, flags)])
+    Ok(key(VIRTUAL_KEY(0), scan.code, flags))
 }
 
 fn type_text(text: &str) -> Result<(), SystemError> {

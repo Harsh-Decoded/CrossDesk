@@ -63,6 +63,7 @@ Run on real machines with the release build.
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
 - [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
+- [ ] Keys → Lock: the host locks. After signing in again, typing E writes an e and does not open the Explorer
 - [ ] Who can connect → a choice with a password, in its window "Connect before anyone signs in to Windows" ticked, and Settings → "Start when I sign in" on: sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
 - [ ] Same after a restart of the PC, before anyone signs in
 - [ ] With that switch off, nothing answers while nobody is signed in. The same after "Anyone I allow" or "Nobody" was chosen: the old password does not work at the sign-in screen any more
