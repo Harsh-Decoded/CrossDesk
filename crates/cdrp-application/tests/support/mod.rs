@@ -140,6 +140,7 @@ impl InputInjector for RecordingInjector {
 #[derive(Default)]
 pub struct MemoryClipboard {
     pub text: Mutex<Option<String>>,
+    pub reads: AtomicU64,
 }
 
 impl MemoryClipboard {
@@ -151,6 +152,7 @@ impl MemoryClipboard {
 
 impl ClipboardPort for MemoryClipboard {
     fn read_text(&self) -> Result<Option<String>, SystemError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         Ok(self.text.lock().unwrap().clone())
     }
     fn write_text(&self, text: &str) -> Result<(), SystemError> {

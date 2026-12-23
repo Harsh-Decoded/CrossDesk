@@ -1,7 +1,6 @@
 //! A running viewer session: shows video, sends input, syncs clipboard, moves files.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
@@ -59,7 +58,7 @@ struct Shared {
     permissions: watch::Receiver<PermissionSet>,
     control_tx: mpsc::Sender<Body>,
     input_tx: mpsc::Sender<InputEvent>,
-    clipboard_enabled: Arc<AtomicBool>,
+    clipboard: Option<ClipboardSync>,
     cancel: CancellationToken,
     events: Arc<dyn ViewerObserver>,
     transfers: Arc<RunningTransfers>,
@@ -105,7 +104,7 @@ impl ViewerSession {
         let (control_tx, control_rx) = mpsc::channel::<Body>(64);
         let (input_tx, input_rx) = mpsc::channel::<InputEvent>(INPUT_QUEUE);
         let (permissions_tx, permissions_rx) = watch::channel(permissions);
-        let clipboard_enabled = Arc::new(AtomicBool::new(true));
+        let clipboard = clipboard.map(|port| ClipboardSync::new(port, permissions_rx.clone()));
         let short_auth_code = connection.short_auth_code().unwrap_or_default();
         let transfers = Arc::new(RunningTransfers::default());
 
@@ -118,7 +117,7 @@ impl ViewerSession {
             permissions: permissions_rx.clone(),
             control_tx: control_tx.clone(),
             input_tx,
-            clipboard_enabled: Arc::clone(&clipboard_enabled),
+            clipboard: clipboard.clone(),
             cancel: cancel.clone(),
             events: Arc::clone(&outputs.events),
             transfers: Arc::clone(&transfers),
@@ -132,7 +131,6 @@ impl ViewerSession {
             permissions,
         });
 
-        let clipboard = clipboard.map(ClipboardSync::new);
         let runtime = Runtime {
             connection,
             session_id,
@@ -140,7 +138,6 @@ impl ViewerSession {
             downloads,
             permissions: permissions_rx,
             clipboard,
-            clipboard_enabled,
             transfers,
             cancel,
         };
@@ -203,9 +200,9 @@ impl ViewerSession {
     }
 
     pub fn set_clipboard_sync(&self, enabled: bool) {
-        self.shared
-            .clipboard_enabled
-            .store(enabled, Ordering::Relaxed);
+        if let Some(sync) = &self.shared.clipboard {
+            sync.switch(enabled);
+        }
     }
 
     pub async fn send_file(&self, file: OutgoingFile) -> Result<(), SessionError> {
@@ -251,7 +248,6 @@ struct Runtime {
     downloads: Arc<dyn DownloadStore>,
     permissions: watch::Receiver<PermissionSet>,
     clipboard: Option<ClipboardSync>,
-    clipboard_enabled: Arc<AtomicBool>,
     transfers: Arc<RunningTransfers>,
     cancel: CancellationToken,
 }
@@ -276,16 +272,7 @@ impl Runtime {
         ));
         tasks.spawn(self.accept_streams(task_cancel.clone()));
         if let Some(sync) = self.clipboard.clone() {
-            let permissions = self.permissions.clone();
-            let enabled = Arc::clone(&self.clipboard_enabled);
-            tasks.spawn(sync.watch_local(
-                control_tx.clone(),
-                move || {
-                    enabled.load(Ordering::Relaxed)
-                        && permissions.borrow().allows(Permission::Clipboard)
-                },
-                task_cancel.clone(),
-            ));
+            tasks.spawn(sync.watch_local(control_tx.clone(), task_cancel.clone()));
         }
         drop(control_tx);
 
@@ -336,10 +323,9 @@ impl Runtime {
     }
 
     async fn apply_clipboard(&self, text: String) {
-        let allowed = self.clipboard_enabled.load(Ordering::Relaxed)
-            && self.permissions.borrow().allows(Permission::Clipboard);
-        if let (true, Some(sync)) = (allowed, &self.clipboard) {
-            sync.apply_remote(text).await;
+        if let Some(sync) = &self.clipboard
+            && sync.apply_remote(text).await
+        {
             self.outputs
                 .events
                 .on_viewer_event(ViewerEvent::ClipboardReceived);

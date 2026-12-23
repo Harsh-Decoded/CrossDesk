@@ -5,7 +5,7 @@ use std::sync::mpsc as std_mpsc;
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
-    CloseReason, EncodedFrame, MonitorInfo, Permission, PermissionSet, SessionId, VideoSettings,
+    CloseReason, EncodedFrame, MonitorInfo, PermissionSet, SessionId, VideoSettings,
 };
 use cdrp_protocol::convert::{close_reason_to_wire, frame_to_wire, monitor_to_wire};
 use cdrp_protocol::pb::control_message::Body;
@@ -96,18 +96,13 @@ impl HostSession {
             self.session_id,
             cancel.clone(),
         ));
-        let clipboard = self.context.deps.clipboard.clone().map(ClipboardSync::new);
+        let clipboard = self.context.deps.clipboard.clone();
+        let clipboard = clipboard.map(|port| ClipboardSync::new(port, self.permissions.clone()));
         if let Some(sync) = clipboard.clone() {
-            let permissions = self.permissions.clone();
-            tasks.spawn(sync.watch_local(
-                outgoing_tx.clone(),
-                move || permissions.borrow().allows(Permission::Clipboard),
-                cancel.clone(),
-            ));
+            tasks.spawn(sync.watch_local(outgoing_tx.clone(), cancel.clone()));
         }
 
         let control = ControlLoop {
-            permissions: self.permissions.clone(),
             clipboard,
             monitors,
             monitor_tx,
@@ -268,7 +263,6 @@ pub(crate) async fn close_with_goodbye(
 
 /// Handles control messages from the viewer.
 struct ControlLoop {
-    permissions: watch::Receiver<PermissionSet>,
     clipboard: Option<ClipboardSync>,
     monitors: Vec<MonitorInfo>,
     monitor_tx: watch::Sender<MonitorInfo>,
@@ -281,8 +275,7 @@ impl ControlLoop {
     async fn handle(&mut self, body: Body) -> Option<CloseReason> {
         match body {
             Body::Clipboard(update) => {
-                let allowed = self.permissions.borrow().allows(Permission::Clipboard);
-                if let (true, Some(sync)) = (allowed, &self.clipboard) {
+                if let Some(sync) = &self.clipboard {
                     sync.apply_remote(update.text).await;
                 }
             }

@@ -294,6 +294,44 @@ async fn text_copied_while_viewer_sharing_is_off_is_never_sent() {
     eventually(|| host.clipboard.text.lock().unwrap().as_deref() == Some("copied while on")).await;
 }
 
+/// A phone tells the person about every read of the clipboard, or even asks.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_reads_the_clipboard_while_it_is_not_shared() {
+    let mut host = start_host(
+        |policy| policy.clipboard_enabled = false,
+        ConsentDecision::Deny,
+    );
+    let viewer = new_viewer();
+    let (session, out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    let reads = |clipboard: &MemoryClipboard| clipboard.reads.load(Ordering::SeqCst);
+
+    // At 20 ms each, that is longer than the clipboard stays unread while it is shared.
+    eventually(|| out.sink.frames.load(Ordering::SeqCst) >= 40).await;
+    assert_eq!((reads(&host.clipboard), reads(&viewer.clipboard)), (0, 0));
+
+    // The person who watches shares nothing, the host does.
+    session.set_clipboard_sync(false);
+    host.service.update_policy(HostPolicy {
+        clipboard_enabled: true,
+        ..host.service.policy()
+    });
+    let started = |event: &HostEvent| matches!(event, HostEvent::SessionStarted(_));
+    let HostEvent::SessionStarted(info) = wait_for(&mut host.events, started).await else {
+        unreachable!()
+    };
+    let everything = PermissionSet::all();
+    assert!(
+        host.service
+            .set_session_permissions(&info.session_id, everything)
+    );
+    eventually(|| reads(&host.clipboard) >= 2).await;
+    assert_eq!(reads(&viewer.clipboard), 0);
+
+    session.set_clipboard_sync(true);
+    eventually(|| reads(&viewer.clipboard) >= 2).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn files_upload_and_download_with_verification() {
     let mut host = start_host(|_| {}, ConsentDecision::Deny);
