@@ -32,7 +32,7 @@ class RemoteControlService :
 
     override fun onInterrupt() = Unit
 
-    override fun screen() = resources.displayMetrics.let { ScreenSize(it.widthPixels, it.heightPixels, it.densityDpi) }
+    override fun screen() = realScreen(this)
 
     override fun stroke(
         points: List<ScreenPoint>,

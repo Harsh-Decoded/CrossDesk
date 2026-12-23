@@ -46,10 +46,19 @@ class GestureInputTest {
     }
 
     @Test
+    fun aClickLandsInTheMiddleOfAPhoneThatWasTurned() {
+        hands.screen = ScreenSize(2000, 1000, densityDpi = 420)
+        // The screen is 500 pixels high there, 750 pixels below the edge of the picture.
+        send(FfiInputEvent.Pointer(0.1f, 800f / 2000f), FfiInputEvent.Button(FfiMouseButton.RIGHT, true))
+
+        assertEquals(listOf("finger 200,100 for 700 ms"), hands.done)
+    }
+
+    @Test
     fun theWheelNeverLeavesTheScreen() {
         send(FfiInputEvent.Pointer(0.5f, 0.99f), FfiInputEvent.Wheel(0, -1))
 
-        assertEquals(listOf("finger 500,1980 500,2000 for 150 ms"), hands.done)
+        assertEquals(listOf("finger 500,1980 500,1999 for 150 ms"), hands.done)
     }
 
     @Test
@@ -62,8 +71,9 @@ class GestureInputTest {
     /** A phone of 1000 x 2000 pixels, held upright. */
     private class FakeHands : PhoneHands {
         val done = mutableListOf<String>()
+        var screen = ScreenSize(1000, 2000, densityDpi = 420)
 
-        override fun screen() = ScreenSize(1000, 2000, densityDpi = 420)
+        override fun screen() = screen
 
         override fun stroke(
             points: List<ScreenPoint>,

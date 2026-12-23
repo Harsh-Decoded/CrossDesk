@@ -33,7 +33,7 @@ class GestureInput(
         val hands = phone() ?: throw PhoneException.Failed("The accessibility service is off.")
         val screen = hands.screen()
 
-        fun touched() = ScreenPoint(pointer.first * screen.width, pointer.second * screen.height)
+        fun touched() = screen.pointAt(pointer.first, pointer.second, screenWidth.toInt(), screenHeight.toInt())
 
         when (event) {
             is FfiInputEvent.Pointer -> {
@@ -43,7 +43,7 @@ class GestureInput(
             is FfiInputEvent.Button -> handleButton(hands, event, touched())
             is FfiInputEvent.Wheel -> {
                 val start = touched()
-                val end = (start.y - event.dy * SCROLL_STEP_PX).coerceIn(0f, screen.height.toFloat())
+                val end = (start.y - event.dy * SCROLL_STEP_PX).coerceIn(0f, screen.height - 1f)
                 hands.stroke(listOf(start, start.copy(y = end)), SCROLL_MS)
             }
             is FfiInputEvent.Key -> if (event.pressed) handleKey(hands, event.evdev.toInt())
