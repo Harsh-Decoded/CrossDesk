@@ -6,6 +6,7 @@ use std::sync::Arc;
 use cdrp_application::host::HostPolicy;
 use cdrp_application::ports::StorageError;
 use cdrp_domain::{DeviceName, PermissionSet};
+use cdrp_presentation::{Access, AccessSettings, Theme};
 use cdrp_protocol::DEFAULT_PORT;
 use cdrp_security::PasswordVerifier;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,7 @@ pub struct AppSettings {
     /// Windows: people with the password, and trusted devices, may also connect while
     /// nobody is signed in (ADR-013).
     pub sign_in_access: bool,
+    pub theme: Theme,
 }
 
 impl Default for AppSettings {
@@ -45,6 +47,7 @@ impl Default for AppSettings {
             download_folder: None,
             launch_at_startup: false,
             sign_in_access: false,
+            theme: Theme::default(),
         }
     }
 }
@@ -60,6 +63,29 @@ fn default_device_name() -> String {
 }
 
 impl AppSettings {
+    /// "Who can connect". `hosting` says if others can reach this device right now.
+    pub fn access(&self, hosting: bool) -> Access {
+        Access::from_settings(AccessSettings {
+            hosting,
+            may_ask: self.allow_attended,
+            password_set: self.unattended_password.is_some(),
+        })
+    }
+
+    /// Without a password in the choice, an old one must not let anyone in any more. Choosing
+    /// "Nobody" keeps it, because then nobody can use it.
+    pub fn set_access(&mut self, access: Access) {
+        self.hosting_enabled = access.hosting();
+        if !access.hosting() {
+            return;
+        }
+        self.allow_attended = access.may_ask();
+        if !access.needs_password() {
+            self.unattended_password = None;
+            self.sign_in_access = false;
+        }
+    }
+
     pub fn host_policy(&self) -> HostPolicy {
         let mut policy = HostPolicy::new(DeviceName::sanitize_or_default(&self.device_name));
         policy.allow_attended = self.allow_attended;
@@ -110,6 +136,28 @@ mod tests {
         let policy = loaded.host_policy();
         assert!(!policy.clipboard_enabled);
         assert!(policy.unattended_password.is_some());
+    }
+
+    #[test]
+    fn who_can_connect_becomes_three_settings() {
+        let password = || Some(PasswordVerifier::create("long enough pw").unwrap());
+        let mut settings = AppSettings {
+            unattended_password: password(),
+            sign_in_access: true,
+            ..AppSettings::default()
+        };
+        assert_eq!(settings.access(true), Access::AskOrPassword);
+
+        settings.set_access(Access::OnlyPassword);
+        assert_eq!(settings.access(true), Access::OnlyPassword);
+
+        settings.set_access(Access::Nobody);
+        assert!(!settings.hosting_enabled && settings.unattended_password.is_some());
+        assert_eq!(settings.access(false), Access::Nobody);
+
+        settings.set_access(Access::Ask);
+        assert_eq!(settings.access(true), Access::Ask);
+        assert!(settings.unattended_password.is_none() && !settings.sign_in_access);
     }
 
     #[test]

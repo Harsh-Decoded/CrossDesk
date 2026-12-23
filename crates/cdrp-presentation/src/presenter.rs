@@ -1,0 +1,194 @@
+//! The one door to this crate for an app: it knows the brand, the kind of device and the clock.
+
+use std::sync::Arc;
+
+use cdrp_application::host::ActiveSessionInfo;
+use cdrp_application::ports::{AuditRecord, ConsentRequest, TransferUpdate};
+use cdrp_domain::{DeviceInfo, MonitorInfo, PermissionSet, Platform, SessionId};
+use serde::Serialize;
+
+use crate::activity::{Activity, ActivitySources};
+use crate::brand::Brand;
+use crate::devices::{DeviceBook, DeviceList, address_text};
+use crate::look::Look;
+use crate::notes::{Note, NoteKind, NoteNames};
+use crate::notices::{Notice, TrayMenu};
+use crate::people::{People, Person};
+use crate::remote::{RemoteScreen, Rights};
+use crate::time::LocalClock;
+use crate::transfers::{FileRow, Side};
+use crate::words::{Words, kind_of, system_name};
+
+/// Someone wants to connect to this device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ask {
+    pub id: String,
+    pub name: String,
+    /// "windows", "linux", "android" or "ios", for the picture.
+    pub platform: String,
+    /// "Karim's PC wants to connect"
+    pub title: String,
+    /// "Windows, XV4B-7MEJ-QR3S, 203.0.113.131"
+    pub about: String,
+    /// "418 902"
+    pub code: String,
+    pub code_hint: String,
+    pub rights: Rights,
+}
+
+pub struct Presenter {
+    brand: Brand,
+    here: Platform,
+    clock: Arc<dyn LocalClock>,
+}
+
+impl std::fmt::Debug for Presenter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Presenter")
+            .field("brand", &self.brand.name)
+            .field("here", &self.here)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Presenter {
+    pub fn new(brand: Brand, here: Platform, clock: Arc<dyn LocalClock>) -> Self {
+        Self { brand, here, clock }
+    }
+
+    pub fn brand(&self) -> &Brand {
+        &self.brand
+    }
+
+    pub fn look(&self) -> Look {
+        Look::from(&self.brand)
+    }
+
+    pub fn words(&self) -> Words {
+        Words::new(&self.brand, self.here)
+    }
+
+    /// "This computer, Linux"
+    pub fn about_here(&self) -> String {
+        format!("This {}, {}", kind_of(self.here), system_name(self.here))
+    }
+
+    // ------------------------------------------------------------ others at this device
+
+    pub fn ask(&self, request: &ConsentRequest) -> Ask {
+        let name = request.viewer.name.to_string();
+        Ask {
+            id: request.id.clone(),
+            platform: request.viewer.platform.as_str().to_owned(),
+            title: format!("{name} wants to connect"),
+            about: format!(
+                "{}, {}, {}",
+                system_name(request.viewer.platform),
+                request.viewer.fingerprint.device_id(),
+                address_text(&request.address.to_string(), None)
+            ),
+            code: request.short_auth_code.clone(),
+            code_hint: "They must see this same code. If not, decline.".to_owned(),
+            rights: request.requested.into(),
+            name,
+        }
+    }
+
+    pub fn people(&self, sessions: &[ActiveSessionInfo]) -> People {
+        People::new(sessions, self.clock.as_ref())
+    }
+
+    pub fn person(&self, session: &ActiveSessionInfo) -> Person {
+        Person::new(session, self.clock.as_ref())
+    }
+
+    /// `records` with the newest first, as the log is read.
+    pub fn activity(
+        &self,
+        records: &[AuditRecord],
+        sessions: &[ActiveSessionInfo],
+        devices: &DeviceBook,
+    ) -> Activity {
+        let live: Vec<SessionId> = sessions.iter().map(|session| session.session_id).collect();
+        Activity::new(
+            records,
+            &ActivitySources {
+                clock: self.clock.as_ref(),
+                live: &live,
+                name_of: &|id| devices.name_of(id),
+            },
+        )
+    }
+
+    // ------------------------------------------------------------ this device at others
+
+    pub fn devices(&self, book: &DeviceBook) -> DeviceList {
+        book.list(self.clock.as_ref())
+    }
+
+    /// `connected_seconds` is how long the session lasted, if there was one.
+    pub fn note(&self, kind: NoteKind, device: &str, connected_seconds: Option<u64>) -> Note {
+        let names = NoteNames {
+            device,
+            company: &self.brand.name,
+            here: kind_of(self.here),
+        };
+        kind.note(names, connected_seconds)
+    }
+
+    /// Someone at the other device is being asked, and must see this same code.
+    pub fn waiting_note(&self, device: &str, code: String) -> Note {
+        Note {
+            code: Some(code),
+            ..self.note(NoteKind::Waiting, device, None)
+        }
+    }
+
+    pub fn session(
+        &self,
+        host: &DeviceInfo,
+        monitors: &[MonitorInfo],
+        permissions: PermissionSet,
+    ) -> RemoteScreen {
+        RemoteScreen::new(host, monitors, permissions, self.here)
+    }
+
+    pub fn file(&self, update: &TransferUpdate, side: Side) -> FileRow {
+        FileRow::new(update, side)
+    }
+
+    // ------------------------------------------------------------ outside the app
+
+    pub fn tray_menu(&self, own_id: Option<&str>, people: &People) -> TrayMenu {
+        TrayMenu::new(&self.brand, own_id, people)
+    }
+
+    pub fn someone_asks_notice(&self, name: &str) -> Notice {
+        Notice::someone_asks(&self.brand, name)
+    }
+
+    pub fn connected_notice(&self, person: &Person) -> Notice {
+        Notice::connected(person)
+    }
+
+    pub fn no_screen_notice(&self) -> Notice {
+        Notice::no_screen(self.here)
+    }
+
+    pub fn port_taken_notice(&self, port: u16) -> Notice {
+        Notice::port_taken(port)
+    }
+
+    pub fn running_notice(&self) -> Notice {
+        Notice::running(&self.brand)
+    }
+
+    pub fn lasting_notice(&self, people: &People) -> Notice {
+        Notice::lasting(&self.brand, people)
+    }
+
+    pub fn stopped_by_android_notice(&self) -> Notice {
+        Notice::stopped_by_android(&self.brand)
+    }
+}

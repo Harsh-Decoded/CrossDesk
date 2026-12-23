@@ -1,0 +1,500 @@
+//! Devices this one knows: seen on the network, connected to before, or let in without asking.
+
+use std::net::SocketAddr;
+
+use cdrp_domain::{DeviceFingerprint, Platform, TrustedDevice};
+use serde::Serialize;
+
+use crate::time::{LocalClock, Moment};
+use crate::words::{all_rights, system_name};
+
+/// A device that announces itself on the network. Nothing about it is proven.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NearbyDevice {
+    pub name: String,
+    pub fingerprint: Option<DeviceFingerprint>,
+    pub platform: Platform,
+    /// The best one first.
+    pub addresses: Vec<SocketAddr>,
+}
+
+/// A device this one connected to before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedDevice {
+    pub name: String,
+    pub address: String,
+    pub fingerprint: DeviceFingerprint,
+    pub platform: Platform,
+    pub last_connected_unix: u64,
+}
+
+/// Everything known about other devices.
+#[derive(Debug, Clone, Default)]
+pub struct DeviceBook {
+    pub nearby: Vec<NearbyDevice>,
+    pub saved: Vec<SavedDevice>,
+    pub trusted: Vec<TrustedDevice>,
+    /// The port that is not shown behind an address, because it is the usual one.
+    pub usual_port: u16,
+}
+
+/// One other device, in the list and on its own page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    /// Its ID, or its address if it did not tell its ID. Connecting to this text finds it.
+    pub id: String,
+    pub name: String,
+    /// "windows", "linux", "android", "ios" or "unknown", for the picture.
+    pub platform: String,
+    /// "Windows"
+    pub system: String,
+    pub address: String,
+    /// It is on the network now.
+    pub near: bool,
+    pub saved: bool,
+    /// It is let in without asking.
+    pub trusted: bool,
+    /// When this device last connected to it, for a list: "08:40", or empty.
+    pub when: String,
+    /// The same for its page: "Today at 08:40", or "Never".
+    pub last: String,
+    /// "Windows, on your network now"
+    pub about: String,
+    /// What happens when it connects to this device.
+    pub rule: String,
+    /// What it may do when it is let in without asking: "See, control and files".
+    pub may: String,
+    /// "Last here today at 09:14", for a device that is let in without asking.
+    pub last_visit: String,
+    /// What typing in the field is compared with, in small letters.
+    pub search: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceList {
+    /// On the network now.
+    pub near: Vec<Device>,
+    /// Connected to before, not on the network now.
+    pub saved: Vec<Device>,
+    /// Let in without asking.
+    pub trusted: Vec<Device>,
+    /// The same in a few words: names, "4 devices" or "Nobody".
+    pub trusted_summary: String,
+}
+
+/// What a typed text or a chosen device stands for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// A known device. Whoever answers at the address must prove to be this one.
+    Known {
+        /// The [`Device::id`].
+        id: String,
+        name: String,
+        platform: Platform,
+        address: String,
+        fingerprint: Option<DeviceFingerprint>,
+    },
+    /// Several devices have this name: the person has to choose one of these IDs.
+    Several(Vec<String>),
+    /// Not a known device, so it must be an address.
+    Address(String),
+}
+
+/// One device, with everything the three sources know about it.
+struct Entry<'a> {
+    fingerprint: Option<DeviceFingerprint>,
+    nearby: Option<&'a NearbyDevice>,
+    saved: Option<&'a SavedDevice>,
+    trusted: Option<&'a TrustedDevice>,
+}
+
+impl Entry<'_> {
+    /// The newest name first: what the device calls itself now.
+    fn name(&self) -> String {
+        let nearby = self.nearby.map(|device| device.name.clone());
+        let saved = self.saved.map(|device| device.name.clone());
+        let trusted = self.trusted.map(|trusted| trusted.device.name.to_string());
+        nearby.or(saved).or(trusted).unwrap_or_default()
+    }
+
+    fn platform(&self) -> Platform {
+        let nearby = self.nearby.map(|device| device.platform);
+        let saved = self.saved.map(|device| device.platform);
+        let trusted = self.trusted.map(|trusted| trusted.device.platform);
+        nearby.or(saved).or(trusted).unwrap_or(Platform::Unknown)
+    }
+
+    /// Where it is now, or where it was the last time.
+    fn address(&self) -> Option<String> {
+        self.nearby
+            .and_then(|device| device.addresses.first())
+            .map(ToString::to_string)
+            .or_else(|| self.saved.map(|device| device.address.clone()))
+    }
+
+    fn id(&self) -> String {
+        match self.fingerprint {
+            Some(fingerprint) => fingerprint.device_id().to_string(),
+            None => self.address().unwrap_or_default(),
+        }
+    }
+
+    fn device(&self, clock: &dyn LocalClock, usual_port: u16) -> Device {
+        let id = self.id();
+        let name = self.name();
+        let system = system_name(self.platform());
+        let address = self
+            .address()
+            .map(|address| address_text(&address, Some(usual_port)))
+            .unwrap_or_default();
+        let near = self.nearby.is_some();
+        let last = self
+            .saved
+            .map(|device| Moment::new(clock, device.last_connected_unix));
+        let last_visit = self.trusted.map(|trusted| match trusted.last_seen_unix {
+            Some(time) => format!("Last here {}", Moment::new(clock, time).in_sentence()),
+            None => "Never used".to_owned(),
+        });
+        Device {
+            search: format!("{name}\n{id}\n{}\n{address}", plain_id(&id)).to_lowercase(),
+            id,
+            name,
+            platform: self.platform().as_str().to_owned(),
+            system: system.to_owned(),
+            address,
+            near,
+            saved: self.saved.is_some(),
+            trusted: self.trusted.is_some(),
+            when: last.as_ref().map(Moment::in_list).unwrap_or_default(),
+            last: last
+                .as_ref()
+                .map_or_else(|| "Never".to_owned(), Moment::on_page),
+            about: format!(
+                "{system}, {}",
+                if near {
+                    "on your network now"
+                } else {
+                    "not on your network"
+                }
+            ),
+            rule: if self.trusted.is_some() {
+                "Let in without asking"
+            } else {
+                "Asks you each time"
+            }
+            .to_owned(),
+            may: self
+                .trusted
+                .map(|trusted| all_rights(trusted.permissions))
+                .unwrap_or_default(),
+            last_visit: last_visit.unwrap_or_default(),
+        }
+    }
+}
+
+impl DeviceBook {
+    fn entries(&self) -> Vec<Entry<'_>> {
+        let mut entries: Vec<Entry<'_>> = Vec::new();
+        for device in &self.nearby {
+            // One device can announce itself on several networks.
+            let known = device.fingerprint.is_some()
+                && entries
+                    .iter()
+                    .any(|entry| entry.fingerprint == device.fingerprint);
+            if !known {
+                entries.push(Entry {
+                    fingerprint: device.fingerprint,
+                    nearby: Some(device),
+                    saved: None,
+                    trusted: None,
+                });
+            }
+        }
+        for device in &self.saved {
+            entry_of(&mut entries, device.fingerprint).saved = Some(device);
+        }
+        for trusted in &self.trusted {
+            entry_of(&mut entries, trusted.device.fingerprint).trusted = Some(trusted);
+        }
+        entries
+    }
+
+    pub(crate) fn list(&self, clock: &dyn LocalClock) -> DeviceList {
+        let entries = self.entries();
+        let devices = |wanted: &dyn Fn(&Entry<'_>) -> bool| -> Vec<Device> {
+            let mut devices: Vec<Device> = entries
+                .iter()
+                .filter(|entry| wanted(entry))
+                .map(|entry| entry.device(clock, self.usual_port))
+                .collect();
+            devices.sort_by_cached_key(|device| (device.name.to_lowercase(), device.id.clone()));
+            devices
+        };
+        let trusted = devices(&|entry| entry.trusted.is_some());
+        let trusted_summary = match trusted.as_slice() {
+            [] => "Nobody".to_owned(),
+            [one] => one.name.clone(),
+            [one, two] => format!("{}, {}", one.name, two.name),
+            more => format!("{} devices", more.len()),
+        };
+        DeviceList {
+            near: devices(&|entry| entry.nearby.is_some()),
+            saved: devices(&|entry| entry.nearby.is_none() && entry.saved.is_some()),
+            trusted,
+            trusted_summary,
+        }
+    }
+
+    /// Finds the device for a typed ID, name or address, or for the `id` of a [`Device`].
+    pub fn find(&self, text: &str) -> Target {
+        let text = text.trim();
+        let entries = self.entries();
+        let reachable = || entries.iter().filter(|entry| entry.address().is_some());
+
+        let wanted_id = plain_id(text);
+        let by_id = reachable().find(|entry| {
+            entry
+                .fingerprint
+                .is_some_and(|known| plain_id(known.device_id().as_str()) == wanted_id)
+        });
+        if let Some(entry) = by_id {
+            return known(entry);
+        }
+        let name = text.to_lowercase();
+        let by_name: Vec<&Entry<'_>> = reachable()
+            .filter(|entry| entry.name().to_lowercase() == name)
+            .collect();
+        match by_name.as_slice() {
+            [] => {}
+            [entry] => return known(entry),
+            several => return Target::Several(several.iter().map(|entry| entry.id()).collect()),
+        }
+        reachable()
+            .find(|entry| {
+                entry
+                    .address()
+                    .is_some_and(|address| self.same_address(&address, text))
+            })
+            .map_or_else(|| Target::Address(text.to_owned()), known)
+    }
+
+    /// The name of the device with this ID, if it is known.
+    pub(crate) fn name_of(&self, device_id: &str) -> Option<String> {
+        self.entries()
+            .iter()
+            .find(|entry| entry.id() == device_id)
+            .map(Entry::name)
+    }
+
+    fn same_address(&self, known: &str, typed: &str) -> bool {
+        known == typed || address_text(known, Some(self.usual_port)) == typed
+    }
+}
+
+fn entry_of<'a, 'b>(
+    entries: &'b mut Vec<Entry<'a>>,
+    fingerprint: DeviceFingerprint,
+) -> &'b mut Entry<'a> {
+    let place = entries
+        .iter()
+        .position(|entry| entry.fingerprint == Some(fingerprint))
+        .unwrap_or(entries.len());
+    if place == entries.len() {
+        entries.push(Entry {
+            fingerprint: Some(fingerprint),
+            nearby: None,
+            saved: None,
+            trusted: None,
+        });
+    }
+    #[allow(clippy::indexing_slicing)] // pushed above if it was not there
+    &mut entries[place]
+}
+
+fn known(entry: &Entry<'_>) -> Target {
+    Target::Known {
+        id: entry.id(),
+        name: entry.name(),
+        platform: entry.platform(),
+        address: entry.address().unwrap_or_default(),
+        fingerprint: entry.fingerprint,
+    }
+}
+
+/// "k7qm 2xad-4ftr" and "K7QM-2XAD-4FTR" are the same ID.
+fn plain_id(text: &str) -> String {
+    text.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// An address as people write it: without the port if that is the usual one, or if it says
+/// nothing (`None`), like the port a visitor comes from.
+pub(crate) fn address_text(address: &str, usual_port: Option<u16>) -> String {
+    match address.parse::<SocketAddr>() {
+        Ok(socket) if usual_port.is_none_or(|port| port == socket.port()) => {
+            socket.ip().to_canonical().to_string()
+        }
+        _ => address.to_owned(),
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::time::tests::{NOW, StoppedClock};
+    use cdrp_domain::{DeviceInfo, DeviceName, Permission, PermissionSet};
+
+    const PORT: u16 = 46464;
+
+    pub(crate) fn fingerprint(number: u8) -> DeviceFingerprint {
+        DeviceFingerprint::from_bytes([number; 32])
+    }
+
+    fn id(number: u8) -> String {
+        fingerprint(number).device_id().to_string()
+    }
+
+    fn nearby(number: u8, name: &str) -> NearbyDevice {
+        NearbyDevice {
+            name: name.to_owned(),
+            fingerprint: Some(fingerprint(number)),
+            platform: Platform::Windows,
+            addresses: vec![SocketAddr::from(([192, 168, 1, number], PORT))],
+        }
+    }
+
+    fn saved(number: u8, name: &str) -> SavedDevice {
+        SavedDevice {
+            name: name.to_owned(),
+            address: format!("10.0.0.{number}:{PORT}"),
+            fingerprint: fingerprint(number),
+            platform: Platform::Linux,
+            last_connected_unix: NOW - 125 * 60,
+        }
+    }
+
+    pub(crate) fn trusted(number: u8, name: &str) -> TrustedDevice {
+        TrustedDevice {
+            device: DeviceInfo {
+                fingerprint: fingerprint(number),
+                name: DeviceName::new(name).unwrap(),
+                platform: Platform::Android,
+            },
+            permissions: PermissionSet::view_only().with(Permission::ControlInput),
+            added_at_unix: NOW,
+            last_seen_unix: None,
+        }
+    }
+
+    fn book() -> DeviceBook {
+        DeviceBook {
+            nearby: vec![nearby(1, "Front desk PC"), nearby(2, "Studio")],
+            saved: vec![saved(1, "Old name"), saved(3, "Home office")],
+            trusted: vec![trusted(3, "Home office"), trusted(4, "Pixel")],
+            usual_port: PORT,
+        }
+    }
+
+    fn names(devices: &[Device]) -> Vec<&str> {
+        devices.iter().map(|device| device.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_device_is_listed_once_with_all_that_is_known() {
+        let list = book().list(&StoppedClock(NOW));
+        assert_eq!(names(&list.near), ["Front desk PC", "Studio"]);
+        assert_eq!(names(&list.saved), ["Home office"]);
+        assert_eq!(names(&list.trusted), ["Home office", "Pixel"]);
+        assert_eq!(list.trusted_summary, "Home office, Pixel");
+
+        let front = &list.near[0];
+        assert!(front.saved && !front.trusted);
+        assert_eq!(front.address, "192.168.1.1");
+        assert_eq!(front.when, "08:40");
+        assert_eq!(front.last, "Today at 08:40");
+        assert_eq!(front.about, "Windows, on your network now");
+        assert_eq!(front.rule, "Asks you each time");
+
+        let studio = &list.near[1];
+        assert!(!studio.saved);
+        assert_eq!((studio.when.as_str(), studio.last.as_str()), ("", "Never"));
+
+        let home = &list.saved[0];
+        assert_eq!(home.about, "Linux, not on your network");
+        assert_eq!(home.rule, "Let in without asking");
+        assert_eq!(home.may, "See and control");
+        assert_eq!(home.last_visit, "Never used");
+    }
+
+    #[test]
+    fn typing_finds_names_ids_and_addresses() {
+        let front = book().list(&StoppedClock(NOW)).near.remove(0);
+        let typed = |text: &str| front.search.contains(&text.to_lowercase());
+        assert!(typed("desk") && typed("192.168"));
+        assert!(typed(&id(1)) && typed(&id(1).replace('-', "")));
+        assert!(!typed("studio"));
+    }
+
+    fn known_name(target: Target) -> String {
+        match target {
+            Target::Known {
+                name, fingerprint, ..
+            } => {
+                assert!(fingerprint.is_some());
+                name
+            }
+            other => panic!("not a known device: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_device_is_found_by_id_name_or_address() {
+        let book = book();
+        let loose_id = id(3).to_lowercase().replace('-', " ");
+        assert_eq!(known_name(book.find(&loose_id)), "Home office");
+        assert_eq!(known_name(book.find("  front DESK pc ")), "Front desk PC");
+        assert_eq!(known_name(book.find("192.168.1.2")), "Studio");
+        assert_eq!(known_name(book.find("10.0.0.3:46464")), "Home office");
+    }
+
+    #[test]
+    fn the_address_of_now_is_better_than_the_saved_one() {
+        let Target::Known { address, .. } = book().find(&id(1)) else {
+            panic!("not found");
+        };
+        assert_eq!(address, "192.168.1.1:46464");
+    }
+
+    #[test]
+    fn two_devices_with_one_name_are_both_offered() {
+        let mut book = book();
+        book.saved.push(saved(5, "studio"));
+        assert_eq!(book.find("Studio"), Target::Several(vec![id(2), id(5)]));
+        assert_eq!(known_name(book.find(&id(5))), "studio");
+    }
+
+    #[test]
+    fn anything_else_is_an_address() {
+        let address = |text: &str| Target::Address(text.to_owned());
+        assert_eq!(book().find("office.example"), address("office.example"));
+        // Let in without asking, but nobody knows where it is.
+        assert_eq!(book().find("Pixel"), address("Pixel"));
+        assert_eq!(DeviceBook::default().find(""), address(""));
+    }
+
+    #[test]
+    fn an_address_has_its_port_only_if_it_is_unusual() {
+        assert_eq!(address_text("192.168.1.5:46464", Some(PORT)), "192.168.1.5");
+        assert_eq!(
+            address_text("192.168.1.5:5000", Some(PORT)),
+            "192.168.1.5:5000"
+        );
+        assert_eq!(address_text("[::ffff:10.0.0.7]:5000", None), "10.0.0.7");
+        assert_eq!(address_text("[fe80::1]:46464", Some(PORT)), "fe80::1");
+        assert_eq!(address_text("office.example", Some(PORT)), "office.example");
+    }
+}

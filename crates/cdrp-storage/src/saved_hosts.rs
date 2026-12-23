@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use cdrp_application::ports::StorageError;
 use cdrp_domain::{DeviceFingerprint, Platform};
+use cdrp_presentation::SavedDevice;
 use serde::{Deserialize, Serialize};
 
 use crate::json_file::{read_json, write_json};
@@ -16,6 +17,18 @@ pub struct SavedHost {
     pub fingerprint: DeviceFingerprint,
     pub platform: Platform,
     pub last_connected_unix: u64,
+}
+
+impl From<SavedHost> for SavedDevice {
+    fn from(host: SavedHost) -> Self {
+        Self {
+            name: host.name,
+            address: host.address,
+            fingerprint: host.fingerprint,
+            platform: host.platform,
+            last_connected_unix: host.last_connected_unix,
+        }
+    }
 }
 
 #[derive(Debug)]

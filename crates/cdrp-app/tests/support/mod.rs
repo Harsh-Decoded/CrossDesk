@@ -1,0 +1,214 @@
+//! Two devices on this machine, each with its own data folder and a pretended screen.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
+
+use std::net::UdpSocket;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use cdrp_app::{
+    Answer, App, AppConfig, AppListener, CancellationToken, Change, ConnectFailure, Connected,
+    HostPorts, HostScreen, SessionNews, SessionScreen, State,
+};
+use cdrp_application::ports::{
+    InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
+};
+use cdrp_domain::{EncodedFrame, InputEvent, MonitorInfo, Platform, VideoSettings};
+use cdrp_presentation::{
+    Ask, Brand, FileRow, LocalClock, LocalTime, Notice, Person, Presenter, Rights,
+};
+use cdrp_storage::AppPaths;
+use tempfile::TempDir;
+use zeroize::Zeroizing;
+
+pub const PASSWORD: &str = "long enough pw";
+
+/// Always the same day, so that no test depends on the time of day.
+struct FixedClock;
+
+impl LocalClock for FixedClock {
+    fn now(&self) -> u64 {
+        1_797_000_000
+    }
+    fn local(&self, _: u64) -> LocalTime {
+        LocalTime {
+            year: 2026,
+            month: 12,
+            day: 23,
+            hour: 9,
+            minute: 14,
+        }
+    }
+}
+
+struct Pictures;
+
+impl VideoSourceFactory for Pictures {
+    fn create(&self, _: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl VideoSource for Pictures {
+    fn monitors(&self) -> Result<Vec<MonitorInfo>, MediaError> {
+        Ok(vec![MonitorInfo {
+            id: 0,
+            x: 0,
+            y: 0,
+            name: "Screen".to_owned(),
+            width: 1920,
+            height: 1080,
+            primary: true,
+        }])
+    }
+    fn start(&mut self, _: u32, _: VideoSettings) -> Result<(), MediaError> {
+        Ok(())
+    }
+    fn next_frame(&mut self) -> Result<Option<EncodedFrame>, MediaError> {
+        std::thread::sleep(Duration::from_millis(20));
+        Ok(None)
+    }
+    fn request_keyframe(&mut self) {}
+    fn update_settings(&mut self, _: VideoSettings) -> Result<(), MediaError> {
+        Ok(())
+    }
+    fn stop(&mut self) {}
+}
+
+struct NoInput;
+
+impl InputInjector for NoInput {
+    fn inject(&self, _: &InputEvent, _: &MonitorInfo) -> Result<(), SystemError> {
+        Ok(())
+    }
+}
+
+/// Remembers what an app is told.
+#[derive(Default)]
+pub struct Told {
+    pub files: Mutex<Vec<FileRow>>,
+    pub asks: Mutex<Vec<Ask>>,
+    pub connected: Mutex<Vec<String>>,
+}
+
+impl AppListener for Told {
+    fn changed(&self) {}
+    fn file(&self, row: &FileRow) {
+        self.files.lock().unwrap().push(row.clone());
+    }
+}
+
+impl HostScreen for Told {
+    fn someone_asks(&self, ask: &Ask, _: &Notice) {
+        self.asks.lock().unwrap().push(ask.clone());
+    }
+    fn connected(&self, _: &Person, notice: &Notice) {
+        self.connected.lock().unwrap().push(notice.title.clone());
+    }
+}
+
+/// The window or page of one session.
+#[derive(Default)]
+pub struct Screen {
+    pub news: Mutex<Vec<SessionNews>>,
+}
+
+impl VideoSink for Screen {
+    fn on_frame(&self, _: EncodedFrame) {}
+}
+
+impl SessionScreen for Screen {
+    fn on_news(&self, news: SessionNews) {
+        self.news.lock().unwrap().push(news);
+    }
+}
+
+pub struct Device {
+    pub app: Arc<App>,
+    pub told: Arc<Told>,
+    pub port: u16,
+    pub folder: TempDir,
+}
+
+impl Device {
+    /// A device that others cannot reach yet.
+    pub fn new(name: &str) -> Self {
+        Self::with_brand(name, Brand::default())
+    }
+
+    pub fn with_brand(name: &str, brand: Brand) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let told = Arc::new(Told::default());
+        let app = App::open(AppConfig {
+            paths: AppPaths::in_folder(folder.path()),
+            presenter: Arc::new(Presenter::new(brand, Platform::Linux, Arc::new(FixedClock))),
+            clipboard: None,
+            device_name: Some(name.to_owned()),
+            listener: told.clone(),
+            runtime: tokio::runtime::Handle::current(),
+        })
+        .unwrap();
+        let port = free_port();
+        app.change(Change::Port(port.to_string())).unwrap();
+        app.share_with(HostPorts {
+            video: Arc::new(Pictures),
+            input: Arc::new(NoInput),
+            screen: told.clone(),
+        });
+        Self {
+            app: Arc::new(app),
+            told,
+            port,
+            folder,
+        }
+    }
+
+    pub fn state(&self) -> State {
+        self.app.state(&["192.168.1.24".parse().unwrap()])
+    }
+
+    pub fn address(&self) -> String {
+        format!("127.0.0.1:{}", self.port)
+    }
+
+    pub async fn connect(
+        &self,
+        target: &str,
+        password: Option<&str>,
+    ) -> (Result<Connected, ConnectFailure>, Arc<Screen>) {
+        let screen = Arc::new(Screen::default());
+        let password = password.map(|password| Zeroizing::new(password.to_owned()));
+        let never = CancellationToken::new();
+        let result = self
+            .app
+            .connect(target, password, screen.clone(), &never)
+            .await;
+        (result, screen)
+    }
+
+    /// Answers the question that is on the screen, once it is there.
+    pub async fn answer(&self, answer: Answer) -> Ask {
+        eventually(|| self.state().ask.is_some()).await;
+        let ask = self.state().ask.unwrap();
+        self.app.answer(&ask.id, answer);
+        ask
+    }
+}
+
+pub const ALL_RIGHTS: Rights = Rights {
+    control: true,
+    clipboard: true,
+    files: true,
+};
+
+pub fn free_port() -> u16 {
+    let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+    socket.local_addr().unwrap().port()
+}
+
+pub async fn eventually(check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "condition not met in time");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}

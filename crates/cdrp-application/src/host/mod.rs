@@ -26,9 +26,9 @@ use self::session::{HostSession, close_with_goodbye, open_screen};
 use crate::control::{ControlReader, ControlWriter};
 use crate::error::SessionError;
 use crate::ports::{
-    AuditEvent, AuditLog, ChangedSetting, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent,
-    HostObserver, IncomingStream, InputInjector, Listener, OutgoingFile, PeerConnection,
-    StorageError, TrustStore, VideoSourceFactory,
+    AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent, HostObserver,
+    IncomingStream, InputInjector, Listener, OutgoingFile, PeerConnection, StorageError,
+    TrustStore, VideoSourceFactory,
 };
 use crate::transfer::{RunningTransfers, TransferContext, send_file};
 
@@ -124,22 +124,10 @@ impl HostService {
     /// Applies new settings. Running sessions lose permissions that are now switched off.
     pub fn update_policy(&self, policy: HostPolicy) {
         let cap = policy.permission_cap();
-        for setting in self.context.policy().changes_to(&policy) {
-            self.record_change(setting);
-        }
         if let Ok(mut current) = self.context.policy.write() {
             *current = policy;
         }
         self.context.registry.cap_all(cap);
-    }
-
-    /// Writes a changed setting into the activity log. Changes of the policy are written by
-    /// [`Self::update_policy`]; the app reports those that are not part of it.
-    pub fn record_change(&self, setting: ChangedSetting) {
-        self.context
-            .deps
-            .audit
-            .record(AuditEvent::SettingsChanged { setting });
     }
 
     /// Accepts viewers until the listener shuts down.
@@ -339,12 +327,7 @@ async fn handle_connection(
     context
         .deps
         .observer
-        .on_host_event(HostEvent::SessionStarted {
-            session_id,
-            viewer: admission.viewer.clone(),
-            method: admission.method,
-            permissions: admission.permissions,
-        });
+        .on_host_event(HostEvent::SessionStarted(info));
 
     let session = HostSession {
         context: Arc::clone(&context),

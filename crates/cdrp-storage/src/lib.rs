@@ -1,6 +1,7 @@
 //! File-based storage adapters.
 
 mod audit;
+mod brand_folder;
 mod downloads;
 mod identity_store;
 mod json_file;
@@ -10,7 +11,10 @@ mod trust_store;
 
 use std::path::{Path, PathBuf};
 
+use cdrp_domain::transfer::SafeFileName;
+
 pub use audit::JsonlAuditLog;
+pub use brand_folder::BrandFolder;
 pub use downloads::{FolderDownloadStore, open_outgoing_file};
 pub use identity_store::{identity_from_bytes, load_or_create_identity};
 pub use json_file::write_private;
@@ -26,15 +30,16 @@ pub struct AppPaths {
 }
 
 impl AppPaths {
-    /// Standard per-user folders for the current OS.
-    pub fn for_current_user() -> Option<Self> {
+    /// Standard per-user folders for the current OS. Received files go into a folder with the
+    /// name of the app.
+    pub fn for_current_user(app_name: &str) -> Option<Self> {
         let project = directories::ProjectDirs::from("com", "CrossDesk", "CrossDesk")?;
         let downloads = directories::UserDirs::new()
             .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| project.data_dir().join("Downloads"));
         Some(Self {
             data_dir: project.data_dir().to_path_buf(),
-            default_downloads: downloads.join("CrossDesk"),
+            default_downloads: downloads.join(folder_name(app_name)),
         })
     }
 
@@ -64,5 +69,13 @@ impl AppPaths {
 
     pub fn audit_log_file(&self) -> PathBuf {
         self.data_dir.join("audit.log")
+    }
+}
+
+/// The name of a company as a folder name that every system accepts.
+fn folder_name(app_name: &str) -> String {
+    match SafeFileName::sanitize(app_name) {
+        Ok(name) => name.as_str().to_owned(),
+        Err(_) => "CrossDesk".to_owned(),
     }
 }

@@ -1,11 +1,10 @@
 //! Words that several screens share, so that one thing is said in one way everywhere.
 
-use cdrp_domain::{Permission, PermissionSet, Platform};
-use serde::Serialize;
+use cdrp_domain::password_policy::{PasswordPolicyError, validate_access_password};
+use cdrp_domain::{Permission, PermissionSet, Platform, VideoSettings};
+use serde::{Deserialize, Serialize};
 
 use crate::brand::Brand;
-
-pub const MIN_PASSWORD_CHARS: usize = 8;
 
 /// "Windows", "Linux", "Android" or "iPhone".
 pub const fn system_name(platform: Platform) -> &'static str {
@@ -29,7 +28,7 @@ pub(crate) const fn kind_of(platform: Platform) -> &'static str {
 // ---------------------------------------------------------------- who can connect
 
 /// "Who can connect": one choice, made of three settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Access {
     /// Anyone the person at this device allows.
@@ -133,12 +132,15 @@ impl Access {
 
 /// What is wrong with a new password, or nothing.
 pub fn password_problem(password: &str, repeated: &str) -> Option<&'static str> {
-    if password.chars().count() < MIN_PASSWORD_CHARS {
-        Some("Use at least 8 characters.")
-    } else if password != repeated {
-        Some("The two passwords are different.")
-    } else {
-        None
+    match validate_access_password(password) {
+        Err(PasswordPolicyError::TooShort) => Some("Use at least 8 characters."),
+        Err(PasswordPolicyError::TooLong) => Some("Use at most 128 characters."),
+        Err(PasswordPolicyError::TooCommon) => {
+            Some("Too many people use this password. Choose another.")
+        }
+        Err(PasswordPolicyError::SingleCharacter) => Some("Use more than one character."),
+        Ok(()) if password != repeated => Some("The two passwords are different."),
+        Ok(()) => None,
     }
 }
 
@@ -155,19 +157,48 @@ pub(crate) const fn main_rights(permissions: PermissionSet) -> &'static str {
 
 /// "See, control and files"
 pub(crate) fn all_rights(permissions: PermissionSet) -> String {
-    let more: Vec<&str> = [
-        (Permission::ControlInput, "control"),
-        (Permission::Clipboard, "clipboard"),
-        (Permission::FileTransfer, "files"),
+    let more = allowed_words(permissions, ["control", "clipboard", "files"]);
+    match more.as_slice() {
+        [] => "See only".to_owned(),
+        _ => sentence("See", &more),
+    }
+}
+
+/// Below the word "Password": "With it they see, control and share the clipboard".
+pub fn password_rights(permissions: PermissionSet, password_set: bool) -> String {
+    if !password_set {
+        return "None is set yet".to_owned();
+    }
+    let more = allowed_words(
+        permissions,
+        ["control", "share the clipboard", "send files"],
+    );
+    match more.as_slice() {
+        [] => "With it they only see this screen".to_owned(),
+        _ => sentence("With it they see", &more),
+    }
+}
+
+/// The word for each right that is allowed, in the order control, clipboard, files.
+fn allowed_words(permissions: PermissionSet, words: [&'static str; 3]) -> Vec<&'static str> {
+    [
+        Permission::ControlInput,
+        Permission::Clipboard,
+        Permission::FileTransfer,
     ]
     .into_iter()
+    .zip(words)
     .filter(|(permission, _)| permissions.allows(*permission))
-    .map(|(_, name)| name)
-    .collect();
-    match more.split_last() {
-        None => "See only".to_owned(),
-        Some((last, [])) => format!("See and {last}"),
-        Some((last, others)) => format!("See, {} and {last}", others.join(", ")),
+    .map(|(_, word)| word)
+    .collect()
+}
+
+/// "See" and ["control", "files"] become "See, control and files".
+fn sentence(start: &str, words: &[&str]) -> String {
+    match words.split_last() {
+        None => start.to_owned(),
+        Some((last, [])) => format!("{start} and {last}"),
+        Some((last, others)) => format!("{start}, {} and {last}", others.join(", ")),
     }
 }
 
@@ -222,6 +253,36 @@ pub fn key_actions(there: Platform, here: Platform) -> Vec<KeyAction> {
 
 // ---------------------------------------------------------------- choices
 
+/// How the picture of the other device is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Quality {
+    Smooth,
+    #[default]
+    Balanced,
+    Sharp,
+}
+
+impl Quality {
+    pub fn video(self) -> VideoSettings {
+        let (frames_per_second, kbit_per_second) = match self {
+            Self::Smooth => (60, 6_000),
+            Self::Balanced => (30, 8_000),
+            Self::Sharp => (24, 20_000),
+        };
+        VideoSettings::clamped(frames_per_second, kbit_per_second)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 /// One choice of a list. `id` is what the app stores or sends.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Choice {
@@ -257,6 +318,8 @@ pub struct Words {
     pub may_files: String,
     pub not_saved: String,
     pub nothing_found: String,
+    /// More than one device has the name that was typed.
+    pub several_found: String,
     pub no_network: String,
 }
 
@@ -295,6 +358,7 @@ impl Words {
             not_saved: "This could not be saved. Try again.".to_owned(),
             nothing_found:
                 "No saved device matches. Press Connect to use this as an ID or address.".to_owned(),
+            several_found: "Several devices have this name. Choose one.".to_owned(),
             no_network: "No network".to_owned(),
         }
     }
@@ -311,6 +375,7 @@ pub fn cannot_start(brand: &Brand) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cdrp_domain::password_policy::{MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS};
 
     #[test]
     fn who_can_connect_is_one_choice_of_three_settings() {
@@ -343,6 +408,17 @@ mod tests {
     }
 
     #[test]
+    fn the_numbers_in_the_password_messages_are_the_ones_of_the_rules() {
+        let problem = |password: &str| password_problem(password, password).unwrap_or_default();
+        let minimum = MIN_PASSWORD_CHARS.to_string();
+        let maximum = MAX_PASSWORD_CHARS.to_string();
+        assert!(problem("short").contains(&minimum));
+        assert!(problem(&"ab".repeat(MAX_PASSWORD_CHARS)).contains(&maximum));
+        assert!(problem("Password1").contains("Choose another"));
+        assert!(problem("zzzzzzzzz").contains("more than one"));
+    }
+
+    #[test]
     fn rights_read_like_a_sentence() {
         let see = PermissionSet::view_only();
         let control = see.with(Permission::ControlInput);
@@ -357,6 +433,15 @@ mod tests {
             "See, control, clipboard and files"
         );
         assert_eq!(main_rights(PermissionSet::all()), "See and control");
+        assert_eq!(
+            password_rights(control.with(Permission::Clipboard), true),
+            "With it they see, control and share the clipboard"
+        );
+        assert_eq!(
+            password_rights(see, true),
+            "With it they only see this screen"
+        );
+        assert_eq!(password_rights(see, false), "None is set yet");
     }
 
     #[test]

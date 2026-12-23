@@ -697,6 +697,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdrp-app"
+version = "1.3.2"
+dependencies = [
+ "async-trait",
+ "cdrp-application",
+ "cdrp-discovery",
+ "cdrp-domain",
+ "cdrp-presentation",
+ "cdrp-protocol",
+ "cdrp-security",
+ "cdrp-storage",
+ "cdrp-transport",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "cdrp-application"
 version = "1.3.2"
 dependencies = [
@@ -847,6 +869,7 @@ dependencies = [
  "async-trait",
  "cdrp-application",
  "cdrp-domain",
+ "cdrp-presentation",
  "cdrp-protocol",
  "cdrp-security",
  "directories",

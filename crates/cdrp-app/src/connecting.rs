@@ -1,0 +1,249 @@
+//! This device sees and controls another one.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use cdrp_application::CancellationToken;
+use cdrp_application::ports::{VideoSink, ViewerEvent, ViewerObserver};
+use cdrp_application::viewer::{
+    ConnectError, ConnectRequest, ViewerCredentials, ViewerOutputs, ViewerSession,
+};
+use cdrp_domain::{CloseReason, DeviceFingerprint, PermissionSet};
+use cdrp_presentation::{Note, NoteKind, Presenter, RemoteScreen, Rights, Side, Target};
+use cdrp_storage::SavedHost;
+use cdrp_transport::resolve_address;
+use serde::Serialize;
+use zeroize::Zeroizing;
+
+use crate::App;
+use crate::files::Files;
+
+/// What happens in a session, for the window or page that shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum SessionNews {
+    /// Someone at the other device is being asked.
+    Waiting(Note),
+    /// The person there changed what may be done.
+    Rights(Rights),
+    /// Text came from the clipboard of the other device.
+    ClipboardReceived,
+    Ended(Note),
+}
+
+/// Shows one session: its picture and its news.
+pub trait SessionScreen: VideoSink {
+    fn on_news(&self, news: SessionNews);
+}
+
+/// A session that just started.
+#[derive(Debug)]
+pub struct Connected {
+    pub session: ViewerSession,
+    pub remote: RemoteScreen,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ConnectFailure {
+    /// The person at this device, or a newer attempt, stopped it.
+    Cancelled,
+    /// Boxed because it is much larger than the other case.
+    Note(Box<Note>),
+}
+
+/// The device to connect to.
+struct Destination {
+    name: String,
+    address: String,
+    fingerprint: Option<DeviceFingerprint>,
+}
+
+impl App {
+    /// What to show while [`Self::connect`] is running.
+    pub fn connecting_note(&self, target: &str) -> Note {
+        let name = self.destination(target).name;
+        self.presenter.note(NoteKind::Connecting, &name, None)
+    }
+
+    /// Connects to a device: `target` is the ID of a listed one, or an address.
+    ///
+    /// Without a password, the person there is asked, unless this device may come in without
+    /// asking. After `cancel` fires, `screen` hears nothing more, also not from a session that
+    /// started.
+    pub async fn connect(
+        &self,
+        target: &str,
+        password: Option<Zeroizing<String>>,
+        screen: Arc<dyn SessionScreen>,
+        cancel: &CancellationToken,
+    ) -> Result<Connected, ConnectFailure> {
+        if !self.presenter.brand().purpose.can_connect() {
+            return Err(ConnectFailure::Cancelled);
+        }
+        let destination = self.destination(target);
+        let typed_password = password.is_some();
+        let reporter = Arc::new(Reporter {
+            presenter: Arc::clone(&self.presenter),
+            files: Arc::clone(&self.files),
+            screen,
+            cancel: cancel.clone(),
+            device: Mutex::new(destination.name.clone()),
+            started: Mutex::default(),
+        });
+        let credentials = password.map_or(ViewerCredentials::Attended, ViewerCredentials::Password);
+        match self
+            .try_connect(&destination, credentials, reporter, cancel)
+            .await
+        {
+            Ok(session) => Ok(Connected {
+                remote: self.presenter.session(
+                    session.host(),
+                    session.monitors(),
+                    session.permissions(),
+                ),
+                session,
+            }),
+            Err(error) => {
+                tracing::info!(%error, "could not connect");
+                Err(match NoteKind::of_connect_error(&error, typed_password) {
+                    None => ConnectFailure::Cancelled,
+                    Some(kind) => ConnectFailure::Note(Box::new(self.presenter.note(
+                        kind,
+                        &destination.name,
+                        None,
+                    ))),
+                })
+            }
+        }
+    }
+
+    async fn try_connect(
+        &self,
+        destination: &Destination,
+        credentials: ViewerCredentials,
+        reporter: Arc<Reporter>,
+        cancel: &CancellationToken,
+    ) -> Result<ViewerSession, ConnectError> {
+        let address = tokio::select! {
+            found = resolve_address(&destination.address, self.settings().port) => found?,
+            () = cancel.cancelled() => return Err(ConnectError::Cancelled),
+        };
+        let request = ConnectRequest {
+            address,
+            expected_host: destination.fingerprint,
+            credentials,
+            requested_permissions: PermissionSet::all(),
+        };
+        let outputs = ViewerOutputs {
+            events: reporter.clone(),
+            video: reporter,
+        };
+        let session = self.viewer.connect(request, outputs, cancel).await?;
+        let host = session.host();
+        let saved = self.saved.upsert(SavedHost {
+            name: host.name.to_string(),
+            address: address.to_string(),
+            fingerprint: host.fingerprint,
+            platform: host.platform,
+            last_connected_unix: unix_now(),
+        });
+        if let Err(error) = saved {
+            tracing::warn!(%error, "the device could not be saved");
+        }
+        self.listener.changed();
+        Ok(session)
+    }
+
+    fn destination(&self, target: &str) -> Destination {
+        match self.device_book().find(target) {
+            Target::Known {
+                name,
+                address,
+                fingerprint,
+                ..
+            } => Destination {
+                name,
+                address,
+                fingerprint,
+            },
+            // Several devices have this name, and the person did not choose one of them.
+            Target::Several(_) | Target::Address(_) => Destination {
+                name: target.trim().to_owned(),
+                address: target.trim().to_owned(),
+                fingerprint: None,
+            },
+        }
+    }
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_secs())
+        .unwrap_or(0)
+}
+
+/// Turns the events of one connection into news for its screen.
+struct Reporter {
+    presenter: Arc<Presenter>,
+    files: Arc<Files>,
+    screen: Arc<dyn SessionScreen>,
+    cancel: CancellationToken,
+    /// What the other device is called: first by this one, then by itself.
+    device: Mutex<String>,
+    /// When the session started.
+    started: Mutex<Option<Instant>>,
+}
+
+impl Reporter {
+    fn device(&self) -> String {
+        match self.device.lock() {
+            Ok(name) => name.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
+    fn end_note(&self, reason: CloseReason) -> Note {
+        let started = self.started.lock().ok().and_then(|started| *started);
+        self.presenter.note(
+            NoteKind::of_end(reason),
+            &self.device(),
+            started.map(|started| started.elapsed().as_secs()),
+        )
+    }
+}
+
+impl VideoSink for Reporter {
+    fn on_frame(&self, frame: cdrp_domain::EncodedFrame) {
+        if !self.cancel.is_cancelled() {
+            self.screen.on_frame(frame);
+        }
+    }
+}
+
+impl ViewerObserver for Reporter {
+    fn on_viewer_event(&self, event: ViewerEvent) {
+        let news = match event {
+            ViewerEvent::Connected { host, .. } => {
+                if let (Ok(mut device), Ok(mut started)) = (self.device.lock(), self.started.lock())
+                {
+                    *device = host.name.to_string();
+                    *started = Some(Instant::now());
+                }
+                return;
+            }
+            ViewerEvent::Transfer(update) => return self.files.update(&update, Side::Viewer),
+            ViewerEvent::AwaitingApproval { short_auth_code } => {
+                SessionNews::Waiting(self.presenter.waiting_note(&self.device(), short_auth_code))
+            }
+            ViewerEvent::PermissionsChanged { permissions } => {
+                SessionNews::Rights(permissions.into())
+            }
+            ViewerEvent::ClipboardReceived => SessionNews::ClipboardReceived,
+            ViewerEvent::Disconnected { reason } => SessionNews::Ended(self.end_note(reason)),
+        };
+        if !self.cancel.is_cancelled() {
+            self.screen.on_news(news);
+        }
+    }
+}

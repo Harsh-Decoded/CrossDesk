@@ -125,6 +125,14 @@ impl Moment {
         }
     }
 
+    /// Under a chart: "Today", "21 Dec", "9 Dec".
+    pub(crate) fn day_in_chart(&self) -> String {
+        match self.days_ago {
+            0 => "Today".to_owned(),
+            _ => self.date(),
+        }
+    }
+
     /// In the log: "Today 09:14", "Yesterday 17:52", "18 Dec 16:03".
     pub(crate) fn in_log(&self) -> String {
         format!("{} {}", self.day_in_log(), self.time)

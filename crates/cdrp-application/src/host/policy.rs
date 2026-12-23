@@ -45,7 +45,7 @@ impl HostPolicy {
     }
 
     /// What is different in `new`, for the activity log.
-    pub(crate) fn changes_to(&self, new: &Self) -> Vec<ChangedSetting> {
+    pub fn changes_to(&self, new: &Self) -> Vec<ChangedSetting> {
         let had_password = self.unattended_password.is_some();
         let has_password = new.unattended_password.is_some();
         let same_password = match (&self.unattended_password, &new.unattended_password) {

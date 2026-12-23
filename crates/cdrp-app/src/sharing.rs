@@ -1,0 +1,363 @@
+//! Being reachable: others see and control this device, after the person here allowed it.
+
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use cdrp_application::host::{ActiveSessionInfo, HostDependencies, HostService};
+use cdrp_application::ports::{
+    ConsentDecision, ConsentPrompt, ConsentRequest, HostEvent, HostObserver, InputInjector,
+    Listener, VideoSourceFactory,
+};
+use cdrp_discovery::Advertisement;
+use cdrp_domain::{DeviceName, PermissionSet, Platform, SessionId};
+use cdrp_presentation::{Ask, Notice, Person, Presenter, Rights, Side};
+use cdrp_transport::QuicListener;
+use serde::Deserialize;
+use tokio::sync::oneshot;
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::files::Files;
+use crate::{App, AppListener};
+
+/// What an app does when others connect, beside showing the new state.
+pub trait HostScreen: Send + Sync {
+    /// Someone waits for an answer: [`App::answer`]. The question is in the state until then.
+    fn someone_asks(&self, ask: &Ask, notice: &Notice);
+    fn connected(&self, person: &Person, notice: &Notice);
+}
+
+/// What an app hands in so that its screen can be shared.
+pub struct HostPorts {
+    pub video: Arc<dyn VideoSourceFactory>,
+    pub input: Arc<dyn InputInjector>,
+    pub screen: Arc<dyn HostScreen>,
+}
+
+impl std::fmt::Debug for HostPorts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostPorts").finish_non_exhaustive()
+    }
+}
+
+/// The answer of the person at this device to an [`Ask`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    pub allow: bool,
+    pub rights: Rights,
+    /// Let this device in without asking from now on.
+    pub always: bool,
+}
+
+/// This device, ready to be shared.
+pub(crate) struct Host {
+    service: HostService,
+    asking: Arc<Asking>,
+}
+
+/// Others can reach this device while the listener is there.
+#[derive(Debug, Default)]
+pub(crate) struct Door {
+    listener: Option<Arc<QuicListener>>,
+    /// Why nobody can come in, although that was chosen.
+    problem: Option<Notice>,
+}
+
+impl App {
+    /// Hands in what is needed to share this screen. This ends what was shared before.
+    pub fn share_with(&self, ports: HostPorts) {
+        self.stop_sharing();
+        if !self.presenter.brand().purpose.can_be_seen() {
+            return;
+        }
+        let asking = Arc::new(Asking {
+            presenter: Arc::clone(&self.presenter),
+            listener: Arc::clone(&self.listener),
+            screen: Arc::clone(&ports.screen),
+            question: Mutex::default(),
+        });
+        let service = HostService::new(
+            HostDependencies {
+                video: ports.video,
+                input: ports.input,
+                clipboard: self.clipboard.clone(),
+                consent: asking.clone(),
+                trust: self.trust.clone(),
+                downloads: self.downloads.clone(),
+                audit: self.audit.clone(),
+                observer: Arc::new(Visitors {
+                    presenter: Arc::clone(&self.presenter),
+                    listener: Arc::clone(&self.listener),
+                    screen: ports.screen,
+                    files: Arc::clone(&self.files),
+                }),
+            },
+            self.settings().host_policy(),
+        );
+        if let Ok(mut host) = self.host.lock() {
+            *host = Some(Host { service, asking });
+        }
+    }
+
+    /// Instead of [`Self::share_with`], if this system does not let the app see its screen.
+    pub fn cannot_share(&self) {
+        self.show_problem(self.presenter.no_screen_notice());
+    }
+
+    /// Lets others connect again, if that was chosen before the app was closed.
+    pub fn resume_sharing(&self) {
+        let settings = self.settings();
+        if !settings.hosting_enabled || self.host().is_none() || self.is_reachable() {
+            return;
+        }
+        match self.bind(settings.port) {
+            Ok(door) => self.open_door(door),
+            Err(_) => self.show_problem(self.presenter.port_taken_notice(settings.port)),
+        }
+        self.listener.changed();
+    }
+
+    fn show_problem(&self, problem: Notice) {
+        if let Ok(mut door) = self.door.lock() {
+            door.problem = Some(problem);
+        }
+    }
+
+    /// Nobody can connect any more, until [`Self::share_with`]. The settings stay as they are.
+    pub fn stop_sharing(&self) {
+        self.close_door();
+        if let Ok(mut host) = self.host.lock() {
+            *host = None;
+        }
+        self.listener.changed();
+    }
+
+    pub fn is_reachable(&self) -> bool {
+        self.door.lock().is_ok_and(|door| door.listener.is_some())
+    }
+
+    pub(crate) fn host(&self) -> Option<HostService> {
+        let host = self.host.lock().ok()?;
+        host.as_ref().map(|host| host.service.clone())
+    }
+
+    /// Why others cannot connect or see this screen, although they should.
+    pub(crate) fn sharing_problem(&self) -> Option<Notice> {
+        self.door.lock().ok()?.problem.clone()
+    }
+
+    /// Takes the port, so that nobody else gets it. Nobody can connect before [`Self::open_door`].
+    pub(crate) fn bind(&self, port: u16) -> AppResult<QuicListener> {
+        if self.host().is_none() {
+            return Err(AppError::Invalid(self.presenter.no_screen_notice().title));
+        }
+        // quinn needs the runtime when an endpoint is created.
+        let _inside = self.runtime.enter();
+        QuicListener::bind(&self.identity, port)
+            .map_err(|error| AppError::failed(&self.presenter.port_taken_notice(port).text, error))
+    }
+
+    pub(crate) fn open_door(&self, listener: QuicListener) {
+        let Some(host) = self.host() else {
+            return;
+        };
+        self.close_door();
+        let listener = Arc::new(listener);
+        if let Ok(mut door) = self.door.lock() {
+            *door = Door {
+                listener: Some(Arc::clone(&listener)),
+                problem: None,
+            };
+        }
+        self.runtime
+            .spawn(async move { host.serve(listener).await });
+        self.announce();
+    }
+
+    /// Ends every session, because nobody can reach this device any more.
+    pub(crate) fn close_door(&self) {
+        let listener = self
+            .door
+            .lock()
+            .ok()
+            .and_then(|mut door| door.listener.take());
+        let Some(listener) = listener else {
+            return;
+        };
+        if let Some(host) = self.host() {
+            host.end_all_sessions();
+        }
+        listener.shutdown();
+        if let Some(discovery) = &self.discovery {
+            discovery.stop_advertising();
+        }
+    }
+
+    /// Tells the network the name of this device and where it is reached.
+    pub(crate) fn announce(&self) {
+        let Some(discovery) = &self.discovery else {
+            return;
+        };
+        let settings = self.settings();
+        let advertisement = Advertisement {
+            fingerprint: self.fingerprint(),
+            name: DeviceName::sanitize_or_default(&settings.device_name),
+            platform: Platform::current(),
+            port: settings.port,
+        };
+        if let Err(error) = discovery.advertise(&advertisement) {
+            tracing::warn!(%error, "this device cannot announce itself on the network");
+        }
+    }
+
+    // ------------------------------------------------------------ people who are connected
+
+    pub(crate) fn sessions(&self) -> Vec<ActiveSessionInfo> {
+        self.host().map(|host| host.sessions()).unwrap_or_default()
+    }
+
+    /// The question that waits for an answer.
+    pub(crate) fn question(&self) -> Option<Ask> {
+        let host = self.host.lock().ok()?;
+        host.as_ref()?.asking.question()
+    }
+
+    /// Answers a question. Too late, nothing happens: the other device was already told.
+    pub fn answer(&self, ask_id: &str, answer: Answer) {
+        let asking = match self.host.lock() {
+            Ok(host) => host.as_ref().map(|host| Arc::clone(&host.asking)),
+            Err(_) => None,
+        };
+        if let Some(asking) = asking {
+            asking.answer(ask_id, answer);
+        }
+    }
+
+    pub fn end_person(&self, session: &str) -> AppResult<()> {
+        let id = session_id(session)?;
+        match self.host() {
+            Some(host) if host.end_session(&id) => Ok(()),
+            _ => Err(AppError::SessionOver),
+        }
+    }
+
+    pub fn end_everyone(&self) {
+        if let Some(host) = self.host() {
+            host.end_all_sessions();
+        }
+    }
+
+    /// Changes what a connected person may do, at once and only for this session.
+    pub fn allow(&self, session: &str, rights: Rights) -> AppResult<()> {
+        let id = session_id(session)?;
+        match self.host() {
+            Some(host) if host.set_session_permissions(&id, rights.into()) => Ok(()),
+            _ => Err(AppError::SessionOver),
+        }
+    }
+}
+
+/// The ID of a session, as the screens send it back.
+pub(crate) fn session_id(text: &str) -> AppResult<SessionId> {
+    Uuid::parse_str(text)
+        .map(SessionId::from_uuid)
+        .map_err(|_| AppError::SessionOver)
+}
+
+/// Asks the person at this device. The core asks one question at a time.
+struct Asking {
+    presenter: Arc<Presenter>,
+    listener: Arc<dyn AppListener>,
+    screen: Arc<dyn HostScreen>,
+    question: Mutex<Option<Question>>,
+}
+
+struct Question {
+    ask: Ask,
+    answer: oneshot::Sender<ConsentDecision>,
+}
+
+impl Asking {
+    fn question(&self) -> Option<Ask> {
+        let question = self.question.lock().ok()?;
+        question.as_ref().map(|question| question.ask.clone())
+    }
+
+    fn take(&self, ask_id: &str) -> Option<Question> {
+        let taken = self
+            .question
+            .lock()
+            .ok()?
+            .take_if(|question| question.ask.id == ask_id);
+        if taken.is_some() {
+            self.listener.changed();
+        }
+        taken
+    }
+
+    fn answer(&self, ask_id: &str, answer: Answer) {
+        let Some(question) = self.take(ask_id) else {
+            return;
+        };
+        let decision = if answer.allow {
+            ConsentDecision::Accept {
+                permissions: PermissionSet::from(answer.rights),
+                trust_device: answer.always,
+            }
+        } else {
+            ConsentDecision::Deny
+        };
+        // Fails if the other device left just now.
+        let _ = question.answer.send(decision);
+    }
+}
+
+#[async_trait]
+impl ConsentPrompt for Asking {
+    async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
+        let ask = self.presenter.ask(&request);
+        let (sender, answer) = oneshot::channel();
+        match self.question.lock() {
+            Ok(mut question) => {
+                *question = Some(Question {
+                    ask: ask.clone(),
+                    answer: sender,
+                });
+            }
+            Err(_) => return ConsentDecision::Deny,
+        }
+        self.listener.changed();
+        let notice = self.presenter.someone_asks_notice(&ask.name);
+        self.screen.someone_asks(&ask, &notice);
+        answer.await.unwrap_or(ConsentDecision::Deny)
+    }
+
+    fn dismiss(&self, id: &str) {
+        self.take(id);
+    }
+}
+
+/// Watches the people who are connected to this device.
+struct Visitors {
+    presenter: Arc<Presenter>,
+    listener: Arc<dyn AppListener>,
+    screen: Arc<dyn HostScreen>,
+    files: Arc<Files>,
+}
+
+impl HostObserver for Visitors {
+    fn on_host_event(&self, event: HostEvent) {
+        match event {
+            HostEvent::Transfer(update) => return self.files.update(&update, Side::Host),
+            HostEvent::SessionStarted(session) => {
+                let person = self.presenter.person(&session);
+                let notice = self.presenter.connected_notice(&person);
+                self.screen.connected(&person, &notice);
+            }
+            HostEvent::SessionEnded { session_id, .. } => self.files.forget_session(session_id),
+            HostEvent::PermissionsChanged { .. } | HostEvent::AuthenticationFailed { .. } => {}
+        }
+        self.listener.changed();
+    }
+}

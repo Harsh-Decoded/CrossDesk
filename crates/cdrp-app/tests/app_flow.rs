@@ -1,0 +1,291 @@
+//! Drives two apps the way their screens do.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
+use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Rights, Theme};
+use support::{ALL_RIGHTS, Device, PASSWORD, eventually, free_port};
+use zeroize::Zeroizing;
+
+fn password() -> Option<NewPassword> {
+    Some(NewPassword {
+        password: Zeroizing::new(PASSWORD.to_owned()),
+        rights: ALL_RIGHTS,
+    })
+}
+
+fn why(failure: ConnectFailure) -> NoteKind {
+    match failure {
+        ConnectFailure::Note(note) => note.kind,
+        ConnectFailure::Cancelled => panic!("cancelled"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn someone_asks_and_is_let_in_with_fewer_rights() {
+    let desk = Device::new("Front desk PC");
+    let phone = Device::new("Priya's Pixel");
+    desk.app.set_access(Access::Ask, None).unwrap();
+
+    let allow = Answer {
+        allow: true,
+        rights: Rights {
+            files: false,
+            ..ALL_RIGHTS
+        },
+        always: false,
+    };
+    let address = desk.address();
+    let ((connected, screen), ask) =
+        tokio::join!(phone.connect(&address, None), desk.answer(allow));
+    let connected = connected.unwrap();
+
+    assert_eq!(ask.name, "Priya's Pixel");
+    match screen.news.lock().unwrap().first() {
+        Some(SessionNews::Waiting(note)) => assert_eq!(note.code.as_ref(), Some(&ask.code)),
+        other => panic!("both people must see the same code, but there was {other:?}"),
+    }
+    assert_eq!(connected.remote.name, "Front desk PC");
+    assert!(connected.remote.rights.control && !connected.remote.rights.files);
+
+    let state = desk.state();
+    assert!(state.ask.is_none(), "the question was answered");
+    assert_eq!(state.people.title, "1 connected");
+    assert_eq!(
+        *desk.told.connected.lock().unwrap(),
+        ["Priya's Pixel is connected"]
+    );
+    let saved = phone.state().devices.saved;
+    assert_eq!(saved.first().unwrap().id, desk.app.device_id());
+
+    let person = state.people.persons.first().unwrap();
+    desk.app
+        .allow(&person.session_id, Rights::default())
+        .unwrap();
+    desk.app.end_person(&person.session_id).unwrap();
+    eventually(|| screen.news.lock().unwrap().len() == 3).await;
+    let news = screen.news.lock().unwrap().clone();
+    assert_eq!(news.get(1), Some(&SessionNews::Rights(Rights::default())));
+    match news.get(2) {
+        Some(SessionNews::Ended(note)) => assert_eq!(note.kind, NoteKind::EndedThere),
+        other => panic!("{other:?}"),
+    }
+    eventually(|| desk.state().people.persons.is_empty()).await;
+    assert_eq!(
+        desk.app.end_person(&person.session_id),
+        Err(AppError::SessionOver)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_is_always_let_in_is_not_asked_about_until_that_is_taken_back() {
+    let desk = Device::new("Front desk PC");
+    let phone = Device::new("Priya's Pixel");
+    desk.app.set_access(Access::Ask, None).unwrap();
+    let address = desk.address();
+
+    let always = Answer {
+        allow: true,
+        rights: ALL_RIGHTS,
+        always: true,
+    };
+    let ((first, _), _) = tokio::join!(phone.connect(&address, None), desk.answer(always));
+    first.unwrap().session.disconnect();
+    // Found by its ID now, and nobody is asked.
+    let (second, screen) = phone.connect(&desk.app.device_id(), None).await;
+    assert!(second.is_ok() && desk.told.asks.lock().unwrap().len() == 1);
+
+    let trusted = desk.state().devices.trusted;
+    desk.app.make_ask(&trusted.first().unwrap().id).unwrap();
+    assert!(desk.state().devices.trusted.is_empty());
+    eventually(|| !screen.news.lock().unwrap().is_empty()).await;
+    match screen.news.lock().unwrap().first() {
+        Some(SessionNews::Ended(note)) => assert_eq!(note.kind, NoteKind::Removed),
+        other => panic!("{other:?}"),
+    }
+
+    let decline = Answer {
+        allow: false,
+        ..always
+    };
+    let ((third, _), _) = tokio::join!(phone.connect(&address, None), desk.answer(decline));
+    assert_eq!(why(third.unwrap_err()), NoteKind::Declined);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_password_is_asked_only_when_it_is_needed() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    let address = desk.address();
+    assert_eq!(
+        desk.app.set_access(Access::OnlyPassword, None),
+        Err(AppError::Invalid("Choose a password first.".to_owned()))
+    );
+    desk.app
+        .set_access(Access::OnlyPassword, password())
+        .unwrap();
+    assert_eq!(desk.state().access.choice, Access::OnlyPassword);
+
+    let (nothing_typed, _) = laptop.connect(&address, None).await;
+    assert_eq!(why(nothing_typed.unwrap_err()), NoteKind::NeedsPassword);
+    let (wrong, _) = laptop.connect(&address, Some("not this one")).await;
+    assert_eq!(why(wrong.unwrap_err()), NoteKind::WrongPassword);
+    let (right, _) = laptop.connect(&address, Some(PASSWORD)).await;
+    assert!(right.is_ok());
+
+    desk.app.set_access(Access::Ask, None).unwrap();
+    let state = desk.state();
+    assert!(!state.access.password_set, "it must not let anyone in");
+    assert_eq!(state.access.password_text, "None is set yet");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_can_connect_until_someone_may() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    assert!(!desk.app.is_reachable());
+    desk.app
+        .set_access(Access::AskOrPassword, password())
+        .unwrap();
+    let (session, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    session.unwrap();
+
+    desk.app.set_access(Access::Nobody, None).unwrap();
+    assert_eq!(desk.state().access.choice, Access::Nobody);
+    eventually(|| desk.state().people.persons.is_empty()).await;
+    assert!(desk.state().access.password_set, "it is kept for later");
+
+    desk.app.resume_sharing();
+    assert!(!desk.app.is_reachable(), "nobody may connect");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_port_that_is_taken_changes_nothing() {
+    let desk = Device::new("Front desk PC");
+    let other = Device::new("Ana's laptop");
+    for device in [&desk, &other] {
+        device.app.set_access(Access::Ask, None).unwrap();
+    }
+    let taken = Change::Port(other.port.to_string());
+    let problem = desk.app.change(taken).unwrap_err().to_string();
+    assert!(problem.contains("Another program uses port"), "{problem}");
+    assert_eq!(desk.state().settings.port, desk.port);
+    assert!(desk.app.is_reachable());
+
+    let free = free_port();
+    desk.app.change(Change::Port(free.to_string())).unwrap();
+    assert!(desk.app.is_reachable());
+    assert_eq!(
+        desk.state().here.addresses,
+        [format!("192.168.1.24:{free}")]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_are_checked_kept_and_logged_once() {
+    let desk = Device::new("Front desk PC");
+    for wrong in [
+        Change::DeviceName("  ".to_owned()),
+        Change::Port("80".to_owned()),
+        Change::Port("a lot".to_owned()),
+    ] {
+        assert!(matches!(
+            desk.app.change(wrong),
+            Err(AppError::Invalid(message)) if message.starts_with("Use ")
+        ));
+    }
+    desk.app
+        .change(Change::DeviceName("Reception".to_owned()))
+        .unwrap();
+    desk.app.change(Change::Theme(Theme::Dark)).unwrap();
+    desk.app.change(Change::ShareFiles(false)).unwrap();
+    desk.app.change(Change::ShareFiles(false)).unwrap();
+    desk.app.set_access(Access::Ask, None).unwrap();
+
+    let state = desk.state();
+    assert_eq!(state.here.name, "Reception");
+    assert_eq!(state.settings.theme, Theme::Dark);
+    assert!(!state.settings.share_files);
+    assert_eq!(state.activity.rows.len(), 3, "{:?}", state.activity.rows);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_go_both_ways_and_can_be_shown() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    desk.app
+        .set_access(Access::OnlyPassword, password())
+        .unwrap();
+    let (session, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let session = session.unwrap().session;
+    let plan = laptop.folder.path().join("floor-plan.pdf");
+    std::fs::write(&plan, b"not really a plan").unwrap();
+
+    send_file(&session, &plan).await.unwrap();
+    eventually(|| {
+        let files = desk.state().files;
+        files
+            .first()
+            .is_some_and(|file| file.action == FileAction::Show)
+    })
+    .await;
+    let received = desk.state().files.remove(0);
+    let path = desk.app.received_file(&received.id).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"not really a plan");
+    let sent = laptop.state().files.remove(0);
+    assert_eq!(
+        (sent.note.as_str(), sent.action),
+        ("17 bytes, sent", FileAction::Close)
+    );
+    assert!(laptop.app.received_file(&sent.id).is_none());
+
+    let person = desk.state().people.persons.remove(0).session_id;
+    desk.app.send_to_person(&person, &plan).await.unwrap();
+    assert_eq!(desk.state().files.len(), 2);
+    desk.app.close_file(&received.id);
+    assert_eq!(desk.state().files.len(), 1);
+    assert_eq!(
+        desk.app
+            .send_to_person(&person, &desk.folder.path().join("no such file"))
+            .await,
+        Err(AppError::Failed("This file cannot be opened.".to_owned()))
+    );
+
+    session.disconnect();
+    eventually(|| desk.state().files.is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn saved_devices_can_be_forgotten() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    desk.app
+        .set_access(Access::OnlyPassword, password())
+        .unwrap();
+    let (session, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    session.unwrap();
+
+    let id = desk.app.device_id();
+    assert_eq!(laptop.state().devices.saved.len(), 1);
+    laptop.app.forget(&id).unwrap();
+    laptop.app.forget(&id).unwrap();
+    assert!(laptop.state().devices.saved.is_empty());
+    assert!(laptop.app.find(" ").is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_only_does_what_its_brand_is_for() {
+    let brand = |purpose| Brand {
+        purpose,
+        ..Brand::default()
+    };
+    let viewer = Device::with_brand("Helper", brand(Purpose::Connect));
+    assert!(viewer.app.set_access(Access::Ask, None).is_err());
+    assert!(!viewer.app.is_reachable());
+
+    let helped = Device::with_brand("Customer", brand(Purpose::Help));
+    helped.app.set_access(Access::Ask, None).unwrap();
+    let (session, _) = helped.connect(&helped.address(), None).await;
+    assert_eq!(session.unwrap_err(), ConnectFailure::Cancelled);
+}

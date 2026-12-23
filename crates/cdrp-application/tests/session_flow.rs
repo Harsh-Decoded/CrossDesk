@@ -42,11 +42,11 @@ async fn password_login_streams_video_and_applies_input() {
     })
     .await;
     let started = wait_for(&mut host.events, |e| {
-        matches!(e, HostEvent::SessionStarted { .. })
+        matches!(e, HostEvent::SessionStarted(_))
     })
     .await;
-    if let HostEvent::SessionStarted { viewer: device, .. } = started {
-        assert_eq!(device.fingerprint, viewer.fingerprint);
+    if let HostEvent::SessionStarted(info) = started {
+        assert_eq!(info.viewer.fingerprint, viewer.fingerprint);
     }
 
     eventually(|| out.sink.frames.load(Ordering::SeqCst) >= 5).await;
@@ -221,16 +221,16 @@ async fn host_can_reduce_permissions_mid_session() {
     let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
     let session = session.unwrap();
     let started = wait_for(&mut host.events, |e| {
-        matches!(e, HostEvent::SessionStarted { .. })
+        matches!(e, HostEvent::SessionStarted(_))
     })
     .await;
-    let HostEvent::SessionStarted { session_id, .. } = started else {
+    let HostEvent::SessionStarted(info) = started else {
         unreachable!()
     };
 
     assert!(
         host.service
-            .set_session_permissions(&session_id, PermissionSet::view_only())
+            .set_session_permissions(&info.session_id, PermissionSet::view_only())
     );
     wait_for(&mut out.events, |e| {
         matches!(e, ViewerEvent::PermissionsChanged { .. })
@@ -318,7 +318,7 @@ async fn files_upload_and_download_with_verification() {
     )
     .await;
 
-    let session_id = host.service.sessions()[0].session_id;
+    let session_id = host.service.sessions().remove(0).session_id;
     let back = cdrp_storage::open_outgoing_file(&received).await.unwrap();
     host.service
         .send_file(&session_id, back)
@@ -359,7 +359,7 @@ async fn stop_a_file(host_sends: bool, host_stops: bool) {
     let viewer = new_viewer();
     let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
     let session = session.unwrap();
-    let session_id = host.service.sessions()[0].session_id;
+    let session_id = host.service.sessions().remove(0).session_id;
 
     let sending = {
         let (service, session) = (host.service.clone(), session.clone());
