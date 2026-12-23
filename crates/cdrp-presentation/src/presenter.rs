@@ -63,7 +63,12 @@ impl Presenter {
     }
 
     pub fn look(&self) -> Look {
-        Look::from(&self.brand)
+        let look = Look::from(&self.brand);
+        Look {
+            // Apple does not allow an app that lets others control an iPhone.
+            can_be_seen: look.can_be_seen && self.here != Platform::Ios,
+            ..look
+        }
     }
 
     pub fn words(&self) -> Words {
@@ -191,5 +196,30 @@ impl Presenter {
 
     pub fn stopped_by_android_notice(&self) -> Notice {
         Notice::stopped_by_android(&self.brand)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::time::LocalTime;
+
+    struct NoClock;
+
+    impl LocalClock for NoClock {
+        fn now(&self) -> u64 {
+            0
+        }
+        fn local(&self, _: u64) -> LocalTime {
+            unreachable!("no time is shown here")
+        }
+    }
+
+    #[test]
+    fn an_iphone_can_connect_to_others_but_not_be_seen() {
+        let look = |here| Presenter::new(Brand::default(), here, Arc::new(NoClock)).look();
+        assert!(look(Platform::Ios).can_connect);
+        assert!(!look(Platform::Ios).can_be_seen);
+        assert!(look(Platform::Android).can_be_seen);
     }
 }

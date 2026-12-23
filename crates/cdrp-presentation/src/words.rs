@@ -398,8 +398,10 @@ impl Words {
             may_clipboard: "Share the clipboard".to_owned(),
             may_files: "Send and receive files".to_owned(),
             not_saved: "This could not be saved. Try again.".to_owned(),
-            nothing_found:
-                "No saved device matches. Press Connect to use this as an ID or address.".to_owned(),
+            nothing_found: format!(
+                "No saved device matches. {} Connect to use this as an ID or address.",
+                if on_a_phone { "Tap" } else { "Press" }
+            ),
             several_found: "Several devices have this name. Choose one.".to_owned(),
             no_network: "No network".to_owned(),
         }
@@ -484,6 +486,22 @@ mod tests {
             "With it they only see this screen"
         );
         assert_eq!(password_rights(see, false), "None is set yet");
+    }
+
+    #[test]
+    fn on_a_phone_people_tap() {
+        let words = |here| Words::new(&Brand::default(), here);
+        assert!(
+            words(Platform::Android)
+                .nothing_found
+                .contains("Tap Connect")
+        );
+        assert!(
+            words(Platform::Linux)
+                .nothing_found
+                .contains("Press Connect")
+        );
+        assert_eq!(words(Platform::Ios).may_control, "Tap and type here");
     }
 
     #[test]

@@ -27,8 +27,7 @@ pub enum Connection {
     Cancelled,
 }
 
-/// A session with another device, controlled from Kotlin or Swift. `CrossDeskCore.disconnect`
-/// ends it.
+/// A session with another device, controlled from Kotlin or Swift.
 #[derive(Debug, uniffi::Object)]
 pub struct RemoteSession {
     connected: Connected,
@@ -51,8 +50,19 @@ impl RemoteSession {
         }
     }
 
+    /// "418 902": the other device shows the same code.
+    pub fn code(&self) -> String {
+        self.connected.session.short_auth_code().to_owned()
+    }
+
     pub fn is_active(&self) -> bool {
         self.connected.session.is_active()
+    }
+
+    /// Ends the session, and its screen hears `SessionNews.Ended` with what to show then. To leave
+    /// that screen without a word, there is `CrossDeskCore.disconnect`.
+    pub fn end(&self) {
+        self.connected.session.disconnect();
     }
 
     /// Returns `false` when the event was dropped (not allowed or session closed).

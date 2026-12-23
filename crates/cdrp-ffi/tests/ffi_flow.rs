@@ -215,7 +215,8 @@ fn someone_is_let_in_after_a_question() {
             always: true,
         };
         host.core.answer(ask.id, answer);
-        started(connecting.join().unwrap());
+        let session = started(connecting.join().unwrap());
+        assert_eq!(session.code(), ask.code);
         match screen.news().first() {
             Some(SessionNews::Waiting(note)) => assert_eq!(note.code, Some(ask.code)),
             other => panic!("{other:?}"),
@@ -226,6 +227,26 @@ fn someone_is_let_in_after_a_question() {
     assert_eq!(trusted.name, "iPad");
     host.core.make_ask(trusted.id).unwrap();
     wait_until(|| screen.ended() == Some(NoteKind::Removed));
+}
+
+#[test]
+fn who_ends_a_session_hears_how_long_it_was() {
+    let host = Phone::new("Pixel");
+    let viewer = Phone::new("iPad");
+    let port = host.share(Access::OnlyPassword);
+    let screen = Arc::new(Watching::default());
+    let session = started(viewer.connect(port, Some(PASSWORD), &screen));
+
+    session.end();
+    wait_until(|| screen.ended() == Some(NoteKind::EndedHere));
+    match screen.news().last() {
+        Some(SessionNews::Ended(note)) => {
+            assert!(note.text.starts_with("You were connected to Pixel for"));
+        }
+        other => panic!("{other:?}"),
+    }
+    wait_until(|| host.overview().people.persons.is_empty());
+    assert!(!session.is_active());
 }
 
 #[test]
