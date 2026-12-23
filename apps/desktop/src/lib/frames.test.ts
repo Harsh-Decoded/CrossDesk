@@ -31,6 +31,10 @@ describe("parseFrame", () => {
     expect(parseFrame(message(1, 2, 2, [1, 2, 3]))).toBeNull();
     expect(parseFrame(message(1, 1, 1, [1, 2, 3, 4]))?.kind).toBe("rgba");
   });
+
+  it("knows a frame that could not be decoded", () => {
+    expect(parseFrame(message(2, 1920, 1080, []))?.kind).toBe("broken");
+  });
 });
 
 describe("codecFromAnnexB", () => {

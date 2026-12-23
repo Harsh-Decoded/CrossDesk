@@ -326,10 +326,12 @@ impl Broadcast {
         while let Some(wishes) = self.wishes()? {
             let (fps, kbps) = (wishes.settings.max_fps(), wishes.settings.bitrate_kbps());
             match running {
-                Some((monitor_id, settings)) if monitor_id == wishes.monitor_id => {
-                    if settings != wishes.settings {
-                        self.source.update_settings(fps, kbps);
-                    }
+                Some(same) if same == (wishes.monitor_id, wishes.settings) => {}
+                // An encoder can change its data rate while it runs, but not its frame rate.
+                Some((monitor_id, settings))
+                    if monitor_id == wishes.monitor_id && settings.max_fps() == fps =>
+                {
+                    self.source.update_settings(fps, kbps);
                 }
                 _ => self
                     .source
@@ -729,7 +731,8 @@ mod tests {
         smooth
             .update_settings(VideoSettings::clamped(30, 8_000))
             .unwrap();
-        eventually(|| rig.phone.calls().contains(&Call::Settings(30, 20_000)));
+        // Another frame rate needs a new start.
+        eventually(|| rig.phone.calls().contains(&Call::Start(0, 30, 20_000)));
         sharp.stop();
         eventually(|| rig.phone.calls().contains(&Call::Settings(30, 8_000)));
     }
