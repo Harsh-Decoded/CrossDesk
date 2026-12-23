@@ -34,6 +34,7 @@ struct LivePage: View {
         }
         .statusBarHidden(isSideways)
         .persistentSystemOverlays(.hidden)
+        .keepsScreenOn(hasPicture: live.pictureSize != nil)
         .onAppear { announce("\(live.remote.name). \(live.codeText)") }
         // Says when the person there takes control away or gives it back.
         .onChange(of: live.codeText) { announce($0) }
