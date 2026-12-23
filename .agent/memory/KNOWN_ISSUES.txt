@@ -24,6 +24,7 @@ KI-22 | On Linux, SIGTERM (signing out, shutting down) ends the app without a go
 KI-23 | "Lock" on Windows calls LockWorkStation, because Windows can ignore Win L from a program. Compiled, never run. | Unknown until somebody tries it on a real PC. | - | the owner's next test on Windows
 KI-24 | A phone has one finger for all visitors. If two of them hold the mouse button at the same time, their touches mix, and one can be lost. | A tap must be repeated. | One person at a time taps. | nobody
 KI-25 | Windows: when an update starts, the updater ends the app without a goodbye to those who are connected to this computer. | They notice after 30 s. | none | nobody (needs our own start of the installer)
+KI-27 | The smallest main window is 900 wide (CD-018). A display that is narrower has no room for it: an upright one of 1080 with 125 % scaling is 864 wide, a tablet of 1280 with 150 % is 853. | Close can be outside the display. | Maximise the window, for example with a double click on its title bar. | nobody (a smaller limit on such displays needs the owner's approval)
 
 RELEASE AND CI
 KI-09 | Auto-update and build attestations do not work while the repository is private, and auto-update finds nothing until a release is published. Installers are not signed for Windows. | No updates; SmartScreen warns. | Publish, and keep the repository or another server public. | Q-003, CD-012
@@ -38,7 +39,7 @@ KI-11 | See the list below. | Misleads readers. | This list. | CD-005
   - docs/QUALITY_GATES.md: "The repository is private". It is public since 2026-12-05, for now.
   - docs/ARCHITECTURE.md: calls cdrp-security and cdrp-discovery adapters that implement ports.
     They implement none; the application layer calls cdrp-security directly.
-  - docs/design/DESIGN.md section 7: names canvas version 1797944486-f4b5. The live number is newer
-    with the same content (compared on 2026-12-23). Always take it from get_artifact.
+  - docs/design/DESIGN.md section 7: the canvas can be newer than the version named there, because
+    several branches draw on it. Always take the number from get_artifact, and keep what is new.
   - Decision records are not edited (standard 20.2). ADR-013 says "not yet run on a real Windows
     PC": see DECISIONS_INDEX.txt. ADR-009 says KDE Plasma 6 works: untested, see KI-06.

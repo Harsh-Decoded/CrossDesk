@@ -20,8 +20,7 @@ USER FLOW AND SCREENS
   4. Keyboard focus: see "NOT PART OF THE QUESTION".
   5. Right click: no menu, except in text fields, where cut, copy and paste stay. On Windows the
      browser's own keys go too: F5 and Ctrl R (reload), Ctrl P (print), Ctrl S, Ctrl F.
-  Pictures: 1-title-bar.png, 2-wide-window.png, 3-smallest-window.png (made with the running app and
-  a few extra styles).
+  Pictures: docs/design/screens/desktop-window/ (made with the running app and a few extra styles).
 
 BUSINESS RULES
   - The red is the same in every company's brand, like amber for "connected": #C42B1C with white, the

@@ -142,3 +142,8 @@
 - While the desktop app starts, parts of its accessibility tree go away, and Atspi says "The application no longer exists" although the app runs. A check of the screen must look again then (3 of 60 starts on a busy computer).
 - A web view picks the colour of the focus ring by itself, and each one differently: near-white, black or blue (WebKitGTK). A style that sets only `outline-offset` leaves the colour to it. Set the whole `outline` with a colour of the ground it is on (`--ring` in app.css).
 - vitest gives an empty text for an imported style sheet, also with `?raw`, unless its config has `css: true`. A test of the styles then checks nothing.
+- GNOME opens a window maximised if it would cover more than about 80 % of the screen. On the small screen of the headless rig the app therefore starts maximised, and its button says "Restore".
+- `xdotool` clicks shorter than about 60 ms do not count as a double click on the title bar. That is the test, not the app.
+- `:hover` stays on when a click hides the window under the mouse (closing to the tray, minimising), and the button is still coloured when the window comes back. `blur` of the window comes after the hiding: forget the mouse there.
+- Tauri on Windows says "not maximised" while a maximised window is minimised. When it comes back, the page has its old size and gets no `resize`, but Tauri's `onResized` comes.
+- A focus ring outside an element (`outline-offset` above 0) is cut off when the Tab key scrolls, because the browser scrolls only to the element: give it `scroll-margin`.
