@@ -26,12 +26,13 @@ class SpecialKeys(
     /** Presses one key together with the held modifiers, then releases everything. */
     fun press(evdev: Int) {
         val combo = _held.value.map { it.evdev } + evdev
-        _held.value = emptySet()
-        pressTogether(combo)
+        letGo()
+        combo.forEach { send(FfiInputEvent.Key(it.toUInt(), true)) }
+        combo.asReversed().forEach { send(FfiInputEvent.Key(it.toUInt(), false)) }
     }
 
-    fun pressTogether(evdevs: List<Int>) {
-        evdevs.forEach { send(FfiInputEvent.Key(it.toUInt(), true)) }
-        evdevs.asReversed().forEach { send(FfiInputEvent.Key(it.toUInt(), false)) }
+    /** Nobody sees any more that they are held. */
+    fun letGo() {
+        _held.value = emptySet()
     }
 }

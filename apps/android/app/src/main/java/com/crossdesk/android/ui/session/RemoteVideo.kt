@@ -5,11 +5,12 @@ import android.view.Surface
 import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.crossdesk.android.viewer.H264Decoder
-import com.crossdesk.android.viewer.ViewerViewModel
+import com.crossdesk.android.viewer.LiveSession
 
 /**
  * The remote screen, decoded by the hardware decoder. A TextureView (not a SurfaceView)
@@ -17,21 +18,24 @@ import com.crossdesk.android.viewer.ViewerViewModel
  */
 @Composable
 fun RemoteVideo(
-    viewModel: ViewerViewModel,
+    session: LiveSession,
     modifier: Modifier,
 ) {
-    val holder = remember { DecoderHolder(viewModel) }
-    AndroidView(
-        modifier = modifier,
-        factory = { context -> TextureView(context).apply { surfaceTextureListener = holder } },
-    )
-    DisposableEffect(Unit) {
+    val holder = remember(session) { DecoderHolder(session) }
+    // A view belongs to one session: the next one gets its own.
+    key(session) {
+        AndroidView(
+            modifier = modifier,
+            factory = { context -> TextureView(context).apply { surfaceTextureListener = holder } },
+        )
+    }
+    DisposableEffect(holder) {
         onDispose { holder.release() }
     }
 }
 
 private class DecoderHolder(
-    private val viewModel: ViewerViewModel,
+    private val session: LiveSession,
 ) : TextureView.SurfaceTextureListener {
     private var decoder: H264Decoder? = null
     private var surface: Surface? = null
@@ -42,11 +46,11 @@ private class DecoderHolder(
         height: Int,
     ) {
         val output = Surface(texture)
-        val created = H264Decoder(output) { viewModel.requestKeyframe() }
+        val created = H264Decoder(output) { session.requestKeyframe() }
         surface = output
         decoder = created
-        viewModel.frameSink = created::decode
-        viewModel.requestKeyframe()
+        session.pictures.screen = created::decode
+        session.requestKeyframe()
     }
 
     override fun onSurfaceTextureSizeChanged(
@@ -62,9 +66,11 @@ private class DecoderHolder(
 
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
 
+    /** Called twice. The second time, a new view may already show the pictures. */
     fun release() {
-        viewModel.frameSink = null
-        decoder?.release()
+        val mine = decoder ?: return
+        session.pictures.screen = null
+        mine.release()
         decoder = null
         surface?.release()
         surface = null

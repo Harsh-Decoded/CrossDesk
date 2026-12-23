@@ -3,17 +3,10 @@ package com.crossdesk.android
 import android.app.Application
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Build
-import com.crossdesk.android.core.AndroidClipboard
-import uniffi.crossdesk_ffi.CrossDeskCore
 
-/** Owns the single CrossDesk core for the whole app process. */
+/** Starts the core once for the whole app. */
 class CrossDeskApplication : Application() {
-    val core: CrossDeskCore by lazy {
-        CrossDeskCore(filesDir.absolutePath, deviceName(), AndroidClipboard(this))
-    }
-
-    val preferences: AppPreferences by lazy { AppPreferences(this) }
+    val start: AppStart by lazy { startApp(this) }
 
     private var multicastLock: WifiManager.MulticastLock? = null
 
@@ -27,12 +20,11 @@ class CrossDeskApplication : Application() {
                 acquire()
             }
     }
-
-    private fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
 }
 
-val Context.crossDesk: CrossDeskCore
-    get() = (applicationContext as CrossDeskApplication).core
+val Context.appStart: AppStart
+    get() = (applicationContext as CrossDeskApplication).start
 
-val Context.appPreferences: AppPreferences
-    get() = (applicationContext as CrossDeskApplication).preferences
+/** Nothing, if the core could not start. */
+val Context.runningApp: RunningApp?
+    get() = (appStart as? AppStart.Ready)?.app

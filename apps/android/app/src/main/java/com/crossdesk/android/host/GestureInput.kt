@@ -2,10 +2,10 @@ package com.crossdesk.android.host
 
 import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
-import uniffi.crossdesk_ffi.FfiException
 import uniffi.crossdesk_ffi.FfiInputEvent
 import uniffi.crossdesk_ffi.FfiMouseButton
 import uniffi.crossdesk_ffi.InputSink
+import uniffi.crossdesk_ffi.PhoneException
 
 /**
  * Turns remote mouse and keyboard events into touch gestures:
@@ -24,7 +24,7 @@ class GestureInput : InputSink {
     ) {
         val service =
             RemoteControlService.instance
-                ?: throw FfiException.Failed("Remote control is off. Turn on CrossDesk in Accessibility settings.")
+                ?: throw PhoneException.Failed("The accessibility service is off.")
         val (width, height) = service.screenSize()
 
         fun pixel(point: Pair<Float, Float>) = point.first * width to point.second * height

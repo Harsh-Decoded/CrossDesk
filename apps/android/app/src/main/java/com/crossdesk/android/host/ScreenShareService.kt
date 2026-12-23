@@ -1,9 +1,5 @@
 package com.crossdesk.android.host
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -11,24 +7,38 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
-import com.crossdesk.android.MainActivity
-import com.crossdesk.android.R
-import com.crossdesk.android.crossDesk
-import uniffi.crossdesk_ffi.FfiException
-import uniffi.crossdesk_ffi.FfiHostSession
+import com.crossdesk.android.RunningApp
+import com.crossdesk.android.runningApp
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import uniffi.crossdesk_ffi.Ask
 import uniffi.crossdesk_ffi.FrameSource
 import uniffi.crossdesk_ffi.FrameSourceFactory
-import kotlin.concurrent.thread
+import uniffi.crossdesk_ffi.HostScreen
+import uniffi.crossdesk_ffi.Notice
+import uniffi.crossdesk_ffi.Person
 
 /**
- * Foreground service that shares the screen. Its notification stays visible for as long
- * as sharing is on and names everyone who is connected.
+ * Runs as long as others can reach this phone. Its notice says so all the time, and names who is
+ * connected.
  */
 class ScreenShareService : Service() {
+    private val scope = MainScope()
+    private lateinit var notices: ShareNotices
     private var projection: MediaProjection? = null
     private var encoder: ScreenEncoder? = null
+
+    private val stoppedByAndroid =
+        object : MediaProjection.Callback() {
+            override fun onStop() {
+                notices.showStoppedByAndroid()
+                stopSelf()
+            }
+        }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,58 +47,56 @@ class ScreenShareService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-        } else if (intent != null && projection == null) {
-            startSharing(intent)
+        val app = runningApp
+        when {
+            app == null || intent == null -> stopSelf()
+            intent.action == TURN_OFF -> app.access.turnOff()
+            intent.action == END_EVERYONE -> app.core.endEveryone()
+            else -> share(app, intent)
         }
         return START_NOT_STICKY
     }
 
-    private fun startSharing(intent: Intent) {
-        val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java) ?: return
-        createChannels()
+    private fun share(
+        app: RunningApp,
+        answer: Intent,
+    ) {
+        if (!::notices.isInitialized) {
+            notices = ShareNotices(this, app)
+            follow(app)
+        }
+        notices.removeStoppedByAndroid()
         // Android 14+: the service must be in the foreground before the projection is created.
-        startForeground(NOTIFICATION_ID, sharingNotification(emptyList()), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        val manager = getSystemService(MediaProjectionManager::class.java)
-        val mediaProjection = manager.getMediaProjection(intent.getIntExtra(EXTRA_RESULT_CODE, 0), data)
-        if (mediaProjection == null) {
+        val people = app.overviews.overview.value.people
+        startForeground(ShareNotices.LASTING_ID, notices.lasting(people), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        stopProjection()
+        val source = startProjection(answer)
+        if (source == null) {
+            app.access.refused()
             stopSelf()
             return
         }
-        mediaProjection.registerCallback(
-            object : MediaProjection.Callback() {
-                override fun onStop() = stopSelf()
-            },
-            null,
-        )
-        projection = mediaProjection
-        encoder = ScreenEncoder(mediaProjection, streamingSize())
-        startHosting()
+        app.access.start(SharingPorts(OneSource(source), GestureInput(), Requests(notices)))
     }
 
-    private fun startHosting() {
-        val core = crossDesk
-        val broker =
-            ConsentBroker(
-                onRequest = { request -> notifyRequest(request.viewer.name) },
-                onClosed = { getSystemService(NotificationManager::class.java).cancel(REQUEST_NOTIFICATION_ID) },
-            )
-        HostState.consent = broker
-        val factory =
-            object : FrameSourceFactory {
-                override fun create(): FrameSource {
-                    val active = encoder ?: throw FfiException.Failed("Screen sharing has stopped.")
-                    if (active.inUse) throw FfiException.Failed("This phone is already shared with another device.")
-                    return active
-                }
-            }
-        val listener = HostState.listener(core) { sessions -> updateNotification(sessions) }
-        thread(name = "crossdesk-start-hosting") {
-            runCatching {
-                core.startHosting(core.hostConfig(), factory, GestureInput(), broker, listener)
-                HostState.setSharing(true)
-            }.onFailure { stopSelf() }
+    private fun startProjection(answer: Intent): ScreenEncoder? {
+        val data = IntentCompat.getParcelableExtra(answer, EXTRA_DATA, Intent::class.java) ?: return null
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        val allowed = manager.getMediaProjection(answer.getIntExtra(EXTRA_RESULT_CODE, 0), data) ?: return null
+        // Android 14+: without a callback there is no picture.
+        allowed.registerCallback(stoppedByAndroid, null)
+        projection = allowed
+        return ScreenEncoder(allowed, streamingSize()).also { encoder = it }
+    }
+
+    /** Keeps the notices true. */
+    private fun follow(app: RunningApp) {
+        val overview = app.overviews.overview
+        scope.launch {
+            overview.map { it.people }.distinctUntilChanged().collect(notices::showLasting)
+        }
+        scope.launch {
+            overview.map { it.ask }.distinctUntilChanged().collect { ask -> if (ask == null) notices.removeRequest() }
         }
     }
 
@@ -101,84 +109,31 @@ class ScreenShareService : Service() {
         return ScreenSize(even(metrics.widthPixels * scale), even(metrics.heightPixels * scale), metrics.densityDpi)
     }
 
-    private fun createChannels() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_SHARING, getString(R.string.channel_sharing), NotificationManager.IMPORTANCE_LOW),
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_REQUESTS, getString(R.string.channel_requests), NotificationManager.IMPORTANCE_HIGH),
-        )
-    }
-
-    private fun openApp(): PendingIntent =
-        PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-
-    private fun sharingNotification(sessions: List<FfiHostSession>): Notification {
-        val stop =
-            PendingIntent.getService(
-                this,
-                1,
-                Intent(this, ScreenShareService::class.java).setAction(ACTION_STOP),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-        val title =
-            when (sessions.size) {
-                0 -> "Sharing is on"
-                1 -> "${sessions.first().viewer.name} can see your screen"
-                else -> "${sessions.size} people can see your screen"
-            }
-        return NotificationCompat
-            .Builder(this, CHANNEL_SHARING)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText("Others on your network can ask to connect.")
-            .setOngoing(true)
-            .setContentIntent(openApp())
-            .addAction(0, "Stop sharing", stop)
-            .build()
-    }
-
-    private fun updateNotification(sessions: List<FfiHostSession>) {
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, sharingNotification(sessions))
-    }
-
-    private fun notifyRequest(viewerName: String) {
-        val notification =
-            NotificationCompat
-                .Builder(this, CHANNEL_REQUESTS)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("$viewerName wants to connect")
-                .setContentText("Open CrossDesk to allow or decline.")
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_CALL)
-                .setAutoCancel(true)
-                .setFullScreenIntent(openApp(), true)
-                .setContentIntent(openApp())
-                .build()
-        getSystemService(NotificationManager::class.java).notify(REQUEST_NOTIFICATION_ID, notification)
+    private fun stopProjection() {
+        encoder?.close()
+        encoder = null
+        // It was not Android that stopped it.
+        projection?.unregisterCallback(stoppedByAndroid)
+        projection?.stop()
+        projection = null
     }
 
     override fun onDestroy() {
-        crossDesk.stopHosting()
-        HostState.setSharing(false)
-        HostState.consent = null
-        encoder?.close()
-        projection?.stop()
-        projection = null
+        scope.cancel()
+        runningApp?.core?.stopSharing()
+        stopProjection()
+        if (::notices.isInitialized) notices.removeRequest()
         super.onDestroy()
     }
 
     companion object {
-        const val EXTRA_RESULT_CODE = "result_code"
-        const val EXTRA_DATA = "data"
-        private const val ACTION_STOP = "com.crossdesk.android.STOP_SHARING"
-        private const val CHANNEL_SHARING = "sharing"
-        private const val CHANNEL_REQUESTS = "requests"
-        private const val NOTIFICATION_ID = 1
-        private const val REQUEST_NOTIFICATION_ID = 2
+        const val TURN_OFF = "com.crossdesk.android.TURN_OFF"
+        const val END_EVERYONE = "com.crossdesk.android.END_EVERYONE"
+        private const val EXTRA_RESULT_CODE = "result_code"
+        private const val EXTRA_DATA = "data"
         private const val MAX_EDGE = 1920
 
+        /** [resultCode] and [data] are Android's answer that the screen may be shared. */
         fun start(
             context: Context,
             resultCode: Int,
@@ -195,4 +150,27 @@ class ScreenShareService : Service() {
             context.stopService(Intent(context, ScreenShareService::class.java))
         }
     }
+}
+
+/** Everyone sees the same capture. The core starts it for the first one and stops it after the last. */
+private class OneSource(
+    private val source: ScreenEncoder,
+) : FrameSourceFactory {
+    override fun create(): FrameSource = source
+}
+
+/** Brings the question to someone who is in another app. The app itself shows it from the overview. */
+private class Requests(
+    private val notices: ShareNotices,
+) : HostScreen {
+    override fun someoneAsks(
+        ask: Ask,
+        notice: Notice,
+    ) = notices.showRequest(notice)
+
+    /** The lasting notice already says who is there. */
+    override fun connected(
+        person: Person,
+        notice: Notice,
+    ) = Unit
 }

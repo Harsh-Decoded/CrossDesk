@@ -6,6 +6,9 @@ import android.graphics.Path
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Accessibility service that performs remote taps, swipes and typing. Android allows
@@ -14,10 +17,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 class RemoteControlService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
+        _isOn.value = true
     }
 
     override fun onDestroy() {
         instance = null
+        _isOn.value = false
         super.onDestroy()
     }
 
@@ -68,5 +73,10 @@ class RemoteControlService : AccessibilityService() {
         @Volatile
         var instance: RemoteControlService? = null
             private set
+
+        private val _isOn = MutableStateFlow(false)
+
+        /** Follows the switch in Android's settings. */
+        val isOn: StateFlow<Boolean> = _isOn.asStateFlow()
     }
 }

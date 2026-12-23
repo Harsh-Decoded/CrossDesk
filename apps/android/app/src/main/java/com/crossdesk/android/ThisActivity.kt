@@ -1,0 +1,51 @@
+package com.crossdesk.android
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.crossdesk.android.ui.PhoneActions
+import com.crossdesk.android.ui.SystemBars
+
+/** Does for the pages what only Android can do. */
+class ThisActivity(
+    private val activity: Activity,
+) : PhoneActions {
+    override fun copy(text: String) {
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.app_name), text))
+    }
+
+    override fun openAccessibilitySettings() = open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+
+    /** The brand file may leave out "https://". */
+    override fun openWebPage(address: String) {
+        val page = if ("://" in address) address else "https://$address"
+        open(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+    }
+
+    private fun open(intent: Intent) {
+        try {
+            activity.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // A phone without a browser: there is nothing to open it with, and nothing to say.
+            return
+        }
+    }
+
+    override fun showBars(bars: SystemBars) {
+        val window = activity.window
+        with(WindowCompat.getInsetsController(window, window.decorView)) {
+            isAppearanceLightStatusBars = bars.isTopLight
+            isAppearanceLightNavigationBars = bars.isBottomLight
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (bars.areHidden) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}

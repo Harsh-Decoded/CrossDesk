@@ -31,7 +31,7 @@ Code is read far more often than it is written. Write for a new team member.
 ## Kotlin (Android)
 
 - ktlint and detekt (config in `apps/android/detekt.yml`).
-- Compose UI is stateless where possible; state lives in a ViewModel or `HostState`.
+- Compose UI is stateless where possible; state lives in small models (`AccessModel`, `SessionModel`, `Navigation`), which outlive the activity.
 - Long or blocking work never runs on the main thread.
 
 ## Swift (iOS)
