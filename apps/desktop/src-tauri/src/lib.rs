@@ -1,36 +1,37 @@
 //! CrossDesk desktop app (Windows and Linux).
 
-mod bridge;
 mod commands;
-mod dto;
 mod error;
+mod input;
+mod listeners;
 mod network;
+#[cfg(test)]
+mod samples;
+mod session_view;
+mod sign_in_access;
+mod start;
 mod state;
 mod tray;
+mod tray_icon;
 mod updates;
 mod watchdog;
 mod windows;
 
 use std::path::Path;
-use std::time::Duration;
 
 use cdrp_media::CodecLibrary;
 use tauri::{AppHandle, Manager, Window, WindowEvent};
-use tauri_plugin_notification::NotificationExt;
 
-use crate::error::CommandResult;
+use crate::commands::{main_window, session_window};
 use crate::state::AppState;
+use crate::updates::Updates;
 use crate::watchdog::Watchdog;
-use crate::windows::{MAIN_WINDOW, is_session_window, reveal_main_window};
+use crate::windows::{MAIN_WINDOW, reveal_main_window};
 
-/// Set to `1` to share a synthetic test pattern instead of the real screen.
-const TEST_PATTERN_ENV: &str = "CROSSDESK_TEST_PATTERN";
-/// Added by the system when CrossDesk starts at sign-in.
+/// Added by the system when the app starts at sign-in.
 const STARTED_AT_SIGN_IN_ARG: &str = "--minimized";
 /// `crossdesk-desktop --fetch-codec <folder>`: run by the installers.
 const FETCH_CODEC_ARG: &str = "--fetch-codec";
-/// About four seconds: the sign-in screen host needs about two to let go of the port.
-const HOSTING_ATTEMPTS_AT_LAUNCH: u32 = 5;
 
 /// Downloads Cisco's H.264 library into `folder` and exits. Never starts the app.
 fn fetch_codec(folder: &Path) -> ! {
@@ -43,65 +44,64 @@ fn fetch_codec(folder: &Path) -> ! {
     }
 }
 
-/// At sign-in on Windows the sign-in screen host may hold the port a moment longer while it
-/// ends its sessions (ADR-013), so a failed start is tried again for a few seconds there.
-fn start_hosting_at_launch(state: &AppState) -> CommandResult<()> {
-    let attempts = if cfg!(target_os = "windows") {
-        HOSTING_ATTEMPTS_AT_LAUNCH
-    } else {
-        1
-    };
-    let mut started = state.start_hosting();
-    for _ in 1..attempts {
-        if started.is_ok() {
-            break;
-        }
-        std::thread::sleep(Duration::from_secs(1));
-        started = state.start_hosting();
-    }
-    started
-}
+fn setup(app: &AppHandle) -> tauri::Result<()> {
+    let presenter = start::presenter();
+    let company = presenter.brand().name.clone();
+    app.manage(presenter.clone());
+    app.manage(Watchdog::start(app.clone()));
+    app.manage(Updates::default());
 
-/// Started at sign-in: stay in the tray, but say so, or it looks like nothing happened.
-fn start_in_background(app: &AppHandle) -> tauri::Result<()> {
+    let (changes, receiver) = listeners::changes();
+    let started_at_sign_in = std::env::args().any(|arg| arg == STARTED_AT_SIGN_IN_ARG);
+    let is_open = match AppState::open(app, presenter.clone(), changes.clone()) {
+        Ok(state) => {
+            app.manage(state);
+            tray::setup(app)?;
+            listeners::show_changes(app.clone(), receiver);
+            updates::look_every_day(app.clone(), changes);
+            if cfg!(target_os = "windows") {
+                state::wait_for_port(app);
+            }
+            true
+        }
+        // The window opens and says so.
+        Err(error) => {
+            tracing::error!(error, "the app could not start");
+            false
+        }
+    };
+
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        window.hide()?;
-    }
-    let shown = app
-        .notification()
-        .builder()
-        .title("CrossDesk is running")
-        .body("It started when you signed in. Open it from the tray icon.")
-        .show();
-    if let Err(error) = shown {
-        tracing::warn!(%error, "could not show the startup notice");
+        window.set_title(&company)?;
+        if is_open && started_at_sign_in {
+            listeners::show_notice(app, &presenter.running_notice());
+        } else {
+            window.show()?;
+        }
     }
     Ok(())
 }
 
 fn on_window_event(window: &Window, event: &WindowEvent) {
+    let app = window.app_handle();
+    // Not there if the app could not start. Then closing its window ends it.
+    let state = app.try_state::<AppState>();
     match event {
-        // Closing the main window keeps CrossDesk reachable from the tray.
-        WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
+        // Others can still connect while the main window is closed. The tray opens it again.
+        WindowEvent::CloseRequested { api, .. }
+            if window.label() == MAIN_WINDOW && state.is_some() =>
+        {
             api.prevent_close();
             let _ = window.hide();
         }
         WindowEvent::Destroyed => {
-            let app = window.app_handle();
             app.state::<std::sync::Arc<Watchdog>>()
                 .forget(window.label());
-            if is_session_window(window.label()) {
-                end_window_session(app, window.label());
+            if let Some(state) = state {
+                state.windows.close(window.label());
             }
         }
         _ => {}
-    }
-}
-
-fn end_window_session(app: &AppHandle, label: &str) {
-    let state = app.state::<AppState>();
-    if let Some(session_id) = state.session_windows.detach(label) {
-        state.disconnect_viewer(&session_id);
     }
 }
 
@@ -147,60 +147,46 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
-            let test_pattern = std::env::var(TEST_PATTERN_ENV).is_ok_and(|v| v == "1");
-            let state = AppState::initialize(app.handle(), test_pattern)?;
-            if state.settings().hosting_enabled
-                && let Err(error) = start_hosting_at_launch(&state)
-            {
-                tracing::warn!(%error, "hosting did not start");
-            }
-            app.manage(state);
-            app.manage(Watchdog::start(app.handle().clone()));
-            tray::setup(app.handle())?;
-            if std::env::args().any(|arg| arg == STARTED_AT_SIGN_IN_ARG) {
-                start_in_background(app.handle())?;
-            }
-            Ok(())
-        })
+        .setup(|app| Ok(setup(app.handle())?))
         .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
-            commands::get_overview,
-            commands::get_settings,
-            commands::save_settings,
-            commands::set_unattended_password,
-            commands::clear_unattended_password,
-            commands::set_hosting,
-            commands::list_nearby,
-            commands::list_saved_hosts,
-            commands::forget_saved_host,
-            commands::open_session,
-            commands::session_target,
-            commands::connect,
-            commands::send_input,
-            commands::set_quality,
-            commands::select_monitor,
-            commands::request_keyframe,
-            commands::set_clipboard_sync,
-            commands::disconnect,
-            commands::send_file_to_host,
-            commands::host_sessions,
-            commands::end_host_session,
-            commands::end_all_host_sessions,
-            commands::set_host_session_permissions,
-            commands::send_file_to_viewer,
-            commands::answer_consent,
-            commands::trusted_devices,
-            commands::revoke_device,
-            commands::audit_log,
+            start::get_start,
+            start::get_font,
             commands::ui_heartbeat,
+            commands::show_file,
+            commands::close_file,
+            main_window::get_overview,
+            main_window::open_session,
+            main_window::forget_device,
+            main_window::make_ask,
+            main_window::answer_ask,
+            main_window::allow_person,
+            main_window::end_person,
+            main_window::end_everyone,
+            main_window::send_file_to_person,
+            main_window::stop_file,
+            main_window::check_password,
+            main_window::set_access,
+            main_window::change_setting,
+            main_window::open_privacy,
+            session_window::session_target,
+            session_window::connect,
+            session_window::disconnect,
+            session_window::send_input,
+            session_window::press_keys,
+            session_window::set_quality,
+            session_window::select_screen,
+            session_window::request_keyframe,
+            session_window::share_clipboard,
+            session_window::send_file_to_device,
+            session_window::stop_session_file,
             updates::check_for_update,
             updates::install_update,
         ])
         .run(tauri::generate_context!());
 
     if let Err(error) = result {
-        tracing::error!(%error, "CrossDesk failed to start");
+        tracing::error!(%error, "the app failed to start");
         std::process::exit(1);
     }
 }

@@ -1,26 +1,25 @@
+use cdrp_app::AppError;
 use serde::Serialize;
-use thiserror::Error;
 
-/// Errors returned to the UI. Messages are written for the person using the app.
-#[derive(Debug, Error)]
-pub enum CommandError {
-    #[error("{0}")]
-    Invalid(String),
-    #[error("{0}")]
-    Failed(String),
-    #[error("That session is no longer active.")]
-    NoSession,
-}
+/// A problem that a screen shows, in words for the person using the app.
+#[derive(Debug, Serialize)]
+pub struct CommandError(String);
 
 impl CommandError {
-    pub fn failed(error: impl std::fmt::Display) -> Self {
-        Self::Failed(error.to_string())
+    pub fn new(message: &str) -> Self {
+        Self(message.to_owned())
+    }
+
+    /// The details go to the log, because they are not written for the person.
+    pub fn failed(message: &str, error: impl std::fmt::Display) -> Self {
+        tracing::warn!(%error, message);
+        Self::new(message)
     }
 }
 
-impl Serialize for CommandError {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+impl From<AppError> for CommandError {
+    fn from(error: AppError) -> Self {
+        Self(error.to_string())
     }
 }
 
