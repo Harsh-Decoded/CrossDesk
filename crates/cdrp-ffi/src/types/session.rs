@@ -43,6 +43,8 @@ pub struct Note {
 #[uniffi::remote(Enum)]
 pub enum NoteKind {
     Connecting,
+    /// This device cannot turn the video of the other one into a picture.
+    NoDecoder,
     /// Someone at the other device is being asked.
     Waiting,
     NoAnswer,

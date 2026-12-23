@@ -12,6 +12,8 @@ use crate::time::long_duration;
 #[serde(rename_all = "camelCase")]
 pub enum NoteKind {
     Connecting,
+    /// This device cannot turn the video of the other one into a picture.
+    NoDecoder,
     /// Someone at the other device is being asked.
     Waiting,
     NoAnswer,
@@ -144,6 +146,17 @@ impl NoteKind {
                 ..say(
                     format!("Connecting to {name}"),
                     "Finding it and checking that it is the right device.".to_owned(),
+                )
+            },
+            Self::NoDecoder => Note {
+                again: some("Try again"),
+                is_there: false,
+                ..say(
+                    "The picture cannot be shown".to_owned(),
+                    format!(
+                        "The video part of {company} is missing on this {here}. Connect it to the \
+                         internet once, then try again."
+                    ),
                 )
             },
             Self::Waiting => Note {
@@ -397,6 +410,19 @@ mod tests {
         assert_eq!(note.title, "Front desk PC cannot be reached");
         assert!(note.text.contains("Oakfen Health runs there"));
         assert_eq!(note.again.as_deref(), Some("Try again"));
+    }
+
+    #[test]
+    fn a_missing_decoder_says_how_to_get_it() {
+        let note = NoteKind::NoDecoder.note(NAMES, None);
+        assert_eq!(note.title, "The picture cannot be shown");
+        assert_eq!(
+            note.text,
+            "The video part of Oakfen Health is missing on this computer. Connect it to the \
+             internet once, then try again."
+        );
+        assert_eq!(note.again.as_deref(), Some("Try again"));
+        assert_eq!(note.close, "Close");
     }
 
     #[test]
