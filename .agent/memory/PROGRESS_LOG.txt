@@ -5,6 +5,20 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-018
+DONE: All five points of the owner's list "Minor" were checked in the real Linux app and in a browser.
+  Point 4, the focus colour, is fixed on the desktop: the ring has the text colour of its ground, and
+  a test measures it in every example brand. Seen in Chromium and in WebKitGTK. In the code of the
+  phone apps nothing draws it black.
+IN PROGRESS: Points 1, 2, 3 and 5 are described with pictures, nothing of them is built.
+NEXT STEP: After the answer to Q-012: design source, colour roles, app, tests, canvas, DESIGN.md, then
+  a code review and one pull request against main.
+BLOCKERS / WAITING ON: Q-012
+DECISIONS MADE: none
+NOTES: Black in dark mode was not seen here, because there is no Windows. Seen were black on the dark
+  frame of two brands in light mode, and blue in WebKitGTK. The cause is the same for all of them.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004
 DONE: The owner started the Release workflow for 1.4.0 (run 51374467468, from 84764db). The draft has
   the same 12 files as 1.3.2. Checked in the container: version, update signatures, the Android key
