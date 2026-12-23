@@ -1,11 +1,13 @@
-import Foundation
+import dnssd
 import Network
+import UIKit
 
 /// Finds CrossDesk devices on the local network with Bonjour (`_cdrp._udp`) and tells the core.
 @MainActor
 final class NearbyBrowser {
     private let onFound: (Announcement) -> Void
     private let onLost: (String) -> Void
+    private let onRefused: (Bool) -> Void
     private var browser: NWBrowser?
     /// The devices that were told to the core, by the name of their service.
     private var known: Set<String> = []
@@ -16,9 +18,14 @@ final class NearbyBrowser {
     private var isSettled = false
     private static let settling: TimeInterval = 3
 
-    init(onFound: @escaping (Announcement) -> Void, onLost: @escaping (String) -> Void) {
+    /// `onRefused` hears whether iOS keeps the app from looking.
+    init(
+        onFound: @escaping (Announcement) -> Void, onLost: @escaping (String) -> Void,
+        onRefused: @escaping (Bool) -> Void
+    ) {
         self.onFound = onFound
         self.onLost = onLost
+        self.onRefused = onRefused
     }
 
     /// Looks around. After a while in the background iOS has ended the search, so the app starts
@@ -28,6 +35,12 @@ final class NearbyBrowser {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_cdrp._udp", domain: nil), using: .udp)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             MainActor.assumeIsolated { self?.update(results) }
+        }
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
+            MainActor.assumeIsolated {
+                guard let self, let browser, self.browser === browser else { return }
+                self.hear(state)
+            }
         }
         browser.start(queue: .main)
         self.browser = browser
@@ -45,6 +58,24 @@ final class NearbyBrowser {
         seen = [:]
         resolving.values.forEach { $0.cancel() }
         resolving = [:]
+    }
+
+    private func hear(_ state: NWBrowser.State) {
+        let isInFront = UIApplication.shared.applicationState == .active
+        if let isRefused = Self.isRefused(state, isInFront: isInFront) { onRefused(isRefused) }
+    }
+
+    /// iOS cannot be asked for the permission, but a search tells. Nil if this state does not.
+    static func isRefused(_ state: NWBrowser.State, isInFront: Bool) -> Bool? {
+        switch state {
+        case .ready:
+            return false
+        case .waiting(.dns(let code)) where Int(code) == kDNSServiceErr_PolicyDenied:
+            // While its question is in front of the app, iOS refuses as well. That is no answer yet.
+            return isInFront ? true : nil
+        default:
+            return nil
+        }
     }
 
     private func update(_ results: Set<NWBrowser.Result>) {

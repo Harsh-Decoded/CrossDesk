@@ -47,6 +47,26 @@ struct RowWords: View {
     }
 }
 
+/// A row that leaves the app.
+struct LinkRow: View {
+    let title: String
+    let destination: URL
+    @Environment(\.style) private var style
+
+    var body: some View {
+        Link(destination: destination) {
+            Row {
+                RowWords(title: title)
+                Icon(name: .right, size: 18, stroke: 1.6)
+                    .foregroundColor(style.color(\.muted))
+                    .padding(.leading, -6)
+                    .padding(.trailing, -4)
+            }
+        }
+        .buttonStyle(Pressable())
+    }
+}
+
 /// A fact at the end of a row.
 struct RowValue: View {
     let text: String

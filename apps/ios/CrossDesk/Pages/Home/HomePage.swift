@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The first page: the field to reach a device, and the devices that are known.
 struct HomePage: View {
@@ -52,10 +53,13 @@ struct HomePage: View {
             ProblemLine(text: problem).padding(.horizontal, 16)
         }
         if !model.search.sameName.isEmpty { PageNote(text: words.severalFound) }
+        if model.isNetworkRefused { NetworkRefused(notice: model.design.networkRefused) }
         if !near.isEmpty { group("On your network", near) }
         if !saved.isEmpty { group("Saved", saved) }
         if isTyped && near.isEmpty && saved.isEmpty { PageNote(text: words.nothingFound) }
-        if !isTyped && !(list.near + list.saved).contains(where: \.saved) { PageNote(text: Self.firstStart) }
+        let isFirstStart = !(list.near + list.saved).contains(where: \.saved)
+        // Nobody shows up by themselves as long as iOS refuses.
+        if !isTyped && isFirstStart && !model.isNetworkRefused { PageNote(text: Self.firstStart) }
     }
 
     private func group(_ title: String, _ devices: [Device]) -> some View {
@@ -68,6 +72,20 @@ struct HomePage: View {
             .padding(.vertical, 4)
             .background(style.color(\.card))
             .clipShape(RoundedRectangle(cornerRadius: style.round))
+        }
+    }
+}
+
+/// Only the person can allow the local network, in the settings of the phone.
+private struct NetworkRefused: View {
+    let notice: Notice
+
+    var body: some View {
+        Rows {
+            Row { RowWords(title: notice.title, hint: notice.text) }
+            if let action = notice.action, let settings = URL(string: UIApplication.openSettingsURLString) {
+                LinkRow(title: action, destination: settings)
+            }
         }
     }
 }

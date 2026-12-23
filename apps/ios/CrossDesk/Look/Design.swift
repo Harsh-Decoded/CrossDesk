@@ -6,12 +6,16 @@ struct Design {
     let words: Words
     let logo: [LogoShape]
     let fonts: BrandFonts
+    /// Shown as long as iOS does not let the app look for devices.
+    let networkRefused: Notice
 
-    init(_ appearance: Appearance) {
+    /// `device` is what the person calls it: "iPhone" or "iPad".
+    init(_ appearance: Appearance, device: String = "iPhone") {
         look = appearance.look()
         words = appearance.words()
         logo = appearance.logoShapes()
         fonts = BrandFonts(files: appearance.fonts(), text: look.font, heading: look.headingFont)
+        networkRefused = appearance.networkRefusedNotice(device: device)
     }
 }
 

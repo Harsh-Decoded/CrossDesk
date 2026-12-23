@@ -8,7 +8,7 @@ enum Startup {
 
     static func load() -> Startup {
         let appearance = Appearance(files: BrandFolder(), clock: SystemClock())
-        let design = Design(appearance)
+        let design = Design(appearance, device: UIDevice.current.model)
         let pasteboard = PasteboardBridge()
         let events = CoreEvents()
         do {
@@ -19,7 +19,9 @@ enum Startup {
                 downloadFolder: folders.received.path
             )
             let model = AppModel(core: core, design: design, pasteboard: pasteboard, events: events)
-            let browser = NearbyBrowser(onFound: core.found, onLost: core.lost)
+            let browser = NearbyBrowser(
+                onFound: core.found, onLost: core.lost, onRefused: { [weak model] in model?.isNetworkRefused = $0 }
+            )
             return .ready(model, browser)
         } catch {
             return .failed(design, appearance.cannotStart())

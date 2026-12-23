@@ -110,6 +110,7 @@ Run on real machines with the release build.
 
 **iOS 16 and latest**
 - [ ] Local network permission prompt, Bonjour discovery
+- [ ] Refuse the local network: once iOS has its answer, not before, the home page says "This iPhone may not look for others" (on an iPad "This iPad …"). "Open settings" opens the page of the app; allow it there and come back: the line is gone and devices appear
 - [ ] Viewer: video, gestures, keyboard, iPad hardware keyboard
 - [ ] The pages on a small iPhone, a large iPhone and an iPad: upright, sideways, dark, with the largest text; VoiceOver reads them and says when control is taken away
 - [ ] Copy text elsewhere, then use the app: iOS asks to paste only while a session shares the clipboard

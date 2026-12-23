@@ -14,6 +14,8 @@ final class AppModel: ObservableObject {
     @Published var search = DeviceSearch()
     /// The connection being made, the screen of the other device, or how it ended.
     @Published private(set) var session: SessionModel?
+    /// iOS does not let the app look for devices on the network.
+    @Published var isNetworkRefused = false
     @Published private var page = Page.home
 
     let design: Design
