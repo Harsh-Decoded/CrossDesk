@@ -36,11 +36,10 @@ WHERE IT STANDS
   - The signing secrets (updater key, Android keystore) are set in GitHub. Do not make new keys:
     without the old update key, installed apps can never update again.
   - A new design is approved (2026-12-22) but must not be built yet: docs/design/DESIGN.md.
-  - Repository: github.com/Harsh-Decoded/CrossDesk. The default branch is
-    claude/youthful-heisenberg-4i8do9 and has all the code; start new work from it and open
-    pull requests against it. main is one empty commit. Keep the branch
-    claude/quirky-planck-0896kr while the 1.0.0 draft exists: only it has that draft's commit
-    (52236fe). The repository is public only for as long as CI needs it.
+  - Repository: github.com/Harsh-Decoded/CrossDesk. main has all the code, the commits of all six
+    drafts included, and is the default branch (owner's decision, 2026-12-23). Start new work from
+    it and open pull requests against it. The default branch before was
+    claude/youthful-heisenberg-4i8do9. The repository is public only for as long as CI needs it.
 
 HOW TO RUN AND TEST
   Commands: instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt, section 3.

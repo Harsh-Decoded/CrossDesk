@@ -5,6 +5,18 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-003
+DONE: main brought up to the old default branch (231f77b) at the owner's request, as a plain
+  fast-forward: nothing overwritten, no branch deleted. main is now the default branch, and the
+  files that named the old one name main. No app code changed.
+IN PROGRESS: nothing
+NEXT STEP: CD-007: ask the owner Q-003, Q-005, Q-006 and Q-009.
+BLOCKERS / WAITING ON: the owner, for CD-001
+DECISIONS MADE: none with a number (Q-004)
+NOTES: This memory said that claude/quirky-planck-0896kr must be kept for the 1.0.0 draft. That was
+  wrong: main has the commits of all six drafts. A shallow clone hides that, see LESSONS.txt.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-008
 DONE: Agent instructions and memory moved from .claude/ to .agent/. The old progress file was split
   into PROJECT_CONTEXT, TASK_TRACKER, OPEN_QUESTIONS and KNOWN_ISSUES. AGENTS.md and CLAUDE.md in

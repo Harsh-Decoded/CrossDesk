@@ -114,10 +114,12 @@ Section index
 5. RELEASES AND BRANCHES
 
   - The owner starts tags and workflows in the Actions tab. Releases: GitHub -> Actions -> Release
-    -> Run workflow (it creates the tag). Release shows there only if the default branch has
-    release.yml. See docs/RELEASE_PROCESS.md.
-  - main was reset to one empty commit at the owner's request. The code lives on the default
-    branch, see memory/PROJECT_CONTEXT.txt. Ask before pushing to main.
+    -> Run workflow. It makes a draft; publishing the draft creates the tag. Release shows there
+    only if the default branch has release.yml. See docs/RELEASE_PROCESS.md.
+  - main has all the code and is the default branch (owner's decision, 2026-12-23). Start work from
+    main and open pull requests against it. Push to main directly only when the owner asks for it.
+  - Repository settings, such as the default branch, can only be changed by the owner on GitHub: a
+    cloud session gets 403 (2026-12-23).
 
 
 6. WHERE THINGS ARE
@@ -135,16 +137,15 @@ Section index
 
   Seen so far, not a full comparison. The questions are in memory/OPEN_QUESTIONS.txt.
 
-  Until the owner decides: work on a branch and open a pull request against the default branch;
-  write release notes into the table in docs/RELEASE_PROCESS.md; put decision records into
-  docs/adr/; ask before adding any dependency, MPL-2.0 included; leave rust-toolchain.toml as it
-  is.
+  Until the owner decides: work on a branch and open a pull request against main; write release
+  notes into the table in docs/RELEASE_PROCESS.md; put decision records into docs/adr/; ask before
+  adding any dependency, MPL-2.0 included; leave rust-toolchain.toml as it is.
 
   - Commits and pushes (15.7): the standard allows them only when the owner asks. In the cloud,
     work that is not pushed is lost with the container, and earlier sessions pushed on their own.
     Always ask before a merge.
   - Pull requests (15.1, 15.3, 15.4): until PR 28 (2026-12-22) sessions pushed straight to the
-    default branch. main is empty and unprotected instead of the releasable branch.
+    default branch. main has no branch protection yet (Q-009).
   - Pull request template and docs/DEFINITION_OF_DONE.md (15.3, 21.1): no risk level, brief,
     preview, rollback or memory.
   - CHANGELOG (15.5, 23.2): the release history is a table in docs/RELEASE_PROCESS.md.

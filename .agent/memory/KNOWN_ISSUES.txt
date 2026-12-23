@@ -19,7 +19,6 @@ KI-10 | The SonarQube job is green without scanning: no SONAR_TOKEN is set, so s
 
 OUTDATED DOCUMENTS
 KI-11 | See the list below. | Misleads readers. | This list. | CD-005
-  - docs/CONTRIBUTING.md: "Branch from main". main is empty: use the default branch.
   - README.md: iPhone builds "go through TestFlight" (not set up), and the Releases page (nothing
     is published).
   - docs/SECURITY.md: the lock screen fix and connecting before sign-in "not yet" tested on a real
