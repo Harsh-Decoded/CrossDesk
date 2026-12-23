@@ -13,6 +13,8 @@ use crate::listeners::Changes;
 use crate::state::AppState;
 
 const LOOK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// After a look that got no answer. The network is often not there yet right after sign-in.
+const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 const NOT_INSTALLED: &str = "The update could not be installed. Try again later.";
 
 /// What is known about a newer version.
@@ -87,15 +89,27 @@ fn before_windows_installer(app: &AppHandle) {
 
 /// Looks for a newer version now and once a day. Nothing is installed without a click.
 pub fn look_every_day(app: AppHandle, changes: Changes) {
-    tauri::async_runtime::spawn(async move {
-        loop {
-            if let Err(error) = look(&app).await {
-                tracing::info!(%error, "no answer about updates");
-            }
-            let _ = changes.send(());
-            tokio::time::sleep(LOOK_EVERY).await;
+    let look_and_tell = async move || {
+        let answer = look(&app).await;
+        if let Err(error) = &answer {
+            tracing::info!(%error, "no answer about updates");
         }
-    });
+        let _ = changes.send(());
+        answer.is_ok()
+    };
+    tauri::async_runtime::spawn(keep_looking(look_and_tell));
+}
+
+/// `look` returns whether the update server answered.
+async fn keep_looking(look: impl AsyncFn() -> bool) {
+    loop {
+        let pause = if look().await {
+            LOOK_EVERY
+        } else {
+            LOOK_AGAIN_AFTER
+        };
+        tokio::time::sleep(pause).await;
+    }
 }
 
 /// Looks for a newer version now. The overview tells what was found.
@@ -134,6 +148,21 @@ mod tests {
         assert_eq!(updates.state(), UpdateState::UpToDate);
         updates.no_answer();
         assert_eq!(updates.state(), UpdateState::Unknown);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_an_answer_the_app_looks_again_after_an_hour() {
+        let start = tokio::time::Instant::now();
+        let looked_at = Mutex::new(Vec::new());
+        let answered_after_two_hours = async || {
+            let hours = start.elapsed().as_secs() / 3600;
+            looked_at.lock().unwrap().push(hours);
+            hours >= 2
+        };
+        let two_days = Duration::from_secs(48 * 3600);
+        let looking = tokio::time::timeout(two_days, keep_looking(answered_after_two_hours));
+        assert!(looking.await.is_err(), "it never stops looking");
+        assert_eq!(looked_at.into_inner().unwrap(), [0, 1, 2, 26]);
     }
 
     #[test]
