@@ -136,3 +136,5 @@
 - Win L from `SendInput` may be ignored by Windows. `LockWorkStation` is the documented way. Let the keys go before it: their release would only reach the lock screen.
 - `docs/design/check/clicks.js` has short time limits and fails on a busy computer. Run it alone before you look for a bug.
 - Do not start a trial merge or revert in the folder where tests are being built at that moment.
+- On Windows, 0.0.0.0:port can be opened although [::]:port is taken, also by a socket for both. A fallback to IPv4 must look at the reason first, or "the port is taken" is never noticed.
+- A host name often has an IPv6 address first and an IPv4 one after it (localhost on GitHub's computers, not in this container). Compare a saved device with all of them. To try it here: a name with 127.0.0.1 and 127.0.0.2 in /etc/hosts.
