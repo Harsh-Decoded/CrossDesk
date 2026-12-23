@@ -11,9 +11,10 @@ Q-002 | 2026-12-22 | Move the agent memory to .agent/, as the engineering standa
 Q-004 | - | When does the code go into main? (Not asked: the owner decided it.) | with the first release / later | answered | Now, and main becomes the default branch. | 2026-12-23 | CD-003
 Q-008 | 2026-12-23 | Merge PR 29, the move of the agent memory? | merge when checks are green / wait for a review | answered | Merge when checks are green. | 2026-12-23 | PR 29
 Q-007 | - | Is the approval of the whole design canvas enough for section 17.0, or does each screen need its own approval? (Not asked: the owner asked to build the approved design.) | enough, with one brief per feature / one approval per screen | answered | Enough. | 2026-12-23 | CD-004
+Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps cannot do today (briefs/CD-004_NEW_DESIGN.txt)? | build all of it / only the new look first | answered | build all of it | 2026-12-23 | the brief
 
 WAITING FOR AN ANSWER
-Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps cannot do today (briefs/CD-004_NEW_DESIGN.txt)? | build all of it / only the new look first | answered | build all of it | 2026-12-23 | the brief
+nothing
 
 NOT ASKED YET
 Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.

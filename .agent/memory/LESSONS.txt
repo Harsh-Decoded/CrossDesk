@@ -97,3 +97,12 @@
 - A clipboard may only be read while a session shares it: iOS can ask the person each time, and newer Android versions show a notice.
 - Swift: a closure that is handed to the core must hold the session weakly. The core keeps the closure, so otherwise no session is ever freed.
 - JetBrains Compose for the desktop JVM can also replay touches, so gestures of the Android app can be tested without a phone.
+- The rows under a mouse must not move between the two clicks of a double click: a single click that emptied the search field made the second click hit another device.
+- A question can open under a mouse or a finger that is on its way to something else. `AskDialog.tsx` and `AskSheet.kt` ignore answers in the first half second; scripts that press "Allow" must wait for that.
+- Show a change (a theme, a tray icon) only after it was saved or drawn. Remembering it first hides that it failed, and it is never tried again.
+- Native menus read "&" as a shortcut mark. Every label of the tray passes through `label()` in `tray.rs`, which doubles it. A brand or a device name can hold one.
+- "Nothing found" and "never looked" are different answers. The update row said "up to date" before it had asked the server.
+- `tokio::task::spawn_blocking` is never aborted. Work that must happen at the end (letting held keys go) belongs in the blocking worker, not in the async task that can be dropped.
+- Test ports: parallel test processes need ranges that do not overlap, below 32768. A test that looks at a session must keep the `Connected` value, because dropping it ends the session.
+- A worktree of a workflow can start at main instead of the task branch: tell the agent to move its empty branch to the newest state first.
+- Gradle's incremental build gave "Unresolved reference" for files that exist after the source folder had moved. Delete `build/` before you believe such errors.

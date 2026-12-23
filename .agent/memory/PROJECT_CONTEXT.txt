@@ -16,7 +16,8 @@ OWNER'S DECISIONS ABOUT THE PRODUCT (full text: instructions/ORIGINAL_PROMPT.txt
   - No relay for use over the internet before it is needed.
 
 STACK
-  Core      Rust workspace in crates/, one core for every app
+  Core      Rust workspace in crates/, one core for every app. cdrp-presentation decides what a
+            screen says and its colours, cdrp-app what all apps do above the use cases (ADR-015)
   Protocol  CDRP: protobuf messages over QUIC (docs/CDRP_PROTOCOL_SPEC.md)
   Desktop   Tauri 2 + React, apps/desktop
   Android   Kotlin + Compose, apps/android, uses the core through UniFFI (cdrp-ffi)
@@ -29,13 +30,15 @@ WHERE IT STANDS
   - Version in the files: 1.3.2. The Windows, Linux, Android and iOS (viewer) apps are built.
   - Nothing is published: 1.0.0 to 1.3.2 are six draft releases on GitHub. iOS is in none of them.
   - The 1.3.2 draft waits for the owner's test. It was built from 32d6941, before the Dependabot
-    updates of 2026-12-22; the app code has not changed since.
+    updates of 2026-12-22 and before the new design. A test of it says nothing about the new screens.
   - Tested by the owner on real devices: 1.2.0 on Windows 10 with Android, and Wayland on Ubuntu;
     1.3.0 lock screen, UAC prompt and connecting before sign-in; 1.3.1 uninstall with the tick box
     on Windows and apt purge on Ubuntu.
   - The signing secrets (updater key, Android keystore) are set in GitHub. Do not make new keys:
     without the old update key, installed apps can never update again.
-  - A new design is approved (2026-12-22) but must not be built yet: docs/design/DESIGN.md.
+  - The approved design (2026-12-22, docs/design/DESIGN.md) is built in all apps since 2026-12-23
+    (CD-004). It is in no release yet; the next one is planned as 1.4.0. Another company's brand is
+    a folder with a brand.json: docs/brands/.
   - Repository: github.com/Harsh-Decoded/CrossDesk. main has all the code, the commits of all six
     drafts included, and is the default branch (owner's decision, 2026-12-23). Start new work from
     it and open pull requests against it. The default branch before was
