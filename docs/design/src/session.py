@@ -111,6 +111,15 @@ def toolbar():
         "isPhone",
         tool("Back", "back") + tool("Home", "home") + tool("Recent", "recent") + phone_menu,
     ) + when("isComputer", keys_menu, shown=True)
+    no_sound = (
+        '<p title="{{ host.name }} has no sound output" style="margin: 0; display: flex; '
+        'align-items: center; gap: 7px; padding: 4px 8px">' + icon("sound-off") + "No sound</p>"
+    )
+    sound = when(
+        "canHear",
+        tool("Sound", "sound", "flipSound", pressed="sound", ground="soundBg"),
+        shown=True,
+    ) + when("silent", no_sound)
     share = tool(
         "Clipboard", "clipboard", "flipClipboard", pressed="clipboard", ground="clipboardBg"
     ) + tool("Send a file", "file")
@@ -123,6 +132,7 @@ def toolbar():
         + when("viewOnly", view_only)
         + when("mayControl", control, shown=True)
         + view_menu
+        + sound
         + when("mayShare", share, shown=True)
         + when("windowed", tool("Full screen", "full", "goFull"), shown=True)
         + when("full", full)

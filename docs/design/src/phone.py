@@ -399,7 +399,7 @@ def computer():
 def visitor():
     rights = rows(
         row(words("See this screen"), value("Always")),
-        each("visitor.rights", "r", switch("r", big=True), count=2),
+        each("visitor.rights", "r", switch("r", big=True), count=3),
     )
     return page(
         "isVisitor",
@@ -495,9 +495,31 @@ def settings():
             link_row("goActivity", words("Activity")),
         ),
     )
+    no_sound = when(
+        "soundRefused",
+        '<div role="alert">'
+        + row(
+            icon("warning", 24, "{{ c.danger }}", 1.6),
+            words(
+                "Android did not allow it",
+                "Allow “Microphone” in Android’s settings. There is no permission for the sound "
+                "alone. The microphone stays off.",
+            ),
+        )
+        + "</div>"
+        + link_row("allowSound", words("Open Android’s settings")),
+    )
     sharing = section(
         "Sharing",
         rows(
+            switch(
+                "on.sound",
+                "Share the sound",
+                "Others hear what this phone plays, also when it is muted. Never the microphone. "
+                "Android still asks to record audio.",
+                big=True,
+            ),
+            no_sound,
             switch("on.clipboard", "Share the clipboard", big=True),
             switch("on.files", "Send and receive files", big=True),
         ),
@@ -875,6 +897,9 @@ def someone_asks():
         '<fieldset style="min-width: 0; margin: 0; padding: 0; border: 0">'
         '<legend style="padding: 0; font-weight: 600">It may</legend>'
         + checkbox("See this screen", "yes", **box)
+        + when(
+            "sharesSound", checkbox("Hear what this phone plays", "maySound", "flipSound", **box)
+        )
         + checkbox("Tap and type on this phone", "mayTap", "flipTap", **box)
         + checkbox("Share the clipboard", "mayClipboard", "flipClipboard", **box)
         + "</fieldset>"
@@ -909,6 +934,10 @@ def set_password():
         )
         + fill(field, title="New password", text="password", change="typePassword")
         + fill(field, title="The same again", text="repeat", change="typeRepeat")
+        + when(
+            "sharesSound",
+            checkbox("Hear what this phone plays", "maySound", "flipSound", size=22),
+        )
         + problem
         + two_buttons(button("Cancel", "cancelPassword"), button("Save", "savePassword", "main")),
     )
@@ -944,6 +973,8 @@ def more_tools():
         size=SMALL,
     )
     options = rows(
+        when("canHear", switch("on.hears", "Sound", big=True), shown=True),
+        when("silent", row(words("Sound", "{{ now.name }} has no sound output"), value("None"))),
         when("mayControl", switch("on.clipboard", "Share the clipboard", big=True), shown=True),
         row(words("Quality"), drop_down("Quality", "quality", "pickQuality", "qualities")),
         when(

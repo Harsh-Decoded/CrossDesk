@@ -340,7 +340,7 @@ def this_computer():
             "hasPassword",
             row(
                 "Password",
-                "With it they see, control and share the clipboard",
+                "With it they see, hear, control and share the clipboard",
                 button("Change…", "askPassword", width=88),
             ),
         ),
@@ -417,7 +417,7 @@ def other_computer():
 def connected_person():
     rights = group(
         row("See this screen", "", value("Always, while connected")),
-        each("guest.rights", "r", switch("r"), count=2),
+        each("guest.rights", "r", switch("r"), count=3),
     )
     progress = """
       <div style="flex: 1 1 100%; height: 4px; border-radius: 2px; background: {{ c.rest }}">
@@ -497,6 +497,11 @@ def settings():
         ),
     )
     sharing = group(
+        switch(
+            "on.sound",
+            "Share the sound",
+            "Others hear what this computer plays, also when it is muted. Never the microphone.",
+        ),
         switch(
             "on.clipboard",
             "Share the clipboard",

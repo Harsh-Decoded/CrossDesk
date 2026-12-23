@@ -3,7 +3,11 @@ const PHONE_FONTS = {
   android: "Roboto, system-ui, sans-serif",
   iphone: "-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif",
 };
-const PHONE_RIGHTS = { control: "Tap and type here", clipboard: "Share the clipboard" };
+const PHONE_RIGHTS = {
+  sound: "Hear what this phone plays",
+  control: "Tap and type here",
+  clipboard: "Share the clipboard",
+};
 const PHONE_ACCESS = {
   ask: "Anyone I allow",
   password: "With a password too",
@@ -36,6 +40,9 @@ class Component extends DCLogic {
       touchReady: false, // Android lets others tap and type here
       refused: props.refused ?? false, // Android was asked to share the screen, and said no
       askAgain: false, // nobody is let in without asking any more
+      hears: true, // the sound of the other device
+      sound: props.sound ?? false, // Android has to allow it first
+      soundRefused: props.soundRefused ?? false, // Android was asked to record audio, and said no
       clipboard: true,
       files: true,
       theme: "system",
@@ -46,6 +53,7 @@ class Component extends DCLogic {
       quality: "Balanced",
       monitor: SCREENS[0],
       mayTap: true,
+      maySound: true,
       mayClipboard: true,
       always: false,
       password: "",
@@ -250,11 +258,15 @@ class Component extends DCLogic {
       refused: state.refused,
       onlyWatch: !state.touchReady && !isOff,
       allowTouch: () => set({ touchReady: true }),
+      soundRefused: state.soundRefused && !state.sound,
+      allowSound: () => set({ sound: true }),
       letIn: { ...picture("windows", "dark", c, 34), none: state.askAgain, some: !state.askAgain },
       makeItAsk: () => set({ askAgain: true }),
 
       days: this.log(),
       on: {
+        sound: toggle(state.sound, flip("sound"), c, true),
+        hears: toggle(state.hears, flip("hears"), c, true),
         clipboard: toggle(state.clipboard, flip("clipboard"), c, true),
         files: toggle(state.files, flip("files"), c, true),
       },
@@ -269,6 +281,8 @@ class Component extends DCLogic {
       isPhone,
       isPc: !isPhone,
       mayControl,
+      canHear: !props.silent,
+      silent: props.silent ?? false,
       controlsPhone: isPhone && mayControl,
       controlsPc: !isPhone && mayControl,
       pointer: mayControl && state.mode === "mouse",
@@ -323,9 +337,12 @@ class Component extends DCLogic {
       asking: state.sheet === "ask",
       caller: picture("windows", "lit", c, 40),
       mayTap: state.mayTap,
+      sharesSound: state.sound,
+      maySound: state.maySound,
       mayClipboard: state.mayClipboard,
       always: state.always,
       flipTap: flip("mayTap"),
+      flipSound: flip("maySound"),
       flipClipboard: flip("mayClipboard"),
       flipAlways: flip("always"),
     };

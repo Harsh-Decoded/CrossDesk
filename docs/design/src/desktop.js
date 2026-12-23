@@ -1,6 +1,11 @@
 const PAGES = ["self", "trusted", "activity", "settings"];
-const RIGHTS = { control: "Use the mouse and keyboard", clipboard: "Share the clipboard" };
+const RIGHTS = {
+  sound: "Hear what this computer plays",
+  control: "Use the mouse and keyboard",
+  clipboard: "Share the clipboard",
+};
 const OFFERS = {
+  maySound: "Hear what this computer plays",
   mayControl: "Use the mouse and keyboard",
   mayClipboard: "Share the clipboard",
   mayFiles: "Send and receive files",
@@ -36,8 +41,10 @@ class Component extends DCLogic {
       filter: "all",
       theme: "system",
       start: true,
+      sound: true,
       clipboard: true,
       files: true,
+      maySound: true,
       mayControl: true,
       mayClipboard: true,
       mayFiles: false,
@@ -193,6 +200,7 @@ class Component extends DCLogic {
 
       on: {
         start: toggle(state.start, flip("start"), c),
+        sound: toggle(state.sound, flip("sound"), c),
         clipboard: toggle(state.clipboard, flip("clipboard"), c),
         files: toggle(state.files, flip("files"), c),
       },

@@ -12,6 +12,7 @@ class Component extends DCLogic {
       menu: props.menu ?? "", // "keys", "view" or none
       full: props.full ?? false,
       pinned: false,
+      sound: true,
       clipboard: true,
       sending: props.sending ?? false,
       Size: "Fit to window",
@@ -52,6 +53,8 @@ class Component extends DCLogic {
 
       viewOnly: onlyWatches,
       mayControl: !onlyWatches,
+      canHear: !props.silent,
+      silent: props.silent ?? false,
       mayShare: !onlyWatches,
       keys: state.menu === "keys",
       keysBg: lit(state.menu === "keys"),
@@ -75,6 +78,9 @@ class Component extends DCLogic {
           })),
         })),
 
+      sound: state.sound,
+      soundBg: lit(state.sound),
+      flipSound: () => set({ sound: !state.sound }),
       clipboard: state.clipboard,
       clipboardBg: lit(state.clipboard),
       flipClipboard: () => set({ clipboard: !state.clipboard }),
