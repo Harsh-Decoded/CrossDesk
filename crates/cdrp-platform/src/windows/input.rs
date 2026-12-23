@@ -12,8 +12,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
-    MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_LWIN, VK_PAUSE,
-    VK_RWIN,
+    MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN,
+    VK_MENU, VK_PAUSE, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
@@ -117,10 +117,16 @@ fn button_flags(button: MouseButton, pressed: bool) -> (MOUSE_EVENT_FLAGS, i32) 
 }
 
 fn press_key(evdev: u16, pressed: bool) -> Result<(), SystemError> {
-    if evdev == EVDEV_L && pressed && (is_down(VK_LWIN) || is_down(VK_RWIN)) {
+    if evdev == EVDEV_L && pressed && only_win_is_down() {
         return lock();
     }
     send(&[key_event(evdev, pressed)?])
+}
+
+/// With Ctrl, Shift or Alt, Win L is another shortcut.
+fn only_win_is_down() -> bool {
+    (is_down(VK_LWIN) || is_down(VK_RWIN))
+        && ![VK_CONTROL, VK_SHIFT, VK_MENU].into_iter().any(is_down)
 }
 
 /// Win L. Windows can ignore it from a program, so this also asks Windows itself.
