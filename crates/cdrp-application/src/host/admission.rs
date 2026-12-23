@@ -60,7 +60,6 @@ pub(crate) async fn admit(
         return deny(writer, CloseReason::TooManyAttempts, seconds).await;
     }
 
-    let cap = policy.permission_cap().intersect(hello.requested);
     let outcome = match (trusted, hello.method) {
         (Some(device), _) => Ok((AuthMethod::TrustedDevice, device.permissions)),
         (None, AuthMethod::Password) => match password {
@@ -77,7 +76,12 @@ pub(crate) async fn admit(
 
     match outcome {
         Ok((method, granted)) => {
-            let permissions = granted.intersect(cap).with(Permission::ViewScreen);
+            // Read again: a setting can change while the person here thinks about the answer.
+            let cap = context.policy().permission_cap();
+            let permissions = granted
+                .intersect(cap)
+                .intersect(hello.requested)
+                .with(Permission::ViewScreen);
             let result = pb::AuthResult {
                 granted: true,
                 permissions: permissions.bits(),
@@ -237,6 +241,7 @@ async fn attended_login(
             answered.map_err(|_| CloseReason::ConsentTimedOut)
         }
         () = connection.closed() => Err(CloseReason::ViewerDisconnected),
+        () = context.asking_switched_off() => Err(CloseReason::AuthenticationFailed),
     };
     let decision = match answered {
         Ok(decision) => decision,
@@ -252,6 +257,10 @@ async fn attended_login(
             permissions,
             trust_device,
         } => {
+            // The answer and the change can come at the same moment.
+            if !context.policy().allow_attended {
+                return Err(CloseReason::AuthenticationFailed);
+            }
             if trust_device {
                 enroll(context, &hello.viewer, permissions);
             }
@@ -299,6 +308,13 @@ pub(crate) fn unix_now() -> u64 {
 }
 
 impl HostContext {
+    /// Ends when the person here is not asked any more.
+    async fn asking_switched_off(&self) {
+        let mut policy = self.policy.subscribe();
+        // Never an error: this context holds the sender.
+        let _ = policy.wait_for(|policy| !policy.allow_attended).await;
+    }
+
     fn throttle_retry_after(&self, ip: &std::net::IpAddr) -> Option<Duration> {
         self.throttle
             .lock()

@@ -7,7 +7,7 @@ mod registry;
 mod session;
 
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cdrp_domain::transfer::TransferDirection;
@@ -58,7 +58,7 @@ impl std::fmt::Debug for HostDependencies {
 
 pub(crate) struct HostContext {
     deps: HostDependencies,
-    policy: RwLock<HostPolicy>,
+    policy: watch::Sender<HostPolicy>,
     throttle: Mutex<AuthThrottle<IpAddr>>,
     registry: SessionRegistry,
     transfers: Arc<RunningTransfers>,
@@ -70,10 +70,7 @@ pub(crate) struct HostContext {
 
 impl HostContext {
     fn policy(&self) -> HostPolicy {
-        match self.policy.read() {
-            Ok(policy) => policy.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        }
+        self.policy.borrow().clone()
     }
 
     fn transfer_context(
@@ -110,7 +107,7 @@ impl HostService {
         Self {
             context: Arc::new(HostContext {
                 deps,
-                policy: RwLock::new(policy),
+                policy: watch::Sender::new(policy),
                 throttle: Mutex::new(AuthThrottle::new()),
                 registry: SessionRegistry::default(),
                 transfers: Arc::default(),
@@ -127,9 +124,7 @@ impl HostService {
     /// Applies new settings. Running sessions lose permissions that are now switched off.
     pub fn update_policy(&self, policy: HostPolicy) {
         let cap = policy.permission_cap();
-        if let Ok(mut current) = self.context.policy.write() {
-            *current = policy;
-        }
+        self.context.policy.send_replace(policy);
         self.context.registry.cap_all(cap);
     }
 
@@ -294,9 +289,9 @@ async fn handle_connection(
     }
 
     let session_id = SessionId::new();
-    let (permissions_tx, permissions_rx) = watch::channel(admission.permissions);
+    let (permissions_tx, mut permissions_rx) = watch::channel(admission.permissions);
     let (close_tx, close_rx) = watch::channel(None);
-    let info = ActiveSessionInfo {
+    let mut info = ActiveSessionInfo {
         session_id,
         viewer: admission.viewer.clone(),
         method: admission.method,
@@ -310,6 +305,10 @@ async fn handle_connection(
         permissions: permissions_tx,
         close: close_tx,
     });
+    // A setting that changed since the answer reached only sessions that were in the list.
+    let cap = context.policy().permission_cap();
+    context.registry.cap_all(cap);
+    info.permissions = *permissions_rx.borrow_and_update();
     if admission.method == cdrp_domain::AuthMethod::TrustedDevice {
         context
             .deps
@@ -322,7 +321,7 @@ async fn handle_connection(
         viewer_name: admission.viewer.name.as_str().to_owned(),
         address: info.address.clone(),
         method: admission.method,
-        permissions: admission.permissions,
+        permissions: info.permissions,
     });
     context
         .deps

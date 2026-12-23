@@ -35,7 +35,7 @@ pub const WAIT: Duration = Duration::from_secs(10);
 pub struct FakeVideo {
     pub broken_capture: bool,
     /// Opening waits, like a Wayland host whose user is asked which screen to share, until
-    /// the host gives up on it.
+    /// [`OpeningWatch::chosen`] is set or the host gives up on it.
     pub ask_which_screen: bool,
     /// The person at the host says no to sharing the screen.
     pub refuse_sharing: bool,
@@ -48,6 +48,7 @@ pub struct FakeVideo {
 #[derive(Default)]
 pub struct OpeningWatch {
     pub asked: AtomicBool,
+    pub chosen: AtomicBool,
     pub cancelled: AtomicBool,
 }
 
@@ -108,14 +109,16 @@ impl VideoSourceFactory for FakeVideo {
         if self.ask_which_screen {
             self.opening.asked.store(true, Ordering::SeqCst);
             let started = std::time::Instant::now();
-            while !cancel.is_cancelled() {
+            while !self.opening.chosen.load(Ordering::SeqCst) {
+                if cancel.is_cancelled() {
+                    self.opening.cancelled.store(true, Ordering::SeqCst);
+                    return Err(MediaError::Cancelled);
+                }
                 if started.elapsed() > WAIT {
                     return Err(MediaError::PermissionDenied);
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
-            self.opening.cancelled.store(true, Ordering::SeqCst);
-            return Err(MediaError::Cancelled);
         }
         Ok(Box::new(FakeSource {
             keyframe: true,
