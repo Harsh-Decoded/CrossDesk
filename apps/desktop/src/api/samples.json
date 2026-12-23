@@ -1277,6 +1277,19 @@
       "title": "Waiting for someone at Front desk PC"
     },
     {
+      "again": "Try again",
+      "busy": false,
+      "canForget": false,
+      "close": "Close",
+      "code": null,
+      "codeHint": "",
+      "isThere": false,
+      "kind": "noDecoder",
+      "password": null,
+      "text": "The video part of CrossDesk is missing on this computer. Connect it to the internet once, then try again.",
+      "title": "The picture cannot be shown"
+    },
+    {
       "again": "Ask again",
       "busy": false,
       "canForget": false,

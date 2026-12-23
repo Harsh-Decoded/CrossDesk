@@ -519,6 +519,7 @@ fn samples() -> serde_json::Value {
 
     let mut notes: Vec<_> = [
         NoteKind::Connecting,
+        NoteKind::NoDecoder,
         NoteKind::NoAnswer,
         NoteKind::Declined,
         NoteKind::NeedsPassword,
