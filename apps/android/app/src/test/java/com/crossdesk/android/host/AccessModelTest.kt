@@ -1,5 +1,6 @@
 package com.crossdesk.android.host
 
+import com.crossdesk.android.EVERYTHING
 import com.crossdesk.android.FakeCore
 import com.crossdesk.android.core.ChangeMark
 import com.crossdesk.android.core.OverviewStore
@@ -24,6 +25,7 @@ import uniffi.crossdesk_ffi.InputSink
 import uniffi.crossdesk_ffi.NoHandle
 import uniffi.crossdesk_ffi.Notice
 import uniffi.crossdesk_ffi.Person
+import uniffi.crossdesk_ffi.SoundSource
 
 class AccessModelTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
@@ -84,10 +86,10 @@ class AccessModelTest {
 
         model.choose(Access.ONLY_PASSWORD)
         assertEquals(Access.ONLY_PASSWORD, model.progress.value.passwordFor)
-        assertEquals("The passwords differ.", model.savePassword("correct horse", "correct"))
+        assertEquals("The passwords differ.", model.savePassword("correct horse", "correct", canHear = true))
         assertTrue(core.calls.isEmpty())
 
-        assertNull(model.savePassword("correct horse", "correct horse"))
+        assertNull(model.savePassword("correct horse", "correct horse", canHear = true))
         assertEquals(listOf("access ONLY_PASSWORD correct horse"), core.calls)
         assertEquals(AccessProgress(), model.progress.value)
     }
@@ -111,9 +113,29 @@ class AccessModelTest {
         val model = model(core)
 
         model.changePassword()
-        model.savePassword("correct horse", "correct horse")
+        model.savePassword("correct horse", "correct horse", canHear = true)
 
         assertEquals(listOf("access ASK_OR_PASSWORD correct horse"), core.calls)
+    }
+
+    @Test
+    fun theTickInThePasswordSheetDecidesWhoMayHear() {
+        val core = FakeCore(overview(Access.ONLY_PASSWORD, isPasswordSet = true)).apply { isShared = true }
+        val model = model(core)
+
+        model.changePassword()
+        model.savePassword("correct horse", "correct horse", canHear = false)
+
+        assertEquals(EVERYTHING.copy(hear = false), core.passwordRights)
+    }
+
+    @Test
+    fun anotherChoiceKeepsWhatThePasswordAllows() {
+        val core = FakeCore(overview(Access.ASK, isPasswordSet = true)).apply { isShared = true }
+
+        model(core).choose(Access.ONLY_PASSWORD)
+
+        assertEquals(EVERYTHING, core.passwordRights)
     }
 
     @Test
@@ -175,6 +197,14 @@ class AccessModelTest {
                         ) = Unit
 
                         override fun letGo(release: FfiInputEvent) = Unit
+                    },
+                sound =
+                    object : SoundSource {
+                        override fun start() = Unit
+
+                        override fun nextSound() = ByteArray(0)
+
+                        override fun stop() = Unit
                     },
                 screen =
                     object : HostScreen {

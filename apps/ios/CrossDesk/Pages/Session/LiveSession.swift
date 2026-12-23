@@ -23,6 +23,10 @@ final class LiveSession: ObservableObject {
     @Published private(set) var files: [FileRow] = []
     @Published private(set) var quality = Quality.balanced
     @Published private(set) var screenId: UInt32?
+    /// The phone plays what the other device plays.
+    @Published private(set) var hearsSound = true
+    /// Why nothing can be heard. `nil` while it can.
+    @Published private(set) var noSound: String?
     @Published private(set) var sharesClipboard = true
     /// The mouse pointer of the other computer is seen. `nil` when that cannot be chosen there.
     @Published private(set) var showsPointer: Bool?
@@ -116,6 +120,17 @@ final class LiveSession: ObservableObject {
     func pickScreen(_ id: UInt32) {
         screenId = id
         session.selectScreen(id: id)
+    }
+
+    /// Off: the other device sends its sound no more.
+    func hearSound(_ isOn: Bool) {
+        hearsSound = isOn
+        session.setSound(on: isOn)
+    }
+
+    /// The other device says why it cannot be heard, or that it can.
+    func changeNoSound(_ reason: String?) {
+        noSound = reason
     }
 
     func shareClipboard(_ isShared: Bool) {

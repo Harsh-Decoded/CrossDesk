@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,9 +26,10 @@ class SessionModelTest {
     private val desk = Target("AAAA", "Front desk", "windows")
 
     private val shownNote get() = (model.view.value as SessionView.Message).note
-    private val shownRights get() =
+    private val shownTools get() =
         (model.view.value as SessionView.Live)
-            .session.tools.value.rights
+            .session.tools.value
+    private val shownRights get() = shownTools.rights
 
     /** Starts a session, and gives back the way for news about it. */
     private fun startSession(): SessionScreen {
@@ -94,6 +96,39 @@ class SessionModelTest {
 
         screen.onNews(SessionNews.Rights(ONLY_WATCH))
         assertEquals(ONLY_WATCH, shownRights)
+    }
+
+    @Test
+    fun whyThereIsNoSoundCountsAlsoWhenItIsFasterThanTheSession() {
+        lateinit var screen: SessionScreen
+        core.answer = {
+            screen = it
+            it.onNews(SessionNews.NoSound("Front desk PC has no sound output"))
+            Connection.Started(session)
+        }
+
+        model.connect(desk)
+        assertEquals("Front desk PC has no sound output", shownTools.noSound)
+
+        screen.onNews(SessionNews.NoSound(null))
+        assertNull(shownTools.noSound)
+    }
+
+    @Test
+    fun theSoundStaysOffAfterTheHeadphonesArePulledOut() {
+        startSession()
+
+        model.silence()
+
+        assertFalse(shownTools.hearsSound)
+        assertEquals(listOf("sound false"), session.calls)
+    }
+
+    @Test
+    fun withoutASessionThereIsNothingToSilence() {
+        model.silence()
+
+        assertNull(model.view.value)
     }
 
     @Test

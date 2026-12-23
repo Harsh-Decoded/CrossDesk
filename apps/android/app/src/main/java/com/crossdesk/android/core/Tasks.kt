@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import uniffi.crossdesk_ffi.FfiException
 
 /** What a task is about. If it fails, the page says so beside that. */
-enum class Subject { CLIPBOARD, FILES, THEME, TRUSTED, FORGET, PERSON }
+enum class Subject { SOUND, CLIPBOARD, FILES, THEME, TRUSTED, FORGET, PERSON }
 
 data class TaskProblem(
     val subject: Subject,

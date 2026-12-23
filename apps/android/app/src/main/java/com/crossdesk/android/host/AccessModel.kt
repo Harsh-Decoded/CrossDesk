@@ -21,6 +21,7 @@ import uniffi.crossdesk_ffi.FfiException
 import uniffi.crossdesk_ffi.FrameSourceFactory
 import uniffi.crossdesk_ffi.HostScreen
 import uniffi.crossdesk_ffi.InputSink
+import uniffi.crossdesk_ffi.SoundSource
 
 val Access.needsPassword get() = this == Access.ASK_OR_PASSWORD || this == Access.ONLY_PASSWORD
 
@@ -39,6 +40,7 @@ data class AccessProgress(
 class SharingPorts(
     val video: FrameSourceFactory,
     val input: InputSink,
+    val sound: SoundSource,
     val screen: HostScreen,
 )
 
@@ -84,14 +86,15 @@ class AccessModel(
         _progress.value = AccessProgress()
     }
 
-    /** Uses the password, or says what is wrong with it. */
+    /** Uses the password, or says what is wrong with it. [canHear]: whoever has it may hear what this phone plays. */
     fun savePassword(
         password: String,
         repeated: String,
+        canHear: Boolean,
     ): String? {
         val access = _progress.value.passwordFor ?: return null
         val problem = appearance.passwordProblem(password, repeated)
-        if (problem == null) use(NewAccess(access, password))
+        if (problem == null) use(NewAccess(access, password, canHear))
         return problem
     }
 
@@ -108,7 +111,7 @@ class AccessModel(
         if (new == null) {
             stopService()
         } else {
-            tell(new) { core.shareWith(ports.video, ports.input, ports.screen) }
+            tell(new) { core.shareWith(ports.video, ports.input, ports.sound, ports.screen) }
         }
     }
 
@@ -134,7 +137,8 @@ class AccessModel(
                 try {
                     withContext(worker) {
                         before()
-                        core.setAccess(new.access, new.password, overviews.overview.value.access.passwordRights)
+                        val rights = overviews.overview.value.access.passwordRights
+                        core.setAccess(new.access, new.password, rights.copy(hear = new.canHear ?: rights.hear))
                     }
                 } catch (error: FfiException) {
                     _progress.update { it.copy(problem = error.message) }
@@ -152,4 +156,5 @@ class AccessModel(
 private class NewAccess(
     val access: Access,
     val password: String? = null,
+    val canHear: Boolean? = null,
 )

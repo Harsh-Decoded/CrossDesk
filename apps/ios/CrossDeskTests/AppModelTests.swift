@@ -71,6 +71,23 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(session.keyframes, 2)
     }
 
+    func testTheOtherDeviceIsHeardOnlyWhileTheAppIsOnTheScreen() {
+        let model = model()
+        model.goAway()
+        model.comeBack()
+        XCTAssertEqual(core.visible, [false, true])
+    }
+
+    func testTheSoundStaysOffAfterTheHeadphonesArePulledOut() async {
+        let model = model()
+        let session = FakeSession(.computer)
+        core.onConnect = { _, _ in .started(session: session) }
+        model.connect(to: workshop)
+        await wait(until: { session.keyframes == 1 })
+        model.silence()
+        XCTAssertEqual(session.hearsSound, false)
+    }
+
     func testConnectWithAnEmptyFieldDoesNothing() {
         let model = model()
         core.onFind = { _ in throw FfiError.Invalid(message: "not asked") }
@@ -127,7 +144,8 @@ final class AppModelTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let appearance = Appearance(files: BrandFolder(folder: nil), clock: SystemClock())
         let real = try CrossDeskCore(
-            dataDir: folder.path, deviceName: "iPhone", clipboard: nil, appearance: appearance, listener: events
+            dataDir: folder.path, deviceName: "iPhone", clipboard: nil, soundOutput: nil, appearance: appearance,
+            listener: events
         )
         let model = AppModel(core: real, design: design, pasteboard: PasteboardBridge(), events: events)
         real.found(announcement: Announcement(

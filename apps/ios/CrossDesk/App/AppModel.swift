@@ -54,8 +54,19 @@ final class AppModel: ObservableObject {
     /// The app is in front again. "Today" may be yesterday by now, and iOS may have thrown away the
     /// picture of the session.
     func comeBack() {
+        core.setVisible(visible: true)
         renew()
         session?.renewPicture()
+    }
+
+    /// Another app is in front. The other device is heard only while its session is on the screen.
+    func goAway() {
+        core.setVisible(visible: false)
+    }
+
+    /// The headphones are gone. The person can switch the sound on again.
+    func silence() {
+        session?.silence()
     }
 
     func open(_ device: Device) {

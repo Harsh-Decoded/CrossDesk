@@ -36,6 +36,17 @@ class LiveSessionTest {
     }
 
     @Test
+    fun switchesTheSoundOffAndOn() {
+        assertTrue(live.tools.value.hearsSound)
+
+        live.hearSound(false)
+        assertFalse(live.tools.value.hearsSound)
+
+        live.hearSound(true)
+        assertEquals(listOf("sound false", "sound true"), session.calls)
+    }
+
+    @Test
     fun hidesTheOtherPointerNowAndInLaterSessions() {
         assertEquals(true, live.tools.value.showsPointer)
 

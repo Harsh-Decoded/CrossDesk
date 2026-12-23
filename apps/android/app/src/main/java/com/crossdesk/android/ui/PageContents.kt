@@ -135,15 +135,18 @@ private fun SettingsPageOf(
     back: () -> Unit,
 ) {
     val mode by app.inputModes.mode.collectAsState()
+    val isSoundRefused by app.soundSharing.isRefused.collectAsState()
     val problem by app.tasks.problem.collectAsState()
     val core = app.core
     SettingsPage(
         overview = overview,
         inputMode = mode,
+        isSoundRefused = isSoundRefused,
         problem = problem,
         version = app.version,
         actions =
             SettingsActions(
+                onShareSound = app.soundSharing::share,
                 onShareClipboard = { on -> app.tasks.start(Subject.CLIPBOARD) { core.shareClipboard(on) } },
                 onShareFiles = { on -> app.tasks.start(Subject.FILES) { core.shareFiles(on) } },
                 onPickMode = app.inputModes::choose,

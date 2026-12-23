@@ -87,11 +87,14 @@ final class LiveSessionTests: XCTestCase {
         live.pick(.sharp)
         live.pickScreen(7)
         live.shareClipboard(false)
+        live.hearSound(false)
         live.disconnect()
         XCTAssertEqual(session.pressed, [[29, 42, 1]])
         XCTAssertEqual(session.quality, .sharp)
         XCTAssertEqual(session.screenId, 7)
         XCTAssertEqual(session.sharesClipboard, false)
+        XCTAssertEqual(session.hearsSound, false)
+        XCTAssertFalse(live.hearsSound)
         XCTAssertTrue(session.isEnded)
     }
 

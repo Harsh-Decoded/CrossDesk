@@ -24,6 +24,7 @@ final class SessionModel: ObservableObject {
     private var attempt = 0
     /// News can come before the answer that the session has started.
     private var earlyRights: Rights?
+    private var noSound: String?
     private var hasEnded = false
 
     init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge) {
@@ -38,6 +39,7 @@ final class SessionModel: ObservableObject {
         attempt += 1
         let mine = attempt
         earlyRights = nil
+        noSound = nil
         hasEnded = false
         // What was copied since the last session is not shared. It may be the password.
         pasteboard.share(false)
@@ -72,12 +74,17 @@ final class SessionModel: ObservableObject {
         if case .live(let live) = stage { live.renewPicture() }
     }
 
+    func silence() {
+        if case .live(let live) = stage { live.hearSound(false) }
+    }
+
     private func finish(_ answer: Result<Connection, Error>, _ video: VideoRenderer) {
         switch answer {
         case .success(.started(let session)):
             let live = LiveSession(
                 core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard
             )
+            live.changeNoSound(noSound)
             let remote = live.remote
             target = SessionTarget(id: remote.deviceId, name: remote.name, platform: remote.platform)
             stage = .live(live)
@@ -100,7 +107,10 @@ final class SessionModel: ObservableObject {
         case .rights(let rights):
             earlyRights = rights
             if case .live(let live) = stage { live.change(rights) }
-        case .clipboardReceived, .noSound:
+        case .noSound(let reason):
+            noSound = reason
+            if case .live(let live) = stage { live.changeNoSound(reason) }
+        case .clipboardReceived:
             break
         }
     }

@@ -16,6 +16,7 @@ import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.ScreenShareService
 import com.crossdesk.android.look.Brand
 import com.crossdesk.android.look.loadFonts
+import com.crossdesk.android.viewer.Speaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -49,18 +50,21 @@ class RunningApp(
     val brand: Brand,
     val overviews: OverviewStore,
     val access: AccessModel,
+    val speaker: Speaker,
 )
 
 fun startApp(application: Application): AppStart {
     val appearance = Appearance(BrandFolder(application.assets), WallClock)
     val brand = loadBrand(appearance, File(application.cacheDir, "fonts"))
     val mark = ChangeMark()
+    val speaker = Speaker(application)
     val core =
         try {
             CrossDeskCore(
                 application.filesDir.absolutePath,
                 deviceName(application),
                 AndroidClipboard(application),
+                speaker,
                 appearance,
                 mark,
             )
@@ -74,7 +78,8 @@ fun startApp(application: Application): AppStart {
     scope.launch { overviews.follow() }
     scope.launch { RemoteControlService.isOn.collect(core::setCanBeControlled) }
     NetworkAddresses.onChange(application, mark::changed)
-    return AppStart.Ready(RunningApp(core, appearance, brand, overviews, accessModel(application, core, appearance, overviews, scope)))
+    val access = accessModel(application, core, appearance, overviews, scope)
+    return AppStart.Ready(RunningApp(core, appearance, brand, overviews, access, speaker))
 }
 
 private fun loadBrand(

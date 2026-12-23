@@ -40,6 +40,7 @@ struct MoreSheet: View {
 
     private var options: some View {
         Rows {
+            if live.rights.hear { sound }
             if live.rights.clipboard {
                 SwitchRow(
                     title: style.design.words.mayClipboard, isOn: live.sharesClipboard,
@@ -63,6 +64,18 @@ struct MoreSheet: View {
                     title: "Show the other mouse pointer", isOn: showsPointer, onFlip: live.showPointer
                 )
             }
+        }
+    }
+
+    /// Without a switch while there is no sound: nobody here can change that.
+    @ViewBuilder private var sound: some View {
+        if live.hearsSound, let reason = live.noSound {
+            Row {
+                RowWords(title: "Sound", hint: reason)
+                RowValue(text: "None")
+            }
+        } else {
+            SwitchRow(title: "Sound", isOn: live.hearsSound, onFlip: live.hearSound)
         }
     }
 

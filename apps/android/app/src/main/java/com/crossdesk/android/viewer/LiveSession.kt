@@ -17,6 +17,10 @@ data class SessionTools(
     val rights: Rights,
     val quality: Quality = Quality.BALANCED,
     val screenId: UInt? = null,
+    /** This phone plays what the other device plays. */
+    val hearsSound: Boolean = true,
+    /** Why nothing can be heard. Null while it can. */
+    val noSound: String? = null,
     val sharesClipboard: Boolean = true,
     /** The mouse pointer of the other computer is seen. Null when that cannot be chosen there. */
     val showsPointer: Boolean? = null,
@@ -67,6 +71,15 @@ class LiveSession(
         _tools.update { it.copy(screenId = id) }
         session.selectScreen(id)
     }
+
+    /** Off: the other device sends its sound no more. */
+    fun hearSound(on: Boolean) {
+        _tools.update { it.copy(hearsSound = on) }
+        session.setSound(on)
+    }
+
+    /** The other device says why it cannot be heard, or that it can. */
+    fun changeNoSound(reason: String?) = _tools.update { it.copy(noSound = reason) }
 
     fun shareClipboard(on: Boolean) {
         _tools.update { it.copy(sharesClipboard = on) }

@@ -58,6 +58,21 @@ final class SessionModelTests: XCTestCase {
         await wait(until: { model.live?.canControl == false })
     }
 
+    func testWhyThereIsNoSoundCanComeBeforeTheAnswer() async {
+        let screens = Heard()
+        core.onConnect = { _, screen in
+            screens.last = screen
+            screen.onNews(news: .noSound("Workshop has no sound output"))
+            return .started(session: FakeSession(.computer))
+        }
+        let model = model()
+        model.connect()
+        await wait(until: { model.live != nil })
+        XCTAssertEqual(model.live?.noSound, "Workshop has no sound output")
+        screens.last?.onNews(news: .noSound(nil))
+        await wait(until: { model.live?.noSound == nil })
+    }
+
     func testAnEndThatComesBeforeTheAnswerStays() async {
         core.onConnect = { _, screen in
             screen.onNews(news: .ended(.sample(.endedThere)))

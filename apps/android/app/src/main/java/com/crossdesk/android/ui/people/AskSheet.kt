@@ -76,7 +76,7 @@ fun AskSheet(
             }
         }
         CodeBox(ask.code, ask.codeHint)
-        RightsBoxes(rights, onChange = { rights = it })
+        RightsBoxes(rights, ask.canHear, onChange = { rights = it })
         CheckRow("Let it in without asking from now on", always, onChange = { always = it })
         if (isCovered) Warning(LocalLook.current.brand.hints.covered)
         TwoButtons {
@@ -109,6 +109,7 @@ private fun CodeBox(
 @Composable
 private fun RightsBoxes(
     rights: Rights,
+    canHear: Boolean,
     onChange: (Rights) -> Unit,
 ) {
     val look = LocalLook.current
@@ -116,6 +117,7 @@ private fun RightsBoxes(
     Column {
         Text("It may", style = look.text.strong)
         CheckRow("See this screen", isTicked = true, onChange = null)
+        if (canHear) CheckRow(words.mayHear, rights.hear, onChange = { onChange(rights.copy(hear = it)) })
         CheckRow(words.mayControl, rights.control, onChange = { onChange(rights.copy(control = it)) })
         CheckRow(words.mayClipboard, rights.clipboard, onChange = { onChange(rights.copy(clipboard = it)) })
         CheckRow(words.mayFiles, rights.files, onChange = { onChange(rights.copy(files = it)) })
