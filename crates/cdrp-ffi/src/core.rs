@@ -7,7 +7,7 @@ use std::sync::Arc;
 use cdrp_app::{Answer, App, AppConfig, Change, HostPorts, NewPassword, Overview};
 use cdrp_application::ports::ClipboardPort;
 use cdrp_discovery::DiscoveryEvent;
-use cdrp_presentation::{Access, Note, Rights, Theme};
+use cdrp_presentation::{Access, Note, Right, Rights, Theme};
 use cdrp_storage::{AppPaths, move_received_files};
 use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
@@ -253,9 +253,10 @@ impl CrossDeskCore {
         self.app.end_everyone();
     }
 
-    /// Changes what a connected person may do, at once and only for this session.
-    pub fn allow(&self, session_id: String, rights: Rights) -> Result<(), FfiError> {
-        Ok(self.app.allow(&session_id, rights)?)
+    /// Turns one right of a connected person on or off, at once and only for this session. The
+    /// other rights stay as they are.
+    pub fn allow(&self, session_id: String, right: Right, on: bool) -> Result<(), FfiError> {
+        Ok(self.app.allow(&session_id, right, on)?)
     }
 
     /// Stops a file to or from a person who is connected to this phone. For a file of the

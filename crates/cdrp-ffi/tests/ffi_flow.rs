@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use cdrp_app::{Answer, App, AppConfig, CancellationToken, ConnectFailure, SessionNews};
 use cdrp_domain::{DeviceFingerprint, Platform};
-use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Presenter, Quality, Rights, Theme};
+use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Presenter, Quality, Right, Theme};
 use crossdesk_ffi::*;
 use support::{
     ALL_RIGHTS, Action, BrandFolder, Clock, NoFiles, PASSWORD, Phone, Told, Watching, address,
@@ -51,9 +51,10 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
     assert_eq!(lasting(), "It can only watch.");
     host.core.set_can_be_controlled(true);
 
-    let only_watch = Rights::default();
+    let only_watch = people.persons[0].rights.with(Right::Control, false);
     let visit = people.persons[0].session_id.clone();
-    host.core.allow(visit.clone(), only_watch).unwrap();
+    let control = |on| host.core.allow(visit.clone(), Right::Control, on);
+    control(false).unwrap();
     wait_until(|| session.remote().rights == only_watch);
     wait_until(|| screen.news() == [SessionNews::Rights(only_watch)]);
     // The press is over, but the phone must not carry it out.

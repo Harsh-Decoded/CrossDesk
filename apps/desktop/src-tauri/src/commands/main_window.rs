@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use cdrp_app::{Answer, App, Change, NewPassword, Overview};
-use cdrp_presentation::{Access, Rights, Target, Theme, password_problem};
+use cdrp_presentation::{Access, Right, Target, Theme, password_problem};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -95,9 +95,10 @@ pub fn answer_ask(state: State<'_, AppState>, id: String, answer: Answer) {
 pub fn allow_person(
     state: State<'_, AppState>,
     session_id: String,
-    rights: Rights,
+    right: Right,
+    on: bool,
 ) -> CommandResult<()> {
-    Ok(state.app.allow(&session_id, rights)?)
+    Ok(state.app.allow(&session_id, right, on)?)
 }
 
 #[tauri::command]

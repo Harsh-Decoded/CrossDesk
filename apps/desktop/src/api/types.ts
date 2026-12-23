@@ -137,6 +137,8 @@ export interface Rights {
   files: boolean;
 }
 
+export type Right = keyof Rights;
+
 export interface AccessState {
   choice: Access;
   passwordSet: boolean;

@@ -73,7 +73,7 @@ private fun PersonPageOf(
         person = person,
         problem = problem.about(Subject.PERSON),
         onBack = back,
-        onAllow = { rights -> app.tasks.start(Subject.PERSON) { app.core.allow(id, rights) } },
+        onAllow = { right, on -> app.tasks.start(Subject.PERSON) { app.core.allow(id, right, on) } },
         onEnd = {
             app.tasks.start(Subject.PERSON) { app.core.endPerson(id) }
             app.navigation.open(Place.Home)

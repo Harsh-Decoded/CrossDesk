@@ -11,7 +11,7 @@ use cdrp_app::{
     Answer, AppError, Change, ConnectFailure, Connected, NewPassword, SessionNews, send_file,
 };
 use cdrp_application::viewer::ViewerSession;
-use cdrp_presentation::{Access, FileAction, FileRow, NoteKind, Rights};
+use cdrp_presentation::{Access, FileAction, FileRow, NoteKind, Right, Rights};
 use support::{ALL_RIGHTS, Device, PASSWORD, Screen, eventually, free_port};
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
@@ -204,11 +204,8 @@ async fn files_are_taken_away(way: Way, take_away: impl Fn(&Visit)) {
 }
 
 fn from_this_person(visit: &Visit) {
-    let no_files = Rights {
-        files: false,
-        ..ALL_RIGHTS
-    };
-    visit.desk.app.allow(&visit.person(), no_files).unwrap();
+    let person = visit.person();
+    visit.desk.app.allow(&person, Right::Files, false).unwrap();
 }
 
 fn from_everybody(visit: &Visit) {

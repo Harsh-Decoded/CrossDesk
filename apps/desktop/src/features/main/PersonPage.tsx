@@ -63,9 +63,7 @@ export function PersonPage({ person, files }: PersonPageProps) {
               title={label}
               on={person.rights[right]}
               onChange={(on) =>
-                void allowing.run(() =>
-                  backend.allowPerson(person.sessionId, { ...person.rights, [right]: on }),
-                )
+                void allowing.run(() => backend.allowPerson(person.sessionId, right, on))
               }
             />
           ))}

@@ -1,7 +1,7 @@
 //! People who connect to this device: who asks, who is there, and what they may do.
 
 use cdrp_app::Answer;
-use cdrp_presentation::{AndroidHints, Ask, Notice, People, Person, Rights};
+use cdrp_presentation::{AndroidHints, Ask, Notice, People, Person, Right, Rights};
 
 /// What a connected person may do. Seeing the screen is always part of it.
 #[uniffi::remote(Record)]
@@ -9,6 +9,14 @@ pub struct Rights {
     pub control: bool,
     pub clipboard: bool,
     pub files: bool,
+}
+
+/// One of the `Rights`.
+#[uniffi::remote(Enum)]
+pub enum Right {
+    Control,
+    Clipboard,
+    Files,
 }
 
 /// Someone wants to connect to this device.

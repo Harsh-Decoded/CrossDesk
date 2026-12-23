@@ -19,7 +19,7 @@ import com.crossdesk.android.ui.parts.Rows
 import com.crossdesk.android.ui.parts.Section
 import com.crossdesk.android.ui.parts.SwitchRow
 import uniffi.crossdesk_ffi.Person
-import uniffi.crossdesk_ffi.Rights
+import uniffi.crossdesk_ffi.Right
 
 /** Someone who is connected to this phone now, and what they can do. */
 @Composable
@@ -27,7 +27,7 @@ fun PersonPage(
     person: Person,
     problem: String?,
     onBack: () -> Unit,
-    onAllow: (Rights) -> Unit,
+    onAllow: (Right, Boolean) -> Unit,
     onEnd: () -> Unit,
 ) {
     val brand = LocalLook.current.brand
@@ -42,9 +42,9 @@ fun PersonPage(
                     RowWords("See this screen")
                     RowValue("Always")
                 }
-                SwitchRow(words.mayControl, rights.control, { onAllow(rights.copy(control = it)) })
-                SwitchRow(words.mayClipboard, rights.clipboard, { onAllow(rights.copy(clipboard = it)) })
-                SwitchRow(words.mayFiles, rights.files, { onAllow(rights.copy(files = it)) })
+                SwitchRow(words.mayControl, rights.control, { onAllow(Right.CONTROL, it) })
+                SwitchRow(words.mayClipboard, rights.clipboard, { onAllow(Right.CLIPBOARD, it) })
+                SwitchRow(words.mayFiles, rights.files, { onAllow(Right.FILES, it) })
             }
             if (problem != null) Problem(problem)
         }

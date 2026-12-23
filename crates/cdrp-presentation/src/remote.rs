@@ -14,6 +14,28 @@ pub struct Rights {
     pub files: bool,
 }
 
+/// One of the [`Rights`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Right {
+    Control,
+    Clipboard,
+    Files,
+}
+
+impl Rights {
+    /// The same rights, but with this one on or off.
+    #[must_use]
+    pub const fn with(mut self, right: Right, on: bool) -> Self {
+        match right {
+            Right::Control => self.control = on,
+            Right::Clipboard => self.clipboard = on,
+            Right::Files => self.files = on,
+        }
+        self
+    }
+}
+
 impl From<PermissionSet> for Rights {
     fn from(set: PermissionSet) -> Self {
         Self {

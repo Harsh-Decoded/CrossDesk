@@ -29,7 +29,7 @@ pub use notes::{Note, NoteKind};
 pub use notices::{AndroidHints, EndEntry, Notice, TrayMenu};
 pub use people::{People, Person};
 pub use presenter::{Ask, Presenter};
-pub use remote::{RemoteScreen, Rights, ScreenChoice};
+pub use remote::{RemoteScreen, Right, Rights, ScreenChoice};
 pub use roles::{FrameRoles, Roles};
 pub use time::{LocalClock, LocalTime, short_duration};
 pub use transfers::{FileAction, FileRow, Side};

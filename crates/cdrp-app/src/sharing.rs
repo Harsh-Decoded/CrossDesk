@@ -3,7 +3,7 @@
 mod door;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -14,7 +14,7 @@ use cdrp_application::ports::{
 };
 use cdrp_discovery::Advertisement;
 use cdrp_domain::{DeviceName, PermissionSet, Platform, SessionId};
-use cdrp_presentation::{Ask, Notice, People, Person, Presenter, Rights, Side};
+use cdrp_presentation::{Ask, Notice, People, Person, Presenter, Right, Rights, Side};
 use cdrp_transport::QuicListener;
 use serde::Deserialize;
 use tokio::sync::oneshot;
@@ -286,12 +286,21 @@ impl App {
         }
     }
 
-    /// Changes what a connected person may do, at once and only for this session.
-    pub fn allow(&self, session: &str, rights: Rights) -> AppResult<()> {
+    /// Turns one right of a connected person on or off, at once and only for this session.
+    ///
+    /// The other rights stay as they are now, not as a screen last saw them. So two quick clicks,
+    /// or two windows, cannot undo each other.
+    pub fn allow(&self, session: &str, right: Right, on: bool) -> AppResult<()> {
         let id = session_id(session)?;
-        match self.host() {
-            Some(host) if host.set_session_permissions(&id, rights.into()) => Ok(()),
-            _ => Err(AppError::SessionOver),
+        let host = self.host().ok_or(AppError::SessionOver)?;
+        let _one_at_a_time = self.allowing.lock().unwrap_or_else(PoisonError::into_inner);
+        let person = host.sessions().into_iter().find(|it| it.session_id == id);
+        let now = person.ok_or(AppError::SessionOver)?.permissions;
+        let rights = Rights::from(now).with(right, on);
+        if host.set_session_permissions(&id, rights.into()) {
+            Ok(())
+        } else {
+            Err(AppError::SessionOver)
         }
     }
 }

@@ -122,10 +122,7 @@ describe("people who are connected", () => {
     await user.click(list().getByTitle("Ana’s laptop"));
     expect(screen.getByText("Always, while connected")).toBeVisible();
     await user.click(screen.getByRole("switch", { name: "Share the clipboard" }));
-    expect(backend.allowPerson).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ clipboard: false }),
-    );
+    expect(backend.allowPerson).toHaveBeenCalledWith(expect.any(String), "clipboard", false);
   });
 
   it("turn into a normal device page when they leave", async () => {

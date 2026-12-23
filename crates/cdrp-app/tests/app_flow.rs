@@ -3,13 +3,15 @@
 
 mod support;
 
+use std::sync::Barrier;
 use std::sync::atomic::Ordering;
+use std::thread;
 use std::time::Duration;
 
 use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
 use cdrp_discovery::{DiscoveredDevice, DiscoveryEvent};
 use cdrp_domain::Platform;
-use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Rights, Theme};
+use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Right, Rights, Theme};
 use support::{ALL_RIGHTS, Device, PASSWORD, eventually, free_port};
 use zeroize::Zeroizing;
 
@@ -66,14 +68,18 @@ async fn someone_asks_and_is_let_in_with_fewer_rights() {
 
     let person = overview.people.persons.first().unwrap();
     desk.app
-        .allow(&person.session_id, Rights::default())
+        .allow(&person.session_id, Right::Control, false)
         .unwrap();
     // A session that ends at once may not tell this any more.
     eventually(|| screen.news.lock().unwrap().len() == 2).await;
     desk.app.end_person(&person.session_id).unwrap();
     eventually(|| screen.news.lock().unwrap().len() == 3).await;
     let news = screen.news.lock().unwrap().clone();
-    assert_eq!(news.get(1), Some(&SessionNews::Rights(Rights::default())));
+    let only_watch = Rights {
+        control: false,
+        ..connected.remote.rights
+    };
+    assert_eq!(news.get(1), Some(&SessionNews::Rights(only_watch)));
     match news.get(2) {
         Some(SessionNews::Ended(note)) => assert_eq!(note.kind, NoteKind::EndedThere),
         other => panic!("{other:?}"),
@@ -83,6 +89,37 @@ async fn someone_asks_and_is_let_in_with_fewer_rights() {
         desk.app.end_person(&person.session_id),
         Err(AppError::SessionOver)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_rights_that_are_switched_at_the_same_time_both_change() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    desk.app
+        .set_access(Access::AskOrPassword, password())
+        .unwrap();
+    let (connected, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let _visit = connected.unwrap();
+    eventually(|| !desk.app.people().persons.is_empty()).await;
+    let session = desk.app.people().persons.remove(0).session_id;
+
+    let together = Barrier::new(2);
+    let switch = |right, on| {
+        together.wait();
+        desk.app.allow(&session, right, on).unwrap();
+    };
+    for on in [false, true].repeat(100) {
+        thread::scope(|scope| {
+            scope.spawn(|| switch(Right::Control, on));
+            scope.spawn(|| switch(Right::Files, on));
+        });
+        let both = Rights {
+            control: on,
+            files: on,
+            ..ALL_RIGHTS
+        };
+        assert_eq!(desk.app.people().persons.remove(0).rights, both);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

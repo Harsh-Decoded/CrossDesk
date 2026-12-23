@@ -10,7 +10,7 @@ import type {
   Overview,
   PageInput,
   Quality,
-  Rights,
+  Right,
   SessionNews,
   SessionTarget,
   Start,
@@ -41,7 +41,8 @@ export interface Backend {
   forgetDevice(deviceId: string): Promise<void>;
   makeAsk(deviceId: string): Promise<void>;
   answerAsk(id: string, answer: Answer): Promise<void>;
-  allowPerson(sessionId: string, rights: Rights): Promise<void>;
+  /** Turns one right on or off. The core keeps the others as they are. */
+  allowPerson(sessionId: string, right: Right, on: boolean): Promise<void>;
   endPerson(sessionId: string): Promise<void>;
   endEveryone(): Promise<void>;
   sendFileToPerson(sessionId: string, path: string): Promise<void>;

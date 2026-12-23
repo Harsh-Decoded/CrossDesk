@@ -98,6 +98,8 @@ pub struct App {
     files: Arc<Files>,
     host: Mutex<Option<Host>>,
     door: Mutex<Door>,
+    /// Held while the rights of a person are read and changed.
+    allowing: Mutex<()>,
     /// See [`Self::set_can_be_controlled`].
     can_be_controlled: Arc<AtomicBool>,
 }
@@ -161,6 +163,7 @@ impl App {
             sign_in_service,
             host: Mutex::new(None),
             door: Mutex::default(),
+            allowing: Mutex::default(),
             can_be_controlled: Arc::new(AtomicBool::new(true)),
             files: Arc::new(Files::new(Arc::clone(&presenter), Arc::clone(&listener))),
             paths,

@@ -153,11 +153,11 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
       change((now) => {
         now.ask = null;
       }),
-    allowPerson: (sessionId, rights) =>
+    allowPerson: (sessionId, right, on) =>
       change(({ people }) => {
         people.persons
           .filter((person) => person.sessionId === sessionId)
-          .forEach((person) => Object.assign(person, { rights }));
+          .forEach((person) => (person.rights[right] = on));
       }),
     endPerson: (sessionId) =>
       change(({ people }) => {
