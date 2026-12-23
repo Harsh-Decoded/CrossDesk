@@ -1,6 +1,7 @@
 //! This device sees and controls another one.
 
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -98,6 +99,7 @@ impl App {
             cancel: cancel.clone(),
             device: Mutex::new(destination.name.clone()),
             started: Mutex::default(),
+            has_password: AtomicBool::new(true),
         });
         let credentials = password.map_or(ViewerCredentials::Attended, ViewerCredentials::Password);
         let result = match found {
@@ -108,7 +110,8 @@ impl App {
                     credentials,
                     requested_permissions: PermissionSet::all(),
                 };
-                self.try_connect(request, reporter, cancel).await
+                self.try_connect(request, Arc::clone(&reporter), cancel)
+                    .await
             }
             Err(error) => Err(error),
         };
@@ -126,7 +129,7 @@ impl App {
                 Err(match NoteKind::of_connect_error(&error, typed_password) {
                     None => ConnectFailure::Cancelled,
                     Some(kind) => {
-                        let mut note = self.presenter.note(kind, &destination.name, None);
+                        let mut note = reporter.refused(kind);
                         // Behind a typed address, the screen does not know what to forget.
                         note.can_forget &= is_known;
                         ConnectFailure::Note(Box::new(note))
@@ -223,6 +226,8 @@ struct Reporter {
     device: Mutex<String>,
     /// Which session it became, and when.
     started: Mutex<Option<(SessionId, Instant)>>,
+    /// The other device has a password, or did not say.
+    has_password: AtomicBool,
 }
 
 impl Reporter {
@@ -231,6 +236,13 @@ impl Reporter {
             Ok(name) => name.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         }
+    }
+
+    /// Why it did not become a session.
+    fn refused(&self, kind: NoteKind) -> Note {
+        let has_password = self.has_password.load(Ordering::Relaxed);
+        self.presenter
+            .refused_note(kind, &self.device(), has_password)
     }
 
     fn end(&self, reason: CloseReason) -> Note {
@@ -272,11 +284,14 @@ impl ViewerObserver for Reporter {
             ViewerEvent::AwaitingApproval {
                 short_auth_code,
                 has_password,
-            } => SessionNews::Waiting(self.presenter.waiting_note(
-                &self.device(),
-                short_auth_code,
-                has_password,
-            )),
+            } => {
+                self.has_password.store(has_password, Ordering::Relaxed);
+                let device = self.device();
+                let note = self
+                    .presenter
+                    .waiting_note(&device, short_auth_code, has_password);
+                SessionNews::Waiting(note)
+            }
             ViewerEvent::PermissionsChanged { permissions } => {
                 SessionNews::Rights(permissions.into())
             }

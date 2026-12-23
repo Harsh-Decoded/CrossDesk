@@ -156,6 +156,16 @@ impl Presenter {
         }
     }
 
+    /// Why there is no session. `has_password` as in [`Self::waiting_note`].
+    pub fn refused_note(&self, kind: NoteKind, device: &str, has_password: bool) -> Note {
+        let note = self.note(kind, device, None);
+        let offers_password = has_password || kind != NoteKind::NoAnswer;
+        Note {
+            password: note.password.filter(|_| offers_password),
+            ..note
+        }
+    }
+
     pub fn session(
         &self,
         host: &DeviceInfo,
@@ -247,5 +257,17 @@ mod tests {
         };
         assert_eq!(offer(true).as_deref(), Some("Or type its password"));
         assert_eq!(offer(false), None);
+    }
+
+    #[test]
+    fn nobody_answered_a_device_without_a_password() {
+        let presenter = Presenter::new(Brand::default(), Platform::Linux, Arc::new(NoClock));
+        let refused = |kind, has_password| presenter.refused_note(kind, "Studio", has_password);
+        let note = refused(NoteKind::NoAnswer, false);
+        assert_eq!(note.password, None);
+        assert_eq!(note.again.as_deref(), Some("Ask again"));
+        assert!(refused(NoteKind::NoAnswer, true).password.is_some());
+        // It has one now, or the question would be another one.
+        assert!(refused(NoteKind::WrongPassword, false).password.is_some());
     }
 }
