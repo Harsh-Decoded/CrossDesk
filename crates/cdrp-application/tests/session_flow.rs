@@ -572,6 +572,31 @@ async fn revoking_a_device_ends_its_session_and_blocks_future_logins() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn removing_a_device_ends_its_session_also_when_that_cannot_be_saved() {
+    let host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    host.trust.trust(&viewer);
+    let (session, mut out) = connect(
+        &viewer,
+        request(host.address, ViewerCredentials::TrustedDevice),
+    )
+    .await;
+    let _session = session.unwrap();
+
+    host.trust.disk_is_full.store(true, Ordering::SeqCst);
+    assert!(host.service.revoke_device(&viewer.fingerprint).is_err());
+
+    wait_for(&mut out.events, |event| {
+        matches!(event, ViewerEvent::Disconnected { .. })
+    })
+    .await;
+    eventually(|| host.service.sessions().is_empty()).await;
+    let events = host.audit.events.lock().unwrap();
+    let removed = |event: &AuditEvent| matches!(event, AuditEvent::DeviceRevoked { .. });
+    assert!(!events.iter().any(removed), "it is still trusted");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn pinned_host_identity_mismatch_aborts() {
     let host = start_host(|_| {}, ConsentDecision::Deny);
     let viewer = new_viewer();

@@ -17,8 +17,8 @@ use cdrp_application::viewer::{
     ViewerService, ViewerSession,
 };
 use cdrp_domain::{
-    DeviceFingerprint, DeviceName, EncodedFrame, InputEvent, MonitorInfo, PermissionSet,
-    TrustedDevice, VideoSettings,
+    DeviceFingerprint, DeviceInfo, DeviceName, EncodedFrame, InputEvent, MonitorInfo,
+    PermissionSet, Platform, TrustedDevice, VideoSettings,
 };
 use cdrp_security::{DeviceIdentity, PasswordVerifier};
 use cdrp_storage::FolderDownloadStore;
@@ -205,6 +205,23 @@ impl ConsentPrompt for ScriptedConsent {
 #[derive(Default)]
 pub struct MemoryTrust {
     pub devices: Mutex<Vec<TrustedDevice>>,
+    /// Like a full disk: nothing can be saved.
+    pub disk_is_full: AtomicBool,
+}
+
+impl MemoryTrust {
+    pub fn trust(&self, viewer: &Viewer) {
+        self.devices.lock().unwrap().push(TrustedDevice {
+            device: DeviceInfo {
+                fingerprint: viewer.fingerprint,
+                name: DeviceName::new("Laptop").unwrap(),
+                platform: Platform::Linux,
+            },
+            permissions: PermissionSet::all(),
+            added_at_unix: 1,
+            last_seen_unix: None,
+        });
+    }
 }
 
 impl TrustStore for MemoryTrust {
@@ -224,6 +241,9 @@ impl TrustStore for MemoryTrust {
         Ok(())
     }
     fn remove(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
+        if self.disk_is_full.load(Ordering::SeqCst) {
+            return Err(StorageError::Io("disk full".to_owned()));
+        }
         let mut devices = self.devices.lock().unwrap();
         let before = devices.len();
         devices.retain(|d| d.device.fingerprint != *fingerprint);

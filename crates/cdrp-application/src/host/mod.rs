@@ -212,7 +212,8 @@ impl HostService {
         self.context.deps.trust.list()
     }
 
-    /// Removes a device from the trusted list and ends its sessions.
+    /// Removes a device from the trusted list and ends its sessions. They end also when the list
+    /// cannot be saved: whoever does this wants the device to be gone now.
     pub fn revoke_device(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
         let name = self
             .context
@@ -221,10 +222,11 @@ impl HostService {
             .find(fingerprint)
             .map(|trusted| trusted.device.name.to_string())
             .unwrap_or_default();
-        let removed = self.context.deps.trust.remove(fingerprint)?;
+        let removed = self.context.deps.trust.remove(fingerprint);
         self.context
             .registry
             .close_device(fingerprint, CloseReason::DeviceRevoked);
+        let removed = removed?;
         if removed {
             self.context.deps.audit.record(AuditEvent::DeviceRevoked {
                 device: *fingerprint,
