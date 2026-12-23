@@ -26,7 +26,7 @@
 - Disk allowance runs out with Android + Windows + release targets: delete target/<triple> dirs after use.
 
 - Windows IPv6 sockets are IPv6-only by default: bind QUIC with socket2 and set_only_v6(false), or IPv4 peers cannot connect.
-- This session cannot push tags or write GitHub API refs: releases start from the Actions tab (workflow_dispatch) and the workflow creates the tag.
+- This session cannot push tags or write GitHub API refs: releases start from the Actions tab (workflow_dispatch), and publishing the draft creates the tag.
 - Android MediaCodec in sync mode with `dequeueOutputBuffer(info, 0)` right after queueing never shows the last frame; hosts send nothing while the screen is still, so the viewer stays black. Use callback mode.
 - CSS grid `1fr` rows are `minmax(auto, 1fr)`: a large canvas grows the row past the window. Use `minmax(0, 1fr)`.
 - Compose `graphicsLayer` transforms do not move a SurfaceView's content; use TextureView (or size the view itself) for zoom.
@@ -81,3 +81,4 @@
 - Design drawings can promise things the app cannot do (a phone sending files to a visitor, "before sign-in" on Linux). Check every control on a screen against the code before drawing it, and list what is missing (docs/design/DESIGN.md section 9).
 - Before calling written instructions finished, let a fresh agent follow them on a small task in a separate copy. It found about thirty gaps in docs/design/DESIGN.md (a step that broke the build, 13 missing phone messages) that re-reading had not shown.
 - Compare a design with every screen and sentence of the real apps, not only with the list of screens: "held sideways", "only watching" on a phone and Android's own permission question were missing.
+- The cloud container's clone is shallow, so git gives wrong answers about history: it said that only one old branch had the 1.0.0 draft's commit, but the default branch had it too. Run `git fetch --unshallow origin` before `git branch --contains`, `git merge-base` or `git rev-list`, or ask GitHub: `gh api repos/.../compare/<a>...<b>`.
