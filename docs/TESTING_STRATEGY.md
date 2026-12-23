@@ -57,6 +57,7 @@ Run on real machines with the release build.
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens
 - [ ] Unattended password; wrong password three times triggers lockout
 - [ ] Mouse, keyboard (including Ctrl+Alt+arrow keys), clipboard both ways, file both ways
+- [ ] From a Windows PC with a German keyboard layout, control a Linux computer and a Windows computer with the same layout: AltGr+Q types @ and AltGr+E types €, also in a password field; Ctrl with the left Alt key and an arrow key still works. Only a real PC shows which keys Windows sends for AltGr
 - [ ] Multiple monitors, switch monitor, DPI 150 %
 - [ ] Revoke a trusted device during a session: session ends, next attempt refused
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall

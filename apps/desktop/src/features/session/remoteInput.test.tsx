@@ -110,7 +110,61 @@ describe("the mouse", () => {
 });
 
 describe("the keyboard", () => {
+  const down = (code: string, key: string) => fireEvent.keyDown(remoteScreen(), { code, key });
   const up = (code: string, key: string) => fireEvent.keyUp(remoteScreen(), { code, key });
+
+  /** Windows presses the left Ctrl key itself, just before the right Alt key. */
+  const pressAltGrQ = () => {
+    down("ControlLeft", "Control");
+    down("AltRight", "AltGraph");
+    down("KeyQ", "@");
+    up("KeyQ", "@");
+    up("ControlLeft", "Control");
+    up("AltRight", "AltGraph");
+  };
+
+  it("AltGr of Windows arrives as AltGr alone", async () => {
+    const page = await open({ platform: "windows" });
+    pressAltGrQ();
+    expect(sent(page)).toEqual([
+      "ControlLeft down",
+      "ControlLeft up",
+      "AltRight down",
+      "KeyQ down",
+      "KeyQ up",
+      "AltRight up",
+    ]);
+  });
+
+  it("Ctrl and Alt stay together on Windows, also with the right Alt key without AltGr", async () => {
+    const page = await open({ platform: "windows" });
+    for (const alt of ["AltLeft", "AltRight"]) {
+      down("ControlLeft", "Control");
+      down(alt, "Alt");
+      down("Delete", "Delete");
+    }
+    expect(sent(page)).toEqual([
+      "ControlLeft down",
+      "AltLeft down",
+      "Delete down",
+      "ControlLeft down",
+      "AltRight down",
+      "Delete down",
+    ]);
+  });
+
+  it("Ctrl and AltGr stay together on Linux, where each is a key of its own", async () => {
+    const page = await open({ platform: "linux" });
+    pressAltGrQ();
+    expect(sent(page)).toEqual([
+      "ControlLeft down",
+      "AltRight down",
+      "KeyQ down",
+      "KeyQ up",
+      "ControlLeft up",
+      "AltRight up",
+    ]);
+  });
 
   it("a key that went down somewhere else is not let go there", async () => {
     const page = await open();

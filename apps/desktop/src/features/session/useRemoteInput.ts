@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from "react";
 
 import { useBackend } from "../../api";
 import type { PageInput } from "../../api/types";
+import { useStart } from "../../look";
 import { RemoteKeyboard } from "./remoteKeyboard";
 import { RemoteMouse } from "./remoteMouse";
 
@@ -11,13 +12,14 @@ import { RemoteMouse } from "./remoteMouse";
  */
 export function useRemoteInput(canvasRef: RefObject<HTMLCanvasElement | null>, enabled: boolean) {
   const backend = useBackend();
+  const { platform } = useStart();
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !enabled) return;
     const send = (input: PageInput) => void backend.sendInput(input).catch(() => undefined);
     const mouse = new RemoteMouse(canvas, send);
-    const keyboard = new RemoteKeyboard(send);
+    const keyboard = new RemoteKeyboard(platform, send);
     const releaseAll = () => {
       mouse.releaseAll();
       keyboard.releaseAll();
@@ -38,5 +40,5 @@ export function useRemoteInput(canvasRef: RefObject<HTMLCanvasElement | null>, e
       listening.abort();
       releaseAll();
     };
-  }, [backend, canvasRef, enabled]);
+  }, [backend, canvasRef, enabled, platform]);
 }
