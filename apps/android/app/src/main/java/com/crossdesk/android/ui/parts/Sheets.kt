@@ -32,12 +32,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.crossdesk.android.look.LocalLook
 import com.crossdesk.android.look.color
 
 private val SCRIM = Color(0x80141617)
 private val WIDEST_SHEET = 390.dp
+
+/** A phone that is not held sideways is never as wide as this. */
+private val WIDE_WINDOW = 600.dp
 private const val HIGHEST_SHEET = 0.92f
 
 /** A sheet lies over the page, so nothing behind it can be reached. */
@@ -50,7 +54,10 @@ fun Modifier.unreachableBehindASheet(): Modifier =
         focusProperties { canFocus = !isBehind }
     }
 
-/** A panel that slides up from below. [title] is what a screen reader says when it opens. */
+/**
+ * A panel that slides up from below. It is as wide as a phone, and lies at the right side of a wider
+ * window. [title] is what a screen reader says when it opens.
+ */
 @Composable
 fun Sheet(
     title: String,
@@ -58,6 +65,7 @@ fun Sheet(
 ) {
     val look = LocalLook.current
     val room = LocalRoom.current
+    val widest = if (room.width > WIDE_WINDOW) WIDEST_SHEET + room.edges.right else Dp.Unspecified
     Box(
         // Keeps taps away from the page behind it.
         modifier = Modifier.fillMaxSize().background(SCRIM).pointerInput(Unit) { detectTapGestures { } },
@@ -66,7 +74,7 @@ fun Sheet(
         Column(
             modifier =
                 Modifier
-                    .widthIn(max = WIDEST_SHEET + room.edges.right)
+                    .widthIn(max = widest)
                     .fillMaxWidth()
                     .heightIn(max = room.height * HIGHEST_SHEET)
                     .clip(look.sheetRound)

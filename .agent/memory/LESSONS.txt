@@ -90,3 +90,10 @@
 - WebKitGTK leaves a gap below a `fieldset` without a visible reason. Use `div role="group"` with a label.
 - WebKitGTK shows a button with `aria-haspopup` as "combo box" on the accessibility bus. Scripts must look for that role.
 - Data that only a development build needs (samples) must sit behind `import.meta.env.DEV` directly at the `import()`, or the bundler ships it.
+- A rule that every caller has to remember ("tell the Windows service after each change") is forgotten by the next caller: after choosing "Anyone I allow", the removed password still opened the Windows sign-in screen. Put such a step inside the core function that makes the change, behind a small trait, and test it with a fake.
+- Settings are read, changed and saved as one file. Hold one lock over all three steps (`App::changing`), or two changes at the same moment undo each other. A test with two threads and 30 rounds shows it.
+- A device chooses its own name, so a name can look like an address or an ID. Decide first what kind of text a person typed, and search only there (`DeviceBook::find`).
+- glibc's `localtime_r` keeps the time zone of its first call. Call `tzset` before it in a program that runs for days. A test that changes `TZ` needs a test file of its own, because it changes the whole process.
+- A clipboard may only be read while a session shares it: iOS can ask the person each time, and newer Android versions show a notice.
+- Swift: a closure that is handed to the core must hold the session weakly. The core keeps the closure, so otherwise no session is ever freed.
+- JetBrains Compose for the desktop JVM can also replay touches, so gestures of the Android app can be tested without a phone.
