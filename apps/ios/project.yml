@@ -30,6 +30,9 @@ targets:
       path: CrossDesk/Info.plist
       properties:
         CFBundleDisplayName: CrossDesk
+        # Without these two lines XcodeGen writes version 1.0 (1), whatever is above.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
