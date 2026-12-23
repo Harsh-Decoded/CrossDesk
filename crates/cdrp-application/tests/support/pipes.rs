@@ -2,6 +2,7 @@
 //! bytes, so whoever does not read holds up the other side at once.
 
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
@@ -136,13 +137,15 @@ impl PeerConnection for PipeEnd {
 
 /// A door with one visitor.
 pub struct OneVisitor {
-    visitor: Mutex<Option<Arc<dyn PeerConnection>>>,
+    visitor: Arc<PipeEnd>,
+    is_in: AtomicBool,
 }
 
 impl OneVisitor {
     pub fn new(visitor: Arc<PipeEnd>) -> Self {
         Self {
-            visitor: Mutex::new(Some(visitor)),
+            visitor,
+            is_in: AtomicBool::new(false),
         }
     }
 }
@@ -150,15 +153,18 @@ impl OneVisitor {
 #[async_trait]
 impl Listener for OneVisitor {
     async fn accept(&self) -> Option<Result<Arc<dyn PeerConnection>, TransportError>> {
-        match self.visitor.lock().await.take() {
-            Some(visitor) => Some(Ok(visitor)),
-            None => std::future::pending().await,
+        if self.is_in.swap(true, Ordering::SeqCst) {
+            std::future::pending().await
+        } else {
+            Some(Ok(self.visitor.clone()))
         }
     }
     fn local_address(&self) -> Result<SocketAddr, TransportError> {
         Err(TransportError::Closed)
     }
-    async fn shutdown(&self) {}
+    async fn shutdown(&self) {
+        self.visitor.lose();
+    }
 }
 
 /// Always gets the same connection.
@@ -169,6 +175,7 @@ impl Dialer for OneHost {
     async fn dial(&self, _: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError> {
         Ok(self.0.clone())
     }
+    async fn flush_closed(&self) {}
 }
 
 /// One side of the control stream, message by message.

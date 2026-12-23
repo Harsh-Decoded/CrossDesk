@@ -91,6 +91,7 @@ impl ViewerService {
             Ok(established) => established,
             Err(error) => {
                 connection.close(CloseReason::ViewerDisconnected);
+                self.deps.dialer.flush_closed().await;
                 return Err(error);
             }
         };

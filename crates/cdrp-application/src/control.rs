@@ -114,15 +114,22 @@ impl WriterTask {
     }
 
     /// Ends the task with a goodbye. Messages that still wait are not sent any more.
-    pub(crate) async fn say_goodbye(self, reason: CloseReason) {
+    ///
+    /// Returns whether the goodbye got out. It does not when the other side takes no messages.
+    pub(crate) async fn say_goodbye(self, reason: CloseReason) -> bool {
         let Self { mut task, stop } = self;
         drop(stop);
-        match tokio::time::timeout(GOODBYE_TIME, &mut task).await {
-            Ok(Ok(Some(writer))) => writer.say_goodbye(reason).await,
-            Ok(_) => {}
-            // In the middle of a message that nobody takes.
-            Err(_) => task.abort(),
-        }
+        let saying = async {
+            let Ok(Some(writer)) = (&mut task).await else {
+                return false;
+            };
+            writer.say_goodbye(reason).await;
+            true
+        };
+        let said = tokio::time::timeout(GOODBYE_TIME, saying).await;
+        // It may still be in the middle of a message that nobody takes.
+        task.abort();
+        said.unwrap_or(false)
     }
 }
 

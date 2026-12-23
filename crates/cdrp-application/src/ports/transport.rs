@@ -78,6 +78,9 @@ pub trait PeerConnection: Send + Sync {
 #[async_trait]
 pub trait Dialer: Send + Sync {
     async fn dial(&self, address: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError>;
+    /// Returns when the end of a connection that was closed just now is on its way to the other
+    /// side, so that the program may end.
+    async fn flush_closed(&self);
 }
 
 #[async_trait]

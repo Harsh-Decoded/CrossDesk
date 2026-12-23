@@ -122,7 +122,9 @@ impl HostSession {
         // Tell the user first: the goodbye and stopping capture can take a while.
         self.announce_end(reason);
         session_over.cancel();
-        writing.say_goodbye(reason).await;
+        if !writing.say_goodbye(reason).await {
+            self.connection.close(reason);
+        }
         stop_all(tasks).await;
         reason
     }

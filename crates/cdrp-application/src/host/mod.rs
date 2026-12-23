@@ -9,6 +9,7 @@ mod visit;
 
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
@@ -35,6 +36,8 @@ use crate::transfer::{RunningTransfers, TransferContext, send_file};
 
 const MAX_SESSIONS: usize = 4;
 const MAX_PENDING_ADMISSIONS: usize = 8;
+/// A session gives up its goodbye after [`GOODBYE_TIME`], and then still names the reason.
+const LEAVING_TIME: Duration = GOODBYE_TIME.saturating_add(Duration::from_millis(200));
 
 /// Adapters the host needs. Built once by the app (composition root).
 pub struct HostDependencies {
@@ -153,7 +156,7 @@ impl HostService {
         }
         over.cancel();
         let everybody_left = async { while visits.join_next().await.is_some() {} };
-        let _ = tokio::time::timeout(GOODBYE_TIME, everybody_left).await;
+        let _ = tokio::time::timeout(LEAVING_TIME, everybody_left).await;
         // Whoever does not listen is cut off below. What is left to clean up still runs.
         visits.detach_all();
         listener.shutdown().await;

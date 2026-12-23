@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use cdrp_application::CancellationToken;
 use cdrp_application::ports::{
-    ClipboardPort, ConsentDecision, HostEvent, IncomingStream, PeerConnection, SystemError,
+    ByteSender, ClipboardPort, ConsentDecision, HostEvent, IncomingStream, PeerConnection,
+    SystemError,
 };
 use cdrp_application::viewer::{
     ViewerCredentials, ViewerDependencies, ViewerService, ViewerSession,
@@ -21,7 +22,7 @@ use cdrp_domain::{
 };
 use cdrp_protocol::convert::input_to_wire;
 use cdrp_protocol::pb::control_message::Body;
-use cdrp_protocol::{StreamKind, pb, write_message};
+use cdrp_protocol::{FrameError, StreamKind, pb, write_message};
 use cdrp_storage::FolderDownloadStore;
 use support::pipes::{OneHost, OneVisitor, PipeEnd, Talk, hello, pipe};
 use support::*;
@@ -45,9 +46,15 @@ struct Visitor {
 impl Visitor {
     /// Comes to a host whose person says yes, and reads the first two answers.
     async fn come(host: &Host) -> Self {
+        Self::come_while_open(host, CancellationToken::new()).await
+    }
+
+    /// The host closes its door when `closing` fires.
+    async fn come_while_open(host: &Host, closing: CancellationToken) -> Self {
         let (connection, host_end) = pipe(DeviceFingerprint::from_bytes(VIEWER));
         let service = host.service.clone();
-        tokio::spawn(async move { service.serve(Arc::new(OneVisitor::new(host_end))).await });
+        let door = Arc::new(OneVisitor::new(host_end));
+        tokio::spawn(async move { service.serve_until(door, closing).await });
         let control = connection.open_bidirectional(StreamKind::Control).await;
         let (send, recv) = control.unwrap();
         let mut talk = Talk { send, recv };
@@ -134,6 +141,20 @@ async fn a_device_can_be_removed_when_it_does_not_read() {
         assert!(host.service.revoke_device(&device).unwrap());
     };
     get_rid_of_it(remove, CloseReason::DeviceRevoked).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_viewer_that_does_not_read_is_told_why_the_door_closes() {
+    let mut host = friendly_host();
+    let closing = CancellationToken::new();
+    let mut visitor = Visitor::come_while_open(&host, closing.clone()).await;
+    session_started(&mut host).await;
+    visitor.ask_without_listening().await;
+
+    closing.cancel();
+
+    let reason = visitor.thrown_out().await;
+    assert_eq!(reason, Some(CloseReason::HostDisconnected));
 }
 
 /// This one stops reading before it even knows that the session started.
@@ -307,17 +328,21 @@ async fn a_stuck_clipboard_does_not_hold_up_the_end() {
     drop(release);
 }
 
-/// Sends one picture. Ends when the viewer took it.
-async fn show_a_picture(host: &DeafHost) {
+/// Opens a stream for pictures and sends the first one. Ends when the viewer took it.
+async fn show_a_picture(host: &DeafHost) -> ByteSender {
     let video = host.connection.open_unidirectional(StreamKind::Video);
+    let mut video = video.await.unwrap();
+    send_picture(&mut video).await.unwrap();
+    video
+}
+
+async fn send_picture(video: &mut ByteSender) -> Result<(), FrameError> {
     let frame = pb::VideoFrame {
         data: vec![0; 100],
         ..pb::VideoFrame::default()
     };
     let max = StreamKind::Video.max_message_bytes();
-    write_message(&mut video.await.unwrap(), &frame, max)
-        .await
-        .unwrap();
+    write_message(video, &frame, max).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -330,11 +355,15 @@ async fn the_viewer_passes_over_a_stream_that_it_does_not_know() {
 
 #[tokio::test(start_paused = true)]
 async fn nobody_can_flood_the_other_side_with_strange_streams() {
-    let (session, _out, host) = visit_a_deaf_host(None).await;
+    let (session, out, host) = visit_a_deaf_host(None).await;
+    let mut running = show_a_picture(&host).await;
     for _ in 0..MANY {
         host.connection.open_strange_stream();
     }
     let shown = tokio::time::timeout(TOO_LONG, show_a_picture(&host)).await;
     assert!(shown.is_err(), "no more streams are taken");
     assert!(session.is_active());
+
+    send_picture(&mut running).await.expect("what runs goes on");
+    eventually(|| out.sink.frames.load(Ordering::SeqCst) == 2).await;
 }

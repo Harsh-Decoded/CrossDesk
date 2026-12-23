@@ -275,8 +275,7 @@ impl Runtime {
         self.outputs
             .events
             .on_viewer_event(ViewerEvent::Disconnected { reason });
-        if reason == CloseReason::ViewerDisconnected {
-            writing.say_goodbye(reason).await;
+        if reason == CloseReason::ViewerDisconnected && writing.say_goodbye(reason).await {
             // Give the host time to read it: closing at once can drop it.
             let _ = tokio::time::timeout(GOODBYE_TIME, self.connection.closed()).await;
         }
@@ -383,6 +382,8 @@ impl Runtime {
                     other => streams.ignore(&other),
                 }
             }
+            // Nothing new comes in, but what runs goes on until the session is over.
+            cancel.cancelled().await;
             children.abort_all();
         }
     }

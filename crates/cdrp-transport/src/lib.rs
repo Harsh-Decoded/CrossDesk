@@ -125,10 +125,14 @@ impl Listener for QuicListener {
 
     async fn shutdown(&self) {
         self.endpoint.close(0u32.into(), b"shutdown");
-        // A task sends the last packets. If the program ends before that, the others wait for an
-        // answer until they give up.
-        let _ = tokio::time::timeout(LAST_PACKETS_TIME, self.endpoint.wait_idle()).await;
+        send_last_packets(&self.endpoint).await;
     }
+}
+
+/// A task of its own sends the last packets. If the program ends before that, the others wait for
+/// an answer until they give up.
+async fn send_last_packets(endpoint: &quinn::Endpoint) {
+    let _ = tokio::time::timeout(LAST_PACKETS_TIME, endpoint.wait_idle()).await;
 }
 
 /// Opens connections to hosts.
@@ -163,6 +167,10 @@ impl QuicDialer {
 impl Dialer for QuicDialer {
     async fn dial(&self, address: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError> {
         Ok(Arc::new(self.connect(address).await?))
+    }
+
+    async fn flush_closed(&self) {
+        send_last_packets(&self.endpoint).await;
     }
 }
 

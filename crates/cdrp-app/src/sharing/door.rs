@@ -10,7 +10,7 @@ use cdrp_presentation::Notice;
 use cdrp_transport::QuicListener;
 use tokio::runtime::Handle;
 
-/// The core itself stops waiting after a second, and then sends its last packets.
+/// The core itself stops waiting after little more than a second, and then sends its last packets.
 const LONGEST_GOODBYE: Duration = Duration::from_millis(1500);
 /// The last goodbye, and the moment until the system gives the port back.
 const PORT_RELEASE_TIME: Duration = Duration::from_secs(3);
