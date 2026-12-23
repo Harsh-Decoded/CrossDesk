@@ -9,7 +9,7 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc as std_mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc as std_mpsc};
 use std::time::Duration;
 
 use ashpd::desktop::remote_desktop::{
@@ -28,9 +28,12 @@ use cdrp_application::ports::{InputInjector, MediaError, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo, MouseButton};
 use tokio::sync::mpsc;
 
+use super::live_screen::LastShape;
 use super::pipewire_capture::SharedScreen;
 
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(120);
+/// For what the desktop does without asking anyone.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 const PORTAL_DESTINATION: &str = "org.freedesktop.portal.Desktop";
 const REQUEST_INTERFACE: &str = "org.freedesktop.portal.Request";
 
@@ -51,12 +54,26 @@ pub(crate) struct PortalStream {
 
 enum Command {
     Input(InputEvent, PortalStream),
+    ConnectPipeWire(std_mpsc::Sender<Result<OwnedFd, MediaError>>),
     Close,
+}
+
+/// Where the desktop puts its mouse pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pointer {
+    /// The desktop draws it.
+    InPicture,
+    /// The desktop tells where it is and what it looks like, and we draw it for each viewer who
+    /// wants to see it. Known fault of GNOME before version 50.5: then the picture of a window
+    /// that fills the screen can stand still.
+    Apart,
 }
 
 pub(crate) struct PortalSession {
     pub streams: Vec<PortalStream>,
-    pipewire_fd: OwnedFd,
+    pointer: Pointer,
+    /// [`PortalHub::take_pointer_out`] can do it, and nobody has to be asked for that.
+    pub can_hide_pointer: bool,
     commands: mpsc::UnboundedSender<Command>,
 }
 
@@ -68,35 +85,55 @@ impl std::fmt::Debug for PortalSession {
     }
 }
 
-type Ready = Result<(Vec<PortalStream>, OwnedFd), MediaError>;
+/// What the person at this computer shares.
+struct Shared {
+    streams: Vec<PortalStream>,
+    can_hide_pointer: bool,
+}
+
+type Ready = Result<Shared, MediaError>;
 
 impl PortalSession {
     /// Opens a portal session. Blocks until the user answers the screen-sharing dialog
     /// (or returns at once when a saved restore token is still valid). When `cancel` fires
-    /// first, the dialog is closed and [`MediaError::Cancelled`] is returned.
-    fn open(token_path: PathBuf, cancel: &CancellationToken) -> Result<Self, MediaError> {
+    /// first, or after `patience`, the dialog is closed.
+    fn open(
+        token_path: PathBuf,
+        pointer: Pointer,
+        patience: Duration,
+        cancel: &CancellationToken,
+    ) -> Result<Self, MediaError> {
         let (ready_tx, ready_rx) = std_mpsc::channel::<Ready>();
         let (commands, command_rx) = mpsc::unbounded_channel();
         // Fires with `cancel`, and also when nobody answers the dialog in time.
         let stop = cancel.child_token();
-        portal_runtime()?.spawn(run(token_path, stop.clone(), ready_tx, command_rx));
+        portal_runtime()?.spawn(run(token_path, pointer, stop.clone(), ready_tx, command_rx));
 
-        let (streams, pipewire_fd) = ready_rx.recv_timeout(CONSENT_TIMEOUT).map_err(|_| {
+        let shared = ready_rx.recv_timeout(patience).map_err(|_| {
             stop.cancel();
             MediaError::PermissionDenied
         })??;
         Ok(Self {
-            streams,
-            pipewire_fd,
+            streams: shared.streams,
+            pointer,
+            can_hide_pointer: shared.can_hide_pointer,
             commands,
         })
     }
 
-    /// A fresh copy of the PipeWire connection for one capture stream.
-    pub fn pipewire_fd(&self) -> Result<OwnedFd, MediaError> {
-        self.pipewire_fd
-            .try_clone()
-            .map_err(|error| MediaError::Other(error.to_string()))
+    pub fn monitors(&self) -> impl Iterator<Item = &MonitorInfo> {
+        self.streams.iter().map(|stream| &stream.info)
+    }
+
+    /// A new PipeWire connection for one capture stream. Two streams on copies of the same
+    /// connection take each other's messages, and the older one stands still.
+    pub fn connect_pipewire(&self) -> Result<OwnedFd, MediaError> {
+        let (reply, answer) = std_mpsc::channel();
+        let closed = || MediaError::CaptureUnavailable("portal session closed".to_owned());
+        self.commands
+            .send(Command::ConnectPipeWire(reply))
+            .map_err(|_| closed())?;
+        answer.recv_timeout(ANSWER_TIMEOUT).map_err(|_| closed())?
     }
 
     fn send_input(&self, event: InputEvent, stream: PortalStream) -> Result<(), SystemError> {
@@ -138,6 +175,7 @@ fn portal_error(error: ashpd::Error) -> MediaError {
 
 async fn run(
     token_path: PathBuf,
+    pointer: Pointer,
     cancel: CancellationToken,
     ready: std_mpsc::Sender<Ready>,
     mut commands: mpsc::UnboundedReceiver<Command>,
@@ -149,16 +187,17 @@ async fn run(
             return;
         }
     };
-    let shared = ask_to_share(&remote, &screencast, &session, &token_path, &cancel).await;
-    let (streams, fd) = match shared {
-        Ok(shared) => shared,
-        Err(error) => {
-            let _ = session.close().await;
-            let _ = ready.send(Err(error));
-            return;
-        }
-    };
-    if ready.send(Ok((streams, fd))).is_err() {
+    let shared = ask_to_share(
+        &remote,
+        &screencast,
+        &session,
+        &token_path,
+        pointer,
+        &cancel,
+    )
+    .await;
+    let is_shared = shared.is_ok();
+    if ready.send(shared).is_err() || !is_shared {
         let _ = session.close().await;
         return;
     }
@@ -168,6 +207,11 @@ async fn run(
                 if let Err(error) = inject(&remote, &session, &event, &stream).await {
                     tracing::debug!(%error, "portal input failed");
                 }
+            }
+            Command::ConnectPipeWire(reply) => {
+                let options = OpenPipeWireRemoteOptions::default();
+                let connection = screencast.open_pipe_wire_remote(&session, options).await;
+                let _ = reply.send(connection.map_err(portal_error));
             }
             Command::Close => break,
         }
@@ -193,10 +237,10 @@ async fn ask_to_share(
     screencast: &Screencast,
     session: &Session<RemoteDesktop>,
     token_path: &PathBuf,
+    pointer: Pointer,
     cancel: &CancellationToken,
-) -> Result<(Vec<PortalStream>, OwnedFd), MediaError> {
+) -> Result<Shared, MediaError> {
     let token = std::fs::read_to_string(token_path).ok();
-    let pointer = pointer_mode(screencast).await;
     remote
         .select_devices(
             session,
@@ -211,7 +255,10 @@ async fn ask_to_share(
         .select_sources(
             session,
             SelectSourcesOptions::default()
-                .set_cursor_mode(pointer)
+                .set_cursor_mode(match pointer {
+                    Pointer::InPicture => CursorMode::EMBEDDED,
+                    Pointer::Apart => CursorMode::METADATA,
+                })
                 .set_sources(SourceType::MONITOR)
                 .set_multiple(true),
         )
@@ -223,6 +270,7 @@ async fn ask_to_share(
         save_token(token_path, new_token);
     }
 
+    let pointer_shape = LastShape::default();
     let streams = selected
         .streams()
         .iter()
@@ -241,28 +289,27 @@ async fn ask_to_share(
                     height: u32::try_from(height).unwrap_or(0),
                     primary: index == 0,
                 },
-                screen: Arc::new(SharedScreen::new(pointer == CursorMode::METADATA)),
+                screen: Arc::new(SharedScreen::new(Arc::clone(&pointer_shape))),
             }
         })
         .collect::<Vec<_>>();
     if streams.is_empty() {
         return Err(MediaError::PermissionDenied);
     }
-    let fd = screencast
-        .open_pipe_wire_remote(session, OpenPipeWireRemoteOptions::default())
-        .await
-        .map_err(portal_error)?;
-    Ok((streams, fd))
+    let can_ask_again_silently = selected.restore_token().is_some();
+    Ok(Shared {
+        streams,
+        can_hide_pointer: can_ask_again_silently && can_tell_pointer(screencast).await,
+    })
 }
 
-/// Apart from the picture, so that each viewer can hide the pointer, if the desktop can do that.
-async fn pointer_mode(screencast: &Screencast) -> CursorMode {
+/// The desktop can tell where the pointer is instead of drawing it into the picture.
+async fn can_tell_pointer(screencast: &Screencast) -> bool {
     match screencast.available_cursor_modes().await {
-        Ok(modes) if modes.contains(CursorMode::METADATA) => CursorMode::METADATA,
-        Ok(_) => CursorMode::EMBEDDED,
+        Ok(modes) => modes.contains(CursorMode::METADATA),
         Err(error) => {
             tracing::debug!(%error, "the desktop does not say how it can show the pointer");
-            CursorMode::EMBEDDED
+            false
         }
     }
 }
@@ -458,6 +505,8 @@ pub(crate) fn unicode_keysym(character: char) -> i32 {
 pub(crate) struct PortalHub {
     token_path: PathBuf,
     current: Mutex<Option<Arc<PortalSession>>>,
+    /// Held during [`Self::take_pointer_out`], because a restore token works only once.
+    replacing: Mutex<()>,
 }
 
 impl PortalHub {
@@ -465,16 +514,14 @@ impl PortalHub {
         Self {
             token_path,
             current: Mutex::new(None),
+            replacing: Mutex::default(),
         }
     }
 
     /// Reuses the running portal session or opens a new one. Opening waits for the person
     /// at this computer to choose a screen; `cancel` stops that wait and closes the dialog.
     pub fn session(&self, cancel: &CancellationToken) -> Result<Arc<PortalSession>, MediaError> {
-        let mut current = self
-            .current
-            .lock()
-            .map_err(|_| MediaError::Other("portal lock poisoned".to_owned()))?;
+        let mut current = self.current.lock().map_err(poisoned)?;
         if let Some(session) = current.as_ref() {
             return Ok(Arc::clone(session));
         }
@@ -482,9 +529,48 @@ impl PortalHub {
         if cancel.is_cancelled() {
             return Err(MediaError::Cancelled);
         }
-        let session = Arc::new(PortalSession::open(self.token_path.clone(), cancel)?);
+        let session = Arc::new(PortalSession::open(
+            self.token_path.clone(),
+            Pointer::InPicture,
+            CONSENT_TIMEOUT,
+            cancel,
+        )?);
         *current = Some(Arc::clone(&session));
         Ok(session)
+    }
+
+    /// Lets the desktop tell the pointer apart from the picture. It decides that only when a
+    /// portal session begins, so a new one takes the place of `session`. The person at this
+    /// computer is not asked again. All viewers go on in the new one: see [`Self::newer_than`].
+    pub fn take_pointer_out(&self, session: &Arc<PortalSession>) -> Result<(), MediaError> {
+        let _one_at_a_time = self.replacing.lock().map_err(poisoned)?;
+        let newest = self.newer_than(session);
+        let session = newest.as_ref().unwrap_or(session);
+        if session.pointer == Pointer::Apart {
+            return Ok(());
+        }
+        let new = PortalSession::open(
+            self.token_path.clone(),
+            Pointer::Apart,
+            ANSWER_TIMEOUT,
+            &CancellationToken::new(),
+        )?;
+        if !new.monitors().eq(session.monitors()) {
+            let reason = "the desktop shares other screens now";
+            return Err(MediaError::CaptureUnavailable(reason.to_owned()));
+        }
+        let mut current = self.current.lock().map_err(poisoned)?;
+        *current = Some(Arc::new(new));
+        tracing::info!("the desktop tells the pointer apart from the picture now");
+        Ok(())
+    }
+
+    /// The session that took the place of `mine`.
+    pub fn newer_than(&self, mine: &Arc<PortalSession>) -> Option<Arc<PortalSession>> {
+        let mut current = self.current.lock().ok()?;
+        // Nothing is left when those who went on in the new one are gone already.
+        let newest = current.get_or_insert_with(|| Arc::clone(mine));
+        (!Arc::ptr_eq(newest, mine)).then(|| Arc::clone(newest))
     }
 
     /// Closes the portal session when the last capture stops.
@@ -501,6 +587,10 @@ impl PortalHub {
     fn active(&self) -> Option<Arc<PortalSession>> {
         self.current.lock().ok().and_then(|current| current.clone())
     }
+}
+
+fn poisoned<T>(_: PoisonError<T>) -> MediaError {
+    MediaError::Other("portal lock poisoned".to_owned())
 }
 
 /// Input injector that routes events into the active portal session.

@@ -118,7 +118,7 @@ fn after_giving_up_the_next_request_shows_one_dialog_and_shares_the_screen() {
 
     // A new viewer: exactly one dialog, and sharing works once the person allows it.
     let opening = open_screen(&video, &CancellationToken::new());
-    dialog("press", "Share");
+    dialog("share", "");
     let mut source = opening.join().unwrap().unwrap();
     let monitor = source.monitors().unwrap().remove(0);
     source.start(monitor.id, VideoSettings::default()).unwrap();
@@ -173,7 +173,7 @@ fn the_next_viewer_after_one_left_gets_the_screen_without_being_asked_again() {
     let video = wayland_video(&folder);
 
     let opening = open_screen(&video, &CancellationToken::new());
-    dialog("press", "Share");
+    dialog("share", "");
     let mut first = opening.join().unwrap().unwrap();
     first_picture(&mut first);
     first.stop();
@@ -194,14 +194,20 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn new(mut source: Box<dyn VideoSource>) -> Self {
-        let monitor = source.monitors().unwrap().remove(0);
-        source.start(monitor.id, VideoSettings::default()).unwrap();
-        Self {
+    fn new(source: Box<dyn VideoSource>) -> Self {
+        let mut viewer = Self {
             source,
             decoder: H264Decoder::new(&CodecLibrary::built_in()).unwrap(),
             picture: None,
-        }
+        };
+        viewer.choose_screen(0);
+        viewer
+    }
+
+    fn choose_screen(&mut self, screen: u32) {
+        let settings = VideoSettings::default();
+        self.source.start(screen, settings).unwrap();
+        self.picture = None;
     }
 
     fn look(&mut self) {
@@ -259,35 +265,87 @@ fn each_viewer_hides_the_mouse_pointer_for_itself() {
     let HostAdapters { video, input, .. } = wayland_adapters(&folder);
     let opening = open_screen(&video, &CancellationToken::new());
     dialog("allow-input", "");
-    dialog("press", "Share");
+    dialog("share", "");
     let mut first = Viewer::new(opening.join().unwrap().unwrap());
     let mut second = Viewer::new(video.create(&CancellationToken::new()).unwrap());
     assert!(first.source.can_hide_pointer() && second.source.can_hide_pointer());
 
-    let monitor = first.source.monitors().unwrap().remove(0);
-    let point_at = |x, y| {
-        let place = NormalizedPoint::new(x, y).unwrap();
-        input
-            .inject(&InputEvent::MouseMove(place), &monitor)
-            .unwrap();
+    let monitors = first.source.monitors().unwrap();
+    let point_at = |screen: usize, (x, y): Place| {
+        let event = InputEvent::MouseMove(NormalizedPoint::new(x, y).unwrap());
+        input.inject(&event, &monitors[screen]).unwrap();
     };
 
-    point_at(0.3, 0.6);
+    point_at(0, (0.3, 0.6));
     wait_for_difference(&mut first, &mut second, None);
     second.source.show_pointer(false).unwrap();
+    assert_eq!(dialog("count", ""), "0", "nobody is asked again");
     wait_for_difference(&mut first, &mut second, Some((0.3, 0.6)));
-    point_at(0.6, 0.4);
+    point_at(0, (0.6, 0.4));
     wait_for_difference(&mut first, &mut second, Some((0.6, 0.4)));
     second.source.show_pointer(true).unwrap();
     wait_for_difference(&mut first, &mut second, None);
 
-    // The screen goes on for the one who stays.
+    // The choice stays on the other screen, where the desktop does not tell the shape again.
+    second.source.show_pointer(false).unwrap();
+    first.choose_screen(1);
+    second.choose_screen(1);
+    point_at(1, (0.4, 0.5));
+    wait_for_difference(&mut first, &mut second, Some((0.4, 0.5)));
+}
+
+#[test]
+#[ignore = "needs a GNOME session: scripts/headless-gnome.sh"]
+fn the_screen_is_no_longer_shared_after_someone_hid_the_pointer_and_left() {
+    let _one = one_dialog_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let HostAdapters { video, input, .. } = wayland_adapters(&folder);
+    let opening = open_screen(&video, &CancellationToken::new());
+    dialog("share", "");
+    let mut viewer = Viewer::new(opening.join().unwrap().unwrap());
+    let monitor = viewer.source.monitors().unwrap().remove(0);
+    let event = InputEvent::MouseMove(NormalizedPoint::new(0.5, 0.5).unwrap());
+    assert!(input.inject(&event, &monitor).is_ok());
+    viewer.source.show_pointer(false).unwrap();
+    assert!(input.inject(&event, &monitor).is_ok());
+    drop(viewer);
+    assert!(input.inject(&event, &monitor).is_err());
+}
+
+#[test]
+#[ignore = "needs a GNOME session: scripts/headless-gnome.sh"]
+fn each_viewer_sees_the_screen_it_chose_until_it_leaves() {
+    let _one = one_dialog_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let HostAdapters { video, input, .. } = wayland_adapters(&folder);
+    let opening = open_screen(&video, &CancellationToken::new());
+    dialog("allow-input", "");
+    dialog("share", "");
+    let mut first = Viewer::new(opening.join().unwrap().unwrap());
+    let mut second = Viewer::new(video.create(&CancellationToken::new()).unwrap());
+    let monitors = first.source.monitors().unwrap();
+    // The pointer is in the picture, so the picture changes when it moves.
+    let sees_the_pointer_move = |viewer: &mut Viewer, screen: usize| {
+        viewer.picture = None;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        for step in 1.. {
+            let place = NormalizedPoint::new(0.01 * (step % 90) as f32, 0.5).unwrap();
+            let event = InputEvent::MouseMove(place);
+            input.inject(&event, &monitors[screen]).unwrap();
+            viewer.look();
+            if viewer.picture.is_some() {
+                return;
+            }
+            assert!(Instant::now() < deadline, "no picture of screen {screen}");
+        }
+    };
+    sees_the_pointer_move(&mut first, 0);
+    sees_the_pointer_move(&mut second, 0);
+    second.choose_screen(1);
+    sees_the_pointer_move(&mut second, 1);
+    sees_the_pointer_move(&mut first, 0);
+    second.choose_screen(0);
+    sees_the_pointer_move(&mut second, 0);
     drop(second);
-    first.picture = None;
-    point_at(0.5, 0.5);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while first.picture.is_none() {
-        first.look();
-        assert!(Instant::now() < deadline, "no picture after the other left");
-    }
+    sees_the_pointer_move(&mut first, 0);
 }

@@ -83,19 +83,14 @@ impl ScreenCapture for FallbackCapture {
         self.active().stop();
     }
 
-    /// The fallback never draws the pointer, so there is nothing to choose then.
+    /// Asked before the first start, when nobody knows yet whether the preferred one works.
     fn can_hide_pointer(&self) -> bool {
-        !self.using_fallback && self.preferred.can_hide_pointer()
+        self.preferred.can_hide_pointer()
     }
 
+    /// The fallback never draws the pointer.
     fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
-        if self.using_fallback {
-            return Ok(());
-        }
-        match self.preferred.show_pointer(shown) {
-            Ok(()) => Ok(()),
-            Err(error) => self.switch_to_fallback(&error),
-        }
+        self.preferred.show_pointer(shown)
     }
 }
 
@@ -105,8 +100,6 @@ mod tests {
 
     struct Fake {
         fails: bool,
-        /// It breaks when the pointer is hidden or shown.
-        stuck_pointer: bool,
         started: Option<u32>,
     }
 
@@ -114,7 +107,6 @@ mod tests {
         fn boxed(fails: bool) -> Box<dyn ScreenCapture> {
             Box::new(Self {
                 fails,
-                stuck_pointer: false,
                 started: None,
             })
         }
@@ -143,14 +135,8 @@ mod tests {
             }))
         }
         fn stop(&mut self) {}
-        fn can_hide_pointer(&self) -> bool {
-            true
-        }
         fn show_pointer(&mut self, _shown: bool) -> Result<(), MediaError> {
-            if self.stuck_pointer {
-                return Err(MediaError::CaptureUnavailable("lost".into()));
-            }
-            Ok(())
+            Err(MediaError::CaptureUnavailable("refused".into()))
         }
     }
 
@@ -171,17 +157,11 @@ mod tests {
     }
 
     #[test]
-    fn goes_on_with_the_fallback_when_the_pointer_cannot_be_hidden() {
-        let preferred = Box::new(Fake {
-            fails: false,
-            stuck_pointer: true,
-            started: None,
-        });
-        let mut capture = FallbackCapture::new(preferred, Fake::boxed(false));
-        assert!(capture.can_hide_pointer());
+    fn stays_with_the_preferred_capture_when_the_pointer_cannot_be_hidden() {
+        let mut capture = FallbackCapture::new(Fake::boxed(false), Fake::boxed(true));
         capture.start(3).unwrap();
-        capture.show_pointer(false).unwrap();
-        assert!(capture.using_fallback && !capture.can_hide_pointer());
+        assert!(capture.show_pointer(false).is_err());
+        assert!(!capture.using_fallback);
         assert!(capture.next_frame(Duration::ZERO).unwrap().is_some());
     }
 

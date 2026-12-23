@@ -127,7 +127,7 @@ fn supported_options(pointer_shown: bool) -> (CursorCaptureSettings, DrawBorderS
 pub(crate) struct WindowsCapture {
     frames: Arc<LatestFrame>,
     control: Option<CaptureControl<FrameHandler, HandlerError>>,
-    monitor_id: Option<u32>,
+    monitor: Option<Monitor>,
     pointer_shown: bool,
 }
 
@@ -142,9 +142,32 @@ impl WindowsCapture {
         Self {
             frames: Arc::new(LatestFrame::default()),
             control: None,
-            monitor_id: None,
+            monitor: None,
             pointer_shown: true,
         }
+    }
+
+    /// Starts a capture. The one that is running ends only when the new one works.
+    fn capture(&mut self, monitor: Monitor) -> Result<(), MediaError> {
+        let (cursor, border) = supported_options(self.pointer_shown);
+        // Not the old place, because an old picture must not come after the new choice.
+        let frames = Arc::new(LatestFrame::default());
+        let settings = Settings::new(
+            monitor,
+            cursor,
+            border,
+            SecondaryWindowSettings::Default,
+            MinimumUpdateIntervalSettings::Default,
+            DirtyRegionSettings::Default,
+            ColorFormat::Bgra8,
+            Arc::clone(&frames),
+        );
+        let control = FrameHandler::start_free_threaded(settings).map_err(media_error)?;
+        self.stop();
+        self.frames = frames;
+        self.control = Some(control);
+        self.monitor = Some(monitor);
+        Ok(())
     }
 }
 
@@ -154,29 +177,12 @@ impl ScreenCapture for WindowsCapture {
     }
 
     fn start(&mut self, monitor_id: u32) -> Result<(), MediaError> {
-        self.stop();
         let monitor = list_monitors()?
             .into_iter()
             .find(|(info, _)| info.id == monitor_id)
             .map(|(_, monitor)| monitor)
             .ok_or(MediaError::UnknownMonitor(monitor_id))?;
-        let (cursor, border) = supported_options(self.pointer_shown);
-        // An old picture must not come after the new choice.
-        self.frames = Arc::new(LatestFrame::default());
-        let settings = Settings::new(
-            monitor,
-            cursor,
-            border,
-            SecondaryWindowSettings::Default,
-            MinimumUpdateIntervalSettings::Default,
-            DirtyRegionSettings::Default,
-            ColorFormat::Bgra8,
-            Arc::clone(&self.frames),
-        );
-        let control = FrameHandler::start_free_threaded(settings).map_err(media_error)?;
-        self.control = Some(control);
-        self.monitor_id = Some(monitor_id);
-        Ok(())
+        self.capture(monitor)
     }
 
     fn next_frame(&mut self, timeout: Duration) -> Result<Option<RawFrame>, MediaError> {
@@ -201,8 +207,8 @@ impl ScreenCapture for WindowsCapture {
     /// Windows takes this choice only at the start of a capture.
     fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
         self.pointer_shown = shown;
-        match self.monitor_id {
-            Some(monitor_id) if self.control.is_some() => self.start(monitor_id),
+        match self.monitor {
+            Some(monitor) if self.control.is_some() => self.capture(monitor),
             _ => Ok(()),
         }
     }

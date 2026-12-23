@@ -15,7 +15,7 @@ use pw::spa::buffer::meta::{MetaBitmap, MetaCursor};
 use pw::spa::param::video::{VideoFormat, VideoInfoRaw};
 use pw::spa::pod::{ChoiceValue, Pod, Value};
 
-use super::live_screen::{LiveScreen, PointerNews, ScreenView};
+use super::live_screen::{LastShape, LiveScreen, PointerNews, ScreenView};
 use super::pointer::PointerShape;
 use super::portal::{PortalHub, PortalSession};
 
@@ -23,11 +23,9 @@ const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pointers are 24 to 96 pixels wide, or a few times that when someone set a large one.
 const MAX_POINTER_SIZE: u32 = 1024;
 
-/// A screen that is shared through the portal. Its viewers use one PipeWire stream together:
-/// when a second stream asks for the same screen, GNOME sends no more pictures to either.
+/// A screen that is shared through the portal. Its viewers use one PipeWire stream together,
+/// because the desktop tells each shape of the pointer only once.
 pub(crate) struct SharedScreen {
-    /// The desktop sends the pointer apart from the picture.
-    can_hide_pointer: bool,
     live: Arc<LiveScreen>,
     reading: Mutex<Reading>,
 }
@@ -45,10 +43,9 @@ impl std::fmt::Debug for SharedScreen {
 }
 
 impl SharedScreen {
-    pub fn new(can_hide_pointer: bool) -> Self {
+    pub fn new(pointer_shape: LastShape) -> Self {
         Self {
-            can_hide_pointer,
-            live: Arc::default(),
+            live: Arc::new(LiveScreen::new(pointer_shape)),
             reading: Mutex::default(),
         }
     }
@@ -56,17 +53,23 @@ impl SharedScreen {
 
 /// One viewer of a shared screen. The first one starts the stream, the last one ends it.
 struct Viewing {
+    monitor_id: u32,
     screen: Arc<SharedScreen>,
     view: ScreenView,
 }
 
 impl Viewing {
     fn start(
-        screen: &Arc<SharedScreen>,
-        fd: OwnedFd,
-        node_id: u32,
+        session: &PortalSession,
+        monitor_id: u32,
         pointer_shown: bool,
     ) -> Result<Self, MediaError> {
+        let shared = session
+            .streams
+            .iter()
+            .find(|stream| stream.info.id == monitor_id)
+            .ok_or(MediaError::UnknownMonitor(monitor_id))?;
+        let screen = Arc::clone(&shared.screen);
         let mut reading = screen
             .reading
             .lock()
@@ -74,12 +77,15 @@ impl Viewing {
         if reading.stream.is_none() {
             screen.live.start_over();
             let live = Arc::clone(&screen.live);
-            reading.stream = Some(PipeWireStream::start(fd, node_id, live)?);
+            let connection = session.connect_pipewire()?;
+            reading.stream = Some(PipeWireStream::start(connection, shared.node_id, live)?);
         }
         reading.viewers += 1;
+        drop(reading);
         Ok(Self {
-            screen: Arc::clone(screen),
+            monitor_id,
             view: ScreenView::new(Arc::clone(&screen.live), pointer_shown),
+            screen,
         })
     }
 }
@@ -157,15 +163,7 @@ fn run_stream(
 
     let _listener = stream
         .add_local_listener_with_user_data(VideoInfoRaw::default())
-        .state_changed(|_, _, old, new| {
-            eprintln!("DEBUG {:?} {old:?} -> {new:?}", std::thread::current().id())
-        })
         .param_changed(|_, format, id, param| {
-            eprintln!(
-                "DEBUG {:?} param {id} {}",
-                std::thread::current().id(),
-                param.is_some()
-            );
             let Some(param) = param else { return };
             if id == spa::param::ParamType::Format.as_raw() && format.parse(param).is_err() {
                 tracing::warn!("unsupported PipeWire video format");
@@ -180,12 +178,6 @@ fn run_stream(
                 .datas_mut()
                 .first_mut()
                 .and_then(|data| picture(data, format));
-            eprintln!(
-                "DEBUG {:?} buffer pointer {} picture {}",
-                std::thread::current().id(),
-                pointer.is_some(),
-                picture.is_some()
-            );
             screen.update(pointer, picture);
         })
         .register()?;
@@ -427,36 +419,39 @@ impl PortalCapture {
             pointer_shown: true,
         })
     }
+
+    /// Goes on in the portal session that took the place of this one, if there is one: someone
+    /// has hidden the pointer.
+    fn keep_up(&mut self) -> Result<(), MediaError> {
+        let Some(newer) = self.hub.newer_than(&self.session) else {
+            return Ok(());
+        };
+        if let Some(viewing) = &self.viewing {
+            let next = Viewing::start(&newer, viewing.monitor_id, self.pointer_shown)?;
+            self.viewing = Some(next);
+        }
+        self.session = newer;
+        Ok(())
+    }
 }
 
 impl ScreenCapture for PortalCapture {
     fn monitors(&self) -> Result<Vec<MonitorInfo>, MediaError> {
-        Ok(self
-            .session
-            .streams
-            .iter()
-            .map(|s| s.info.clone())
-            .collect())
+        Ok(self.session.monitors().cloned().collect())
     }
 
     fn start(&mut self, monitor_id: u32) -> Result<(), MediaError> {
-        let stream = self
-            .session
-            .streams
-            .iter()
-            .find(|stream| stream.info.id == monitor_id)
-            .ok_or(MediaError::UnknownMonitor(monitor_id))?;
         self.viewing = None;
         self.viewing = Some(Viewing::start(
-            &stream.screen,
-            self.session.pipewire_fd()?,
-            stream.node_id,
+            &self.session,
+            monitor_id,
             self.pointer_shown,
         )?);
         Ok(())
     }
 
     fn next_frame(&mut self, timeout: Duration) -> Result<Option<RawFrame>, MediaError> {
+        self.keep_up()?;
         let viewing = self
             .viewing
             .as_mut()
@@ -469,11 +464,15 @@ impl ScreenCapture for PortalCapture {
     }
 
     fn can_hide_pointer(&self) -> bool {
-        let mut streams = self.session.streams.iter();
-        streams.all(|stream| stream.screen.can_hide_pointer)
+        self.session.can_hide_pointer
     }
 
     fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        if !shown {
+            self.hub.take_pointer_out(&self.session)?;
+            // At once, so that the new session ends when this viewer leaves.
+            self.keep_up()?;
+        }
         self.pointer_shown = shown;
         if let Some(viewing) = &mut self.viewing {
             viewing.view.pointer_shown = shown;

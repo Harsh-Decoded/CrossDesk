@@ -15,10 +15,15 @@ pub(super) struct PointerNews {
     pub shape: Option<PointerShape>,
 }
 
+/// The newest shape of the pointer. All screens of a portal session have it together, because the
+/// desktop sends a shape only once, to the screen that shows it.
+pub(super) type LastShape = Arc<Mutex<Option<Arc<PointerShape>>>>;
+
 #[derive(Default)]
 pub(super) struct LiveScreen {
     state: Mutex<State>,
     changed: Condvar,
+    pointer_shape: LastShape,
 }
 
 #[derive(Default)]
@@ -26,8 +31,6 @@ struct State {
     picture: Option<Arc<RawFrame>>,
     /// `None` while the pointer is not on this screen.
     pointer_at: Option<(i32, i32)>,
-    /// Kept as long as the screen is shared, because the desktop sends a shape only once.
-    pointer_shape: Option<Arc<PointerShape>>,
     changes: Changes,
 }
 
@@ -39,6 +42,13 @@ struct Changes {
 }
 
 impl LiveScreen {
+    pub fn new(pointer_shape: LastShape) -> Self {
+        Self {
+            pointer_shape,
+            ..Self::default()
+        }
+    }
+
     /// `pointer` is `None` when it is not on this screen, `picture` when only the pointer
     /// has changed.
     pub fn update(&self, pointer: Option<PointerNews>, picture: Option<RawFrame>) {
@@ -58,9 +68,10 @@ impl LiveScreen {
         // Without a real monitor, GNOME starts with an empty shape for a pointer that can be
         // seen, so an empty shape counts only after another one.
         if let Some(shape) = new_shape
-            && (state.pointer_shape.is_some() || !shape.is_empty())
+            && let Ok(mut last) = self.pointer_shape.lock()
+            && (last.is_some() || !shape.is_empty())
         {
-            state.pointer_shape = Some(Arc::new(shape));
+            *last = Some(Arc::new(shape));
         }
         self.changed.notify_all();
     }
@@ -104,13 +115,13 @@ impl ScreenView {
         let changes = self.visible_changes(&state);
         let picture = state.picture.clone().filter(|_| changes != self.seen)?;
         let pointer_at = state.pointer_at.filter(|_| self.pointer_shown);
-        let shape = state.pointer_shape.clone();
         drop(state);
 
         self.seen = changes;
         // A copy, because the pointer can move while nothing else changes.
         let mut frame = RawFrame::clone(&picture);
         if let Some(at) = pointer_at {
+            let shape = self.screen.pointer_shape.lock().ok()?.clone();
             shape.unwrap_or_default().draw(&mut frame, at);
         }
         Some(frame)
@@ -234,6 +245,17 @@ mod tests {
         let mut viewer = view(&screen, true);
         assert_eq!(seen(&mut viewer), None);
         screen.update(pointer(2, None), black_picture());
+        assert_eq!(seen(&mut viewer), Some(vec![false, false, true]));
+    }
+
+    #[test]
+    fn a_shape_that_was_sent_to_one_screen_counts_on_the_others() {
+        let shape = LastShape::default();
+        let left = LiveScreen::new(Arc::clone(&shape));
+        let right = Arc::new(LiveScreen::new(shape));
+        left.update(pointer(0, Some(dot())), black_picture());
+        right.update(pointer(2, None), black_picture());
+        let mut viewer = view(&right, true);
         assert_eq!(seen(&mut viewer), Some(vec![false, false, true]));
     }
 
