@@ -1311,6 +1311,32 @@
       "title": "That is not the password"
     },
     {
+      "again": "Ask to connect",
+      "busy": false,
+      "canForget": false,
+      "close": "Close",
+      "code": null,
+      "codeHint": "",
+      "isThere": true,
+      "kind": "noPassword",
+      "password": null,
+      "text": "Someone there has to let you in.",
+      "title": "Front desk PC has no password"
+    },
+    {
+      "again": "Try again",
+      "busy": false,
+      "canForget": false,
+      "close": "Close",
+      "code": null,
+      "codeHint": "",
+      "isThere": true,
+      "kind": "noWayIn",
+      "password": null,
+      "text": "It has no password, and nobody is asked there. Someone there has to change who can connect.",
+      "title": "Front desk PC lets nobody new in"
+    },
+    {
       "again": null,
       "busy": false,
       "canForget": false,

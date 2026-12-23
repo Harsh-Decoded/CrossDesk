@@ -522,6 +522,8 @@ fn samples() -> serde_json::Value {
         NoteKind::Declined,
         NoteKind::NeedsPassword,
         NoteKind::WrongPassword,
+        NoteKind::NoPassword,
+        NoteKind::NoWayIn,
         NoteKind::TooManyTries,
         NoteKind::Busy,
         NoteKind::Unreachable,
@@ -538,7 +540,10 @@ fn samples() -> serde_json::Value {
     .into_iter()
     .map(|kind| presenter.note(kind, FRONT.name, Some(27 * 60)))
     .collect();
-    notes.insert(1, presenter.waiting_note(FRONT.name, "418 902".to_owned()));
+    notes.insert(
+        1,
+        presenter.waiting_note(FRONT.name, "418 902".to_owned(), true),
+    );
 
     let monitor = |id, width, height| MonitorInfo {
         id,

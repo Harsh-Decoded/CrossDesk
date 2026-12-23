@@ -38,7 +38,7 @@ A message larger than the limit, an unknown tag or a malformed protobuf closes t
 Viewer                                         Host
   │ Hello{version, name, platform, method, requested}
   │ ─────────────────────────────────────────────▶
-  │ HelloAck{version, name, platform, password_params?, viewer_trusted}
+  │ HelloAck{version, name, platform, password_params?, viewer_trusted, ways_in}
   │ ◀─────────────────────────────────────────────
   │        (one of the three methods below)
   │ AuthResult{granted, permissions, reason, retry_after_secs}
@@ -52,6 +52,8 @@ Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewe
 Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. A session is announced on the host only after `SessionStarted`.
 
 A viewer that gives up (Cancel, or a timeout) closes the connection. The host then stops waiting at once: the core dismisses its consent question, and on Wayland the host withdraws its screen-sharing request (portal `Request.Close`; closing the portal session leaves GNOME's dialog on screen). A later attempt never meets a stale question.
+
+`HelloAck.ways_in` tells a viewer that is not trusted whether a password is set and whether someone is asked. So the viewer offers only what can work, and a password typed for a host without one is not called wrong. Hosts before 1.4.0 do not send it; the viewer then offers both.
 
 ### Trusted device
 
@@ -73,7 +75,7 @@ The viewer's fingerprint is in the host's trust store. mTLS already proved the v
 
 ### Throttling
 
-Failed password or trusted-device attempts are counted per IP address: 3 free attempts, then a lockout that doubles from 5 s up to 15 min. During lockout the host answers `AuthResult{granted: false, reason: TOO_MANY_ATTEMPTS, retry_after_secs}`.
+Wrong passwords, untrusted devices that say they are trusted, and requests that were declined or not answered are counted per IP address: 3 free attempts, then a lockout that doubles from 5 s up to 15 min. Coming without a password while nobody is asked, or with one while none is set, proves nothing wrong: it is refused with `AUTHENTICATION_FAILED`, but neither counted nor logged. During lockout the host answers `AuthResult{granted: false, reason: TOO_MANY_ATTEMPTS, retry_after_secs}`.
 
 ### Busy
 

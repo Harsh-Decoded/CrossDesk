@@ -50,6 +50,10 @@ pub enum NoteKind {
     /// Nobody is asked there, and no password was typed yet.
     NeedsPassword,
     WrongPassword,
+    /// A password was typed, but none is set there.
+    NoPassword,
+    /// No password is set there, and nobody is asked.
+    NoWayIn,
     TooManyTries,
     /// It cannot ask about this device now, or takes nobody more.
     Busy,

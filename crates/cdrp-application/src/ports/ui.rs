@@ -86,6 +86,8 @@ pub enum ViewerEvent {
     /// Attended mode: waiting for the host user. Show this code to the user.
     AwaitingApproval {
         short_auth_code: String,
+        /// The host has a password too. Also true when it does not tell.
+        has_password: bool,
     },
     Connected {
         session_id: SessionId,

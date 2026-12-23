@@ -61,6 +61,12 @@ pub(super) async fn admit(
         return deny(writer, CloseReason::TooManyAttempts, seconds).await;
     }
 
+    let tried_to_prove = match hello.method {
+        AuthMethod::Password => password.is_some(),
+        AuthMethod::TrustedDevice => true,
+        // Whoever only asks claims nothing. The apps ask first and take a password afterwards.
+        AuthMethod::Attended => false,
+    };
     let outcome = match (trusted, hello.method) {
         (Some(device), _) => Ok((AuthMethod::TrustedDevice, device.permissions)),
         (None, AuthMethod::Password) => match password {
@@ -101,7 +107,7 @@ pub(super) async fn admit(
         }
         Err(reason) => {
             match reason {
-                CloseReason::AuthenticationFailed => {
+                CloseReason::AuthenticationFailed if tried_to_prove => {
                     context.record_auth_failure(connection, hello.method);
                 }
                 // Repeated declined or ignored prompts are throttled like wrong passwords.
@@ -163,6 +169,10 @@ async fn send_hello_ack(
         platform: platform_to_wire(cdrp_domain::Platform::current()).into(),
         password_params,
         viewer_trusted,
+        ways_in: Some(pb::WaysIn {
+            password: policy.unattended_password.is_some(),
+            asking: policy.allow_attended,
+        }),
     };
     writer
         .send(Body::HelloAck(ack))

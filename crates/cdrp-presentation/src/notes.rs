@@ -19,6 +19,10 @@ pub enum NoteKind {
     /// Nobody is asked there, and no password was typed yet.
     NeedsPassword,
     WrongPassword,
+    /// A password was typed, but none is set there.
+    NoPassword,
+    /// No password is set there, and nobody is asked.
+    NoWayIn,
     TooManyTries,
     /// It cannot ask about this device now, or takes nobody more.
     Busy,
@@ -78,6 +82,8 @@ impl NoteKind {
             ConnectError::Unreachable(_) => Self::Unreachable,
             ConnectError::HostIdentityChanged { .. } => Self::Different,
             ConnectError::HostNotVerified => Self::NotProven,
+            ConnectError::NoPassword => Self::NoPassword,
+            ConnectError::NoWayIn => Self::NoWayIn,
             ConnectError::Rejected {
                 reason: CloseReason::AuthenticationFailed,
                 ..
@@ -182,6 +188,22 @@ impl NoteKind {
                 ..say(
                     "That is not the password".to_owned(),
                     "Check it and type it again.".to_owned(),
+                )
+            },
+            Self::NoPassword => Note {
+                again: some("Ask to connect"),
+                ..say(
+                    format!("{name} has no password"),
+                    "Someone there has to let you in.".to_owned(),
+                )
+            },
+            Self::NoWayIn => Note {
+                again: some("Try again"),
+                ..say(
+                    format!("{name} lets nobody new in"),
+                    "It has no password, and nobody is asked there. Someone there has to change \
+                     who can connect."
+                        .to_owned(),
                 )
             },
             Self::TooManyTries => Note {
@@ -319,6 +341,20 @@ mod tests {
         let reason = CloseReason::AuthenticationFailed;
         assert_eq!(rejected(reason, true), Some(NoteKind::WrongPassword));
         assert_eq!(rejected(reason, false), Some(NoteKind::NeedsPassword));
+    }
+
+    #[test]
+    fn a_device_without_a_password_says_what_helps() {
+        let kind = |error| NoteKind::of_connect_error(&error, true);
+        assert_eq!(kind(ConnectError::NoPassword), Some(NoteKind::NoPassword));
+        assert_eq!(kind(ConnectError::NoWayIn), Some(NoteKind::NoWayIn));
+
+        let note = NoteKind::NoPassword.note(NAMES, None);
+        assert_eq!(note.title, "Front desk PC has no password");
+        assert_eq!(note.text, "Someone there has to let you in.");
+        assert_eq!(note.again.as_deref(), Some("Ask to connect"));
+        assert_eq!(note.password, None);
+        assert!(note.is_there);
     }
 
     #[test]

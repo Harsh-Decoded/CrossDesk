@@ -143,11 +143,14 @@ impl Presenter {
         kind.note(names, connected_seconds)
     }
 
-    /// Someone at the other device is being asked, and must see this same code.
-    pub fn waiting_note(&self, device: &str, code: String) -> Note {
+    /// Someone at the other device is being asked, and must see this same code. The password is
+    /// only offered as another way in if that device has one.
+    pub fn waiting_note(&self, device: &str, code: String, has_password: bool) -> Note {
+        let note = self.note(NoteKind::Waiting, device, None);
         Note {
             code: Some(code),
-            ..self.note(NoteKind::Waiting, device, None)
+            password: note.password.filter(|_| has_password),
+            ..note
         }
     }
 
@@ -229,5 +232,18 @@ mod tests {
         assert!(look(Platform::Ios).can_connect);
         assert!(!look(Platform::Ios).can_be_seen);
         assert!(look(Platform::Android).can_be_seen);
+    }
+
+    #[test]
+    fn the_password_is_only_offered_where_there_is_one() {
+        let presenter = Presenter::new(Brand::default(), Platform::Linux, Arc::new(NoClock));
+        let offer = |has_password| {
+            let code = "418 902".to_owned();
+            presenter
+                .waiting_note("Studio", code, has_password)
+                .password
+        };
+        assert_eq!(offer(true).as_deref(), Some("Or type its password"));
+        assert_eq!(offer(false), None);
     }
 }

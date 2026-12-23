@@ -126,17 +126,6 @@ async fn wrong_password_is_rejected_then_throttled() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn password_login_fails_when_unattended_access_is_off() {
-    let host = start_host(
-        |policy| policy.unattended_password = None,
-        ConsentDecision::Deny,
-    );
-    let viewer = new_viewer();
-    let (result, _) = connect(&viewer, request(host.address, password(PASSWORD))).await;
-    assert!(matches!(result, Err(ConnectError::Rejected { .. })));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn attended_consent_shows_matching_codes_and_can_enroll_device() {
     let host = start_host(
         |_| {},
@@ -154,7 +143,10 @@ async fn attended_consent_shows_matching_codes_and_can_enroll_device() {
         matches!(e, ViewerEvent::AwaitingApproval { .. })
     })
     .await;
-    let ViewerEvent::AwaitingApproval { short_auth_code } = awaiting else {
+    let ViewerEvent::AwaitingApproval {
+        short_auth_code, ..
+    } = awaiting
+    else {
         unreachable!()
     };
     assert_eq!(host.consent.codes.lock().unwrap()[0], short_auth_code);

@@ -270,9 +270,14 @@ impl ViewerObserver for Reporter {
                 return;
             }
             ViewerEvent::Transfer(update) => return self.files.update(&update, Side::Viewer),
-            ViewerEvent::AwaitingApproval { short_auth_code } => {
-                SessionNews::Waiting(self.presenter.waiting_note(&self.device(), short_auth_code))
-            }
+            ViewerEvent::AwaitingApproval {
+                short_auth_code,
+                has_password,
+            } => SessionNews::Waiting(self.presenter.waiting_note(
+                &self.device(),
+                short_auth_code,
+                has_password,
+            )),
             ViewerEvent::PermissionsChanged { permissions } => {
                 SessionNews::Rights(permissions.into())
             }
