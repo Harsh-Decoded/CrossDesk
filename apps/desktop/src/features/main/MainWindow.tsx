@@ -9,7 +9,7 @@ import { AskDialog } from "./AskDialog";
 import { DeviceList } from "./DeviceList";
 import { DevicePage } from "./DevicePage";
 import { PersonPage } from "./PersonPage";
-import { shownPage, type Place, type Shown } from "./place";
+import { pageKey, shownPage, type Place, type Shown } from "./place";
 import { NO_SEARCH } from "./search";
 import { SettingsPage } from "./SettingsPage";
 import { ThisComputerPage } from "./ThisComputerPage";
@@ -42,7 +42,8 @@ export function MainWindow() {
               search={search}
               onSearch={setSearch}
             />
-            <main className="page">
+            {/* A new element for each page, so that it starts at the top. */}
+            <main key={pageKey(shown)} className="page">
               <div className="page__content">
                 <Page
                   overview={overview}
@@ -82,7 +83,6 @@ function Page({ shown, onConnected, ...props }: ShownPageProps) {
     case "device":
       return (
         <DevicePage
-          key={shown.device.id}
           device={shown.device}
           visits={overview.activity.rows.filter(
             (row) => row.kind === "visit" && row.deviceId === shown.device.id,
@@ -94,7 +94,6 @@ function Page({ shown, onConnected, ...props }: ShownPageProps) {
     case "person":
       return (
         <PersonPage
-          key={shown.person.sessionId}
           person={shown.person}
           files={overview.files.filter((file) => file.sessionId === shown.person.sessionId)}
         />

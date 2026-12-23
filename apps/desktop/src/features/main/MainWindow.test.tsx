@@ -395,6 +395,25 @@ describe("who can connect", () => {
   });
 });
 
+describe("pages", () => {
+  it("each page starts at its top", async () => {
+    const { user } = await open();
+    await user.click(button("Settings"));
+    const page = screen.getByRole("main");
+    page.scrollTop = 200;
+    await user.click(list().getByTitle("Studio workstation"));
+    expect(screen.getByRole("main").scrollTop).toBe(0);
+  });
+
+  it("a page that only shows news stays where it is", async () => {
+    const { change } = await open({ overview: "one" });
+    const page = screen.getByRole("main");
+    page.scrollTop = 200;
+    await change((now) => (now.people.persons = []));
+    expect(screen.getByRole("main").scrollTop).toBe(200);
+  });
+});
+
 describe("forgetting a device", () => {
   it("asks first, and then shows this computer", async () => {
     const { backend, user } = await open();

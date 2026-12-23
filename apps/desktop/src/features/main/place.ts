@@ -11,6 +11,18 @@ export type Shown =
   | { page: "device"; device: Device }
   | { page: "person"; person: Person };
 
+/** The same text for as long as the same page is shown. */
+export function pageKey(shown: Shown): string {
+  switch (shown.page) {
+    case "device":
+      return `device ${shown.device.id}`;
+    case "person":
+      return `person ${shown.person.sessionId}`;
+    default:
+      return shown.page;
+  }
+}
+
 /** Devices that are not connected now, each one once. */
 export function listedDevices({ devices, people }: Overview): Device[] {
   const isConnected = (id: string) => people.persons.some((person) => person.deviceId === id);
