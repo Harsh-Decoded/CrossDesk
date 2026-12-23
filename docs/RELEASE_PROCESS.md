@@ -36,7 +36,7 @@ Already in place:
 - Backups exclude device keys (`data_extraction_rules.xml`).
 
 Needed before the first submission:
-- **Prominent disclosure in the app.** Before opening Accessibility settings, show a dialog that says what the service does, what it accesses and that no data is collected, with Accept and Decline. A hint and a button are not enough (`HomeScreen.kt`).
+- **Prominent disclosure in the app.** Before opening Accessibility settings, show a dialog that says what the service does, what it accesses and that no data is collected, with Accept and Decline. A hint and a button are not enough (`AccessPage.kt`).
 - **Accessibility API declaration** in Play Console (App content), with a short video of the disclosure, enabling the service and a remote session. Remote control is not an accessibility tool: do not set `isAccessibilityTool`.
 - **Justify `canRetrieveWindowContent`.** It is used only to find the focused text field for typed text.
 - **Foreground service declaration** for `mediaProjection`, with a video of starting screen sharing.

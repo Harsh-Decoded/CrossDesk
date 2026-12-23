@@ -4,7 +4,7 @@
 
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
-| Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `ViewerLogicTest.kt`, `ViewerLogicTests.swift` | Yes |
+| Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
 | Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, cancelling (the host's question closes), what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-app/tests/app_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` |
 | Colours | The core gives 1,206 brands the same colours as the design source | `crates/cdrp-presentation/tests/colors.rs`; the list comes from `docs/design/check/core_colors.js` | Yes | Yes |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
@@ -63,7 +63,7 @@ Run on real machines with the release build.
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
 - [ ] Who can connect → a choice with a password, in its window "Connect before anyone signs in to Windows" ticked, and Settings → "Start when I sign in" on: sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
 - [ ] Same after a restart of the PC, before anyone signs in
-- [ ] With that switch off, nothing answers while nobody is signed in
+- [ ] With that switch off, nothing answers while nobody is signed in. The same after "Anyone I allow" or "Nobody" was chosen: the old password does not work at the sign-in screen any more
 - [ ] At the sign-in screen an attended request (no password, device not trusted) is refused; a removed trusted device is refused
 - [ ] First host start downloads the Cisco codec; the end of Settings credits Cisco
 - [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
@@ -96,6 +96,9 @@ Run on real machines with the release build.
 **iOS 16 and latest**
 - [ ] Local network permission prompt, Bonjour discovery
 - [ ] Viewer: video, gestures, keyboard, iPad hardware keyboard
+- [ ] The pages on a small iPhone, a large iPhone and an iPad: upright, sideways, dark, with the largest text; VoiceOver reads them and says when control is taken away
+- [ ] Copy text elsewhere, then use the app: iOS asks to paste only while a session shares the clipboard
+- [ ] Leave the app during a session and come back: the picture moves on
 
 **Network**
 - [ ] Wi-Fi to Ethernet, 5 % packet loss (`tc netem`): video recovers with a keyframe

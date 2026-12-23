@@ -28,8 +28,12 @@ enum Startup {
         let support = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         )
-        let folder = support.appendingPathComponent("CrossDesk", isDirectory: true)
+        var folder = support.appendingPathComponent("CrossDesk", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Restored from a backup, a second phone would be the same device to everybody.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
         return folder
     }
 }
