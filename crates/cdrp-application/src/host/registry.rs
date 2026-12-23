@@ -80,11 +80,16 @@ impl SessionRegistry {
     pub(crate) fn connection(
         &self,
         id: &SessionId,
-    ) -> Option<(Arc<dyn PeerConnection>, watch::Receiver<PermissionSet>)> {
+    ) -> Option<(
+        Arc<dyn PeerConnection>,
+        DeviceInfo,
+        watch::Receiver<PermissionSet>,
+    )> {
         let sessions = self.sessions.lock().ok()?;
         let handle = sessions.get(id)?;
         Some((
             Arc::clone(&handle.connection),
+            handle.info.viewer.clone(),
             handle.permissions.subscribe(),
         ))
     }

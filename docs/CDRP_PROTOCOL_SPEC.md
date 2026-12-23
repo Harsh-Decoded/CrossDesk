@@ -29,6 +29,8 @@ Each QUIC stream starts with one byte that names its kind. After it come message
 | `0x02` | Input | Viewer → host | Viewer | 4 KiB |
 | `0x03` | Video | Host → viewer | Host | 8 MiB |
 | `0x04` | File | Bidirectional | Sender | 512 KiB |
+| `0x06` | Copied file list | One direction | Side where files were copied | 512 KiB |
+| `0x07` | Copied file | Bidirectional | Side that pastes | 512 KiB |
 
 On the control stream, a message larger than the limit or a malformed protobuf ends the session with `PROTOCOL_VIOLATION`. On another stream it ends that stream. A stream with an unknown tag, or one that does not belong there, is ignored, so that a later version can add streams; after 100 of them that side accepts no more streams in this connection.
 
@@ -112,7 +114,8 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host. The bitrate is a wish: a computer sends what a clean picture needs, unless little is wished for (ADR-019) |
 | `RequestKeyframe` | Viewer | Decoder lost sync |
 | `ShowPointer` | Viewer | Whether this viewer's video has the mouse pointer in it. It has until told otherwise. Needs no permission. Sent only to a host that said `can_hide_pointer` in `SessionStarted`: hosts up to 1.4.0 end the session on a control message they do not know |
-| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so |
+| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so. `copy` is the number of this copy (see "Copied files") |
+| `PasteStopped` | Either | A person stopped the paste of a copy. Sent only to a side that sent `CopiedFilesSupport` |
 | `PermissionsUpdate` | Host | New permission set |
 | `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
 | `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening. Nobody waits longer than 1 s to get it out: then the close code tells the reason |
@@ -134,6 +137,43 @@ When the viewer may not control any more, or the session ends, the host lets go 
 3. Sender streams `FileMessage.chunk` (≤ 256 KiB) and ends with `FileMessage.end{sha256}`.
 4. Receiver writes to a `.part` file, checks size and SHA-256, renames, and answers `FileResult`. However a file ends without that, the `.part` file is removed.
 5. Either side stops a file by ending early: the sender its stream, the receiver with a `FileResult`. Both do so when the file transfer permission is taken away.
+
+## Copied files
+
+Files and folders that somebody copies on one side and pastes on the other (ADR-020). The list of names goes over when they are copied, the contents when they are pasted.
+
+`Hello.copied_files` and `SessionStarted.copied_files` say whether a side can give files, take files, or both. A side that can do neither, such as a phone, says that too. A side older than 1.5.0 does not send the field, and the new messages and streams are never used with it: it would end the session on a control message that it does not know.
+
+All of it needs the control, clipboard and file transfer permissions together. Without them no list is sent, and every request is refused.
+
+The host does not know the clipboard switch of the viewer, as with text. While it is off, the viewer sends no list and drops the lists of the host.
+
+**The list.** After a copy, that side opens a copied file list stream and sends `CopiedFileList{copy, entries, last}` in one or more pieces.
+
+- An entry has a name, never a path. `folder` is the number of the folder that it is in, and that folder comes earlier in the list. So an entry cannot point out of the list.
+- At most 10,000 entries.
+- `not_given` says why a copy has no entries: `TOO_MANY`, `PATH_TOO_LONG` (the path would have more than 259 characters, and the other side is Windows) or `UNREADABLE` (something in a folder cannot be opened).
+- The receiver refuses the whole list if a name is empty, `.`, `..`, has a `/` or a zero byte, or is longer than 765 bytes, if a size is over 2^63 − 1, or if a `folder` is not a folder that came before. Names that its system does not allow are changed on its side only.
+- Links and devices are left out by the side that copies.
+- Each side counts its copies, text and files alike, and sends the number as `copy`. A list can arrive after a text that was copied later: the higher number wins. A list without entries takes the files back.
+- `again` marks the files of the list before, sent once more because one of them changed or a paste was stopped. A side that has something else on its clipboard by now ignores it.
+- The viewer sends its list only when the person goes into the session window after copying. Files that came from another device are never sent on.
+
+**A file.** The side that pastes opens a copied file stream for each file and sends `CopiedFileRequest{copy, entry, start}`. The answer is `CopiedFilePiece.data` (≤ 256 KiB each) from that byte on, then `CopiedFilePiece.end`:
+
+| End | Meaning |
+| --- | --- |
+| `COMPLETE` | Everything was sent, and size, time and identity of the file are still those of the list |
+| `CHANGED` | It is not the file any more that was copied. What arrived must not be used |
+| `REFUSED` | The list is no longer valid, or files are not allowed now |
+
+- Two files travel at the same time at most. When more are being read, each gives up its place after 10 s and goes on later from the byte that it reached. Their streams have a lower priority than picture, input and control.
+- The side that sends counts a file as given when it has sent the last byte. So the side that pastes takes the last part (as much as one stream may hold unread, 1.25 MB) without a break and does not ask for it again.
+- There is no checksum: TLS protects the way, and `end` says whether the file stayed the same. A stream that ends without `end` means that the file did not arrive.
+- 30 s without a byte while somebody waits for one end the file.
+- A new copy replaces the list. A paste that is running keeps the old one until it is finished, or until nothing was read for 10 minutes.
+- `PasteStopped{copy, mine}` ends the paste on both sides, `mine` if the files were copied on the side that sends it. Taking a permission away and the end of the session stop everything at once.
+- While the screen of the side with the files is locked, it refuses to start a paste.
 
 ## Versioning
 

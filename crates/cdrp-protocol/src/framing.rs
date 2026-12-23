@@ -163,6 +163,7 @@ mod tests {
     fn rejects_oversized_message_on_encode() {
         let message = pb::ClipboardUpdate {
             text: "x".repeat(100),
+            copy: 1,
         };
         assert!(matches!(
             encode_frame(&message, 10),

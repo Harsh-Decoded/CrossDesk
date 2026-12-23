@@ -8,6 +8,7 @@
 //! the right to exchange files is taken away.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -52,7 +53,7 @@ impl RunningTransfers {
         token.inspect(CancellationToken::cancel).is_some()
     }
 
-    fn add(&self, id: TransferId) -> CancellationToken {
+    pub(crate) fn add(&self, id: TransferId) -> CancellationToken {
         let token = CancellationToken::new();
         if let Ok(mut running) = self.running.lock() {
             running.insert(id, token.clone());
@@ -60,7 +61,7 @@ impl RunningTransfers {
         token
     }
 
-    fn remove(&self, id: &TransferId) {
+    pub(crate) fn remove(&self, id: &TransferId) {
         if let Ok(mut running) = self.running.lock() {
             running.remove(id);
         }
@@ -131,6 +132,13 @@ impl Drop for Running<'_> {
     }
 }
 
+/// How a file went out.
+pub(crate) struct Sent {
+    /// What left this device, also when something went wrong later.
+    pub bytes: u64,
+    pub result: Result<(), SessionError>,
+}
+
 struct Report<'a> {
     context: &'a TransferContext,
     transfer_id: TransferId,
@@ -152,6 +160,7 @@ impl Report<'_> {
             session_id: self.context.session_id,
             transfer_id: self.transfer_id,
             file_name: self.file_name.clone(),
+            pasted_with: None,
             direction: self.context.direction,
             bytes_done,
             bytes_total: self.bytes_total,
@@ -165,9 +174,12 @@ pub(crate) async fn send_file(
     connection: &dyn PeerConnection,
     mut file: OutgoingFile,
     context: &TransferContext,
-) -> Result<(), SessionError> {
+) -> Sent {
     if !context.is_allowed() {
-        return Err(SessionError::NotPermitted);
+        return Sent {
+            bytes: 0,
+            result: Err(SessionError::NotPermitted),
+        };
     }
     let running = Running::new(context);
     let report = Report {
@@ -178,20 +190,25 @@ pub(crate) async fn send_file(
     };
     report.send(0, TransferState::InProgress, None);
 
-    let sending = stream_file(connection, &mut file, &report);
+    let left = AtomicU64::new(0);
+    let sending = stream_file(connection, &mut file, &report, &left);
     let result = running.unless_stopped(sending).await;
     drop(running);
     match &result {
         Ok(()) => report.send(file.size, TransferState::Completed, None),
         Err(error) => report.send_end(0, error),
     }
-    result
+    Sent {
+        bytes: left.into_inner(),
+        result,
+    }
 }
 
 async fn stream_file(
     connection: &dyn PeerConnection,
     file: &mut OutgoingFile,
     report: &Report<'_>,
+    left: &AtomicU64,
 ) -> Result<(), SessionError> {
     let (mut send, mut recv) = connection.open_bidirectional(StreamKind::File).await?;
     let offer = pb::FileOffer {
@@ -224,6 +241,8 @@ async fn stream_file(
         if sent > file.size {
             return Err(SessionError::Protocol("file grew while sending"));
         }
+        // Before it leaves: the other side does not have to say that it arrived.
+        left.store(sent, Ordering::Relaxed);
         let message = pb::FileMessage {
             body: Some(FileBody::Chunk(pb::FileChunk {
                 data: chunk.to_vec(),

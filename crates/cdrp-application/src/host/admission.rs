@@ -47,6 +47,8 @@ pub(super) struct Admission {
     pub viewer: DeviceInfo,
     pub entry: Entry,
     pub permissions: PermissionSet,
+    /// What the viewer can do with copied files.
+    pub copied_files: pb::CopiedFilesSupport,
 }
 
 struct Hello {
@@ -54,6 +56,7 @@ struct Hello {
     method: AuthMethod,
     requested: PermissionSet,
     version: u32,
+    copied_files: pb::CopiedFilesSupport,
 }
 
 pub(super) async fn admit(
@@ -127,6 +130,7 @@ pub(super) async fn admit(
                 viewer: hello.viewer,
                 entry,
                 permissions,
+                copied_files: hello.copied_files,
             })
         }
         Err(reason) => {
@@ -169,6 +173,7 @@ async fn read_hello(
         requested: PermissionSet::from_bits_truncate(hello.requested_permissions)
             .with(Permission::ViewScreen),
         version: hello.protocol_version,
+        copied_files: hello.copied_files.unwrap_or_default(),
     })
 }
 

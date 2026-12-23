@@ -17,6 +17,7 @@ use cdrp_application::{CancellationToken, SessionError};
 use cdrp_domain::{
     CloseReason, DeviceFingerprint, InputEvent, NormalizedPoint, Permission, PermissionSet,
 };
+use support::clipboard::MemoryClipboard;
 use support::*;
 
 const ACCEPT_ALL: ConsentDecision = ConsentDecision::Accept {

@@ -57,6 +57,8 @@ message ControlMessage {
     Pong pong = 13;
     Goodbye goodbye = 14;
     ShowPointer show_pointer = 15;
+    // Only for a side that sent CopiedFilesSupport: older ones end the session.
+    PasteStopped paste_stopped = 16;
   }
 }
 
@@ -66,6 +68,16 @@ message Hello {
   Platform platform = 3;
   AuthMethod auth_method = 4;
   uint32 requested_permissions = 5;
+  CopiedFilesSupport copied_files = 6;
+}
+
+// Files that somebody copies on one side and pastes on the other. Missing: older than 1.5.0. A side
+// that can do neither says so.
+message CopiedFilesSupport {
+  // What is copied here can be pasted there.
+  bool gives = 1;
+  // What is copied there can be pasted here.
+  bool takes = 2;
 }
 
 message Argon2Params {
@@ -125,10 +137,21 @@ message SessionStarted {
   uint32 permissions = 4;
   // The host understands ShowPointer. Versions up to 1.4.0 do not, and end the session.
   bool can_hide_pointer = 5;
+  CopiedFilesSupport copied_files = 6;
 }
 
 message ClipboardUpdate {
   string text = 1;
+  // Counts what was copied on the side that sends this, text and files alike. A list of files can
+  // arrive after the text that was copied later; the higher number wins. 0: older than 1.5.0.
+  uint64 copy = 2;
+}
+
+// A person stopped a paste. The files of that copy cannot be read any more.
+message PasteStopped {
+  uint64 copy = 1;
+  // They were copied on the side that sends this.
+  bool mine = 2;
 }
 
 message SelectMonitor {
@@ -253,4 +276,68 @@ message FileEnd {
 message FileResult {
   bool ok = 1;
   string reason = 2;
+}
+
+// ---------- Copied file list stream (unidirectional, opened by the side where files were copied) ----------
+
+// A list comes in one or more pieces. A list without entries takes back the one before.
+message CopiedFileList {
+  uint64 copy = 1;
+  repeated CopiedEntry entries = 2;
+  bool last = 3;
+  // Without entries: why nothing can be pasted, if a person has to know.
+  NotGiven not_given = 4;
+  // The files of the list before once more, because one of them changed or somebody stopped the
+  // paste. Whoever copied something else on the other side since then does not want them.
+  bool again = 5;
+}
+
+enum NotGiven {
+  NOT_GIVEN_UNSPECIFIED = 0;
+  // More than one list can have.
+  NOT_GIVEN_TOO_MANY = 1;
+  // The system of the other side has no room for a path.
+  NOT_GIVEN_PATH_TOO_LONG = 2;
+  // Something in a folder cannot be read.
+  NOT_GIVEN_UNREADABLE = 3;
+}
+
+message CopiedEntry {
+  // A name, never a path.
+  string name = 1;
+  // The number of the folder it is in, which comes earlier in the list. The first entry has the
+  // number 1. 0: it was copied itself.
+  uint32 folder = 2;
+  bool is_folder = 3;
+  uint64 size = 4;
+  // Seconds since 1970. 0: not known.
+  uint64 modified = 5;
+}
+
+// ---------- Copied file stream (bidirectional, opened by the side that pastes) ----------
+
+message CopiedFileRequest {
+  uint64 copy = 1;
+  // The number of the entry in the list. The first has the number 1.
+  uint32 entry = 2;
+  // Send the file from this byte on.
+  uint64 start = 3;
+}
+
+// The answer: data until the end of the file, then how it ended.
+message CopiedFilePiece {
+  oneof body {
+    bytes data = 1;
+    CopiedFileEnd end = 2;
+  }
+}
+
+enum CopiedFileEnd {
+  COPIED_FILE_END_UNSPECIFIED = 0;
+  // Everything was sent, and it is what was in the list.
+  COPIED_FILE_END_COMPLETE = 1;
+  // It is not the file any more that was copied.
+  COPIED_FILE_END_CHANGED = 2;
+  // The list is no longer valid, or files are not allowed now.
+  COPIED_FILE_END_REFUSED = 3;
 }

@@ -1,6 +1,7 @@
 //! Viewer use cases: connect to a host and control it.
 
 mod connect;
+mod paste_check;
 mod session;
 
 use std::sync::{Arc, RwLock};
@@ -12,12 +13,15 @@ pub use session::{ViewerOutputs, ViewerSession};
 
 use self::session::SessionParts;
 use crate::CancellationToken;
-use crate::ports::{ClipboardPort, Dialer, DownloadStore};
+use crate::copied_files::support;
+use crate::ports::{ClipboardPort, CopiedFilesPorts, Dialer, DownloadStore};
 
 pub struct ViewerDependencies {
     pub dialer: Arc<dyn Dialer>,
     pub device_name: DeviceName,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Without them, files cannot be copied and pasted.
+    pub copied_files: Option<CopiedFilesPorts>,
     pub downloads: Arc<dyn DownloadStore>,
 }
 
@@ -71,12 +75,15 @@ impl ViewerService {
             dialed = self.deps.dialer.dial(request.address) => dialed?,
             () = cancel.cancelled() => return Err(ConnectError::Cancelled),
         };
-        let device_name = self.device_name();
+        let me = connect::AboutMe {
+            device_name: self.device_name(),
+            copied_files: support(self.deps.copied_files.as_ref()),
+        };
         let handshake = tokio::select! {
             result = connect::handshake(
                 &connection,
                 &request,
-                &device_name,
+                &me,
                 outputs.events.as_ref(),
             ) => result,
             () = cancel.cancelled() => Err(ConnectError::Cancelled),
@@ -100,6 +107,7 @@ impl ViewerService {
             established,
             outputs,
             clipboard: self.deps.clipboard.clone(),
+            copied_files: self.deps.copied_files.clone(),
             downloads: Arc::clone(&self.deps.downloads),
         }))
     }

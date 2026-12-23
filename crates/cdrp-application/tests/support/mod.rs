@@ -2,6 +2,7 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod clipboard;
 pub mod pipes;
 
 use std::net::SocketAddr;
@@ -10,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use self::clipboard::MemoryClipboard;
 use async_trait::async_trait;
 use cdrp_application::CancellationToken;
 use cdrp_application::host::{HostDependencies, HostPolicy, HostService};
@@ -187,30 +189,6 @@ impl InputInjector for RecordingInjector {
     }
 }
 
-#[derive(Default)]
-pub struct MemoryClipboard {
-    pub text: Mutex<Option<String>>,
-    pub reads: AtomicU64,
-}
-
-impl MemoryClipboard {
-    /// Simulates the local user copying text.
-    pub fn write_text_for_test(&self, text: &str) {
-        *self.text.lock().unwrap() = Some(text.to_owned());
-    }
-}
-
-impl ClipboardPort for MemoryClipboard {
-    fn read_text(&self) -> Result<Option<String>, SystemError> {
-        self.reads.fetch_add(1, Ordering::SeqCst);
-        Ok(self.text.lock().unwrap().clone())
-    }
-    fn write_text(&self, text: &str) -> Result<(), SystemError> {
-        *self.text.lock().unwrap() = Some(text.to_owned());
-        Ok(())
-    }
-}
-
 pub struct ScriptedConsent {
     pub decision: Mutex<ConsentDecision>,
     pub codes: Mutex<Vec<String>>,
@@ -365,6 +343,19 @@ pub fn start_host_with_video(
     policy_change: impl FnOnce(&mut HostPolicy),
     consent: ConsentDecision,
 ) -> Host {
+    let clipboard = Arc::new(MemoryClipboard::default());
+    let copied_files = Some(clipboard.ports());
+    start_host_with(video, clipboard, copied_files, policy_change, consent)
+}
+
+/// Without `copied_files` it is a phone or an older version.
+pub fn start_host_with(
+    video: FakeVideo,
+    clipboard: Arc<MemoryClipboard>,
+    copied_files: Option<CopiedFilesPorts>,
+    policy_change: impl FnOnce(&mut HostPolicy),
+    consent: ConsentDecision,
+) -> Host {
     let identity = DeviceIdentity::generate().unwrap();
     let listener =
         Arc::new(QuicListener::bind_to(&identity, "127.0.0.1:0".parse().unwrap()).unwrap());
@@ -375,7 +366,6 @@ pub fn start_host_with_video(
     policy_change(&mut policy);
 
     let input = Arc::new(RecordingInjector::default());
-    let clipboard = Arc::new(MemoryClipboard::default());
     let consent = Arc::new(ScriptedConsent::new(consent));
     let trust = Arc::new(MemoryTrust::default());
     let audit = Arc::new(MemoryAudit::default());
@@ -387,6 +377,7 @@ pub fn start_host_with_video(
             video: Arc::new(video),
             input: input.clone(),
             clipboard: Some(clipboard.clone()),
+            copied_files,
             consent: consent.clone(),
             trust: trust.clone(),
             downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
@@ -428,17 +419,29 @@ pub struct Viewer {
 
 pub fn new_viewer() -> Viewer {
     let identity = DeviceIdentity::generate().unwrap();
+    let dialer = Arc::new(QuicDialer::new(&identity).unwrap());
     let clipboard = Arc::new(MemoryClipboard::default());
+    let copied_files = Some(clipboard.ports());
+    new_viewer_with(dialer, identity.fingerprint(), clipboard, copied_files)
+}
+
+pub fn new_viewer_with(
+    dialer: Arc<dyn Dialer>,
+    fingerprint: DeviceFingerprint,
+    clipboard: Arc<MemoryClipboard>,
+    copied_files: Option<CopiedFilesPorts>,
+) -> Viewer {
     let downloads = tempfile::tempdir().unwrap();
     let service = ViewerService::new(ViewerDependencies {
-        dialer: Arc::new(QuicDialer::new(&identity).unwrap()),
+        dialer,
         device_name: DeviceName::new("Test Viewer").unwrap(),
         clipboard: Some(clipboard.clone()),
+        copied_files,
         downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
     });
     Viewer {
         service,
-        fingerprint: identity.fingerprint(),
+        fingerprint,
         clipboard,
         identity_dir: downloads.path().to_path_buf(),
         downloads,
