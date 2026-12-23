@@ -26,6 +26,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     };
     logging::start(store.folder());
+    cdrp_platform::see_real_pixels();
     if std::env::args().any(|argument| argument == cdrp_platform::SIGN_IN_HOST_ARGUMENT) {
         return sign_in_host::run(&store);
     }

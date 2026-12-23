@@ -9,6 +9,10 @@ use std::sync::Arc;
 
 use cdrp_application::ports::{InputInjector, ScreenCapture};
 
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+
 use crate::CaptureFactory;
 use crate::fallback_capture::FallbackCapture;
 
@@ -19,6 +23,18 @@ pub use secure_desktop::{
 use secure_desktop::{
     AgentClient, SecureAwareCapture, SecureAwareInput, SignInCapture, SignInInput,
 };
+
+/// Call this first in a program that shows or controls the screen, and has no window. On a scaled
+/// screen (125 %, 150 %) Windows tells it smaller numbers otherwise, and it clicks beside the
+/// target.
+pub fn see_real_pixels() {
+    // SAFETY: SetProcessDpiAwarenessContext has no preconditions.
+    #[allow(unsafe_code)]
+    let done = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    if let Err(error) = done {
+        tracing::warn!(%error, "clicks will miss their target on scaled screens");
+    }
+}
 
 /// Normal capture and input, handed to the SYSTEM agent while the sign-in screen or a
 /// UAC prompt is showing.
