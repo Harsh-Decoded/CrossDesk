@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SampleOptions } from "../../api/sampleBackend";
-import type { FileRow } from "../../api/types";
+import type { Ask, FileRow } from "../../api/types";
 import { renderPage } from "../../test/renderPage";
 import { MainWindow } from "./MainWindow";
 
@@ -13,6 +13,17 @@ const list = () => within(screen.getByRole("navigation", { name: "Devices" }));
 
 describe("someone asks to connect", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  const SOMEONE: Ask = {
+    id: "someone",
+    title: "Till wants to connect",
+    about: "Windows, 192.168.1.40",
+    name: "Till",
+    platform: "windows",
+    code: "418 902",
+    codeHint: "The same code is shown there.",
+    rights: { control: true, clipboard: true, files: false },
+  };
 
   /** Lets time pass until the question accepts an answer. */
   const read = () => {
@@ -76,6 +87,18 @@ describe("someone asks to connect", () => {
       expect.any(String),
       expect.objectContaining({ allow: false }),
     );
+  });
+
+  it("gives the keyboard back to the field that was being used", async () => {
+    const { change, user } = await open();
+    await user.click(button("Settings"));
+    const name = screen.getByLabelText("Name shown to others");
+    await user.click(name);
+    await change((now) => (now.ask = SOMEONE));
+    expect(heading("Till wants to connect")).toHaveFocus();
+    read();
+    await user.click(button("Decline"));
+    expect(name).toHaveFocus();
   });
 
   it("the next question starts with its own boxes", async () => {

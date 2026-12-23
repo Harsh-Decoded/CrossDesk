@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 interface DialogProps {
   title: string;
@@ -23,12 +30,26 @@ export function Dialog(props: DialogProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
+  const show = () => {
     const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
     titleRef.current?.focus();
+  };
+
+  // A normal effect cleans up after the dialog has left the page, too late to give back the focus.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    show();
     return () => dialog?.close();
   }, []);
+
+  // A browser that gets Escape several times closes the dialog without asking. So it never gets it.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    onCancel();
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -40,10 +61,14 @@ export function Dialog(props: DialogProps) {
       ref={dialogRef}
       className={`dialog dialog--${size}`}
       aria-labelledby={titleId}
+      // A click beside the fields leaves the keyboard here.
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
       }}
+      onClose={show}
     >
       <form className="dialog__content" onSubmit={submit}>
         <div className="dialog__head">
