@@ -24,12 +24,12 @@ impl<'a> Attributes<'a> {
         found.next().map(|(_, value)| *value)
     }
 
-    /// `fill="none"`, or the same as `style="fill:none"`, which counts more.
+    /// `fill="none"`, or the same as `style="fill:none"`, which counts more. The last one counts.
     fn setting(&self, name: &str) -> Option<&'a str> {
         let style = self.get("style").unwrap_or_default();
         let mut styled = style.split(';').filter_map(|part| part.split_once(':'));
         styled
-            .find(|(key, _)| key.trim() == name)
+            .rfind(|(key, _)| key.trim() == name)
             .map(|(_, value)| value)
             .or_else(|| self.get(name))
             .map(str::trim)
@@ -40,9 +40,12 @@ impl<'a> Attributes<'a> {
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Paint<'a> {
     fill: Option<&'a str>,
+    fill_opacity: Option<&'a str>,
     fill_rule: Option<&'a str>,
     stroke: Option<&'a str>,
     stroke_width: Option<&'a str>,
+    visibility: Option<&'a str>,
+    /// Nothing inside can be seen, whatever it says itself.
     is_hidden: bool,
 }
 
@@ -51,21 +54,32 @@ impl<'a> Paint<'a> {
         let setting = |name| attributes.setting(name);
         Self {
             fill: setting("fill").or(around.fill),
+            fill_opacity: setting("fill-opacity").or(around.fill_opacity),
             fill_rule: setting("fill-rule").or(around.fill_rule),
             stroke: setting("stroke").or(around.stroke),
             stroke_width: setting("stroke-width").or(around.stroke_width),
-            is_hidden: around.is_hidden || tag == "defs" || setting("display") == Some("none"),
+            visibility: setting("visibility").or(around.visibility),
+            is_hidden: around.is_hidden
+                || tag == "defs"
+                || setting("display") == Some("none")
+                || setting("opacity").is_some_and(is_invisible),
         }
+    }
+
+    fn is_visible(self) -> bool {
+        !self.is_hidden && !matches!(self.visibility, Some("hidden" | "collapse"))
     }
 
     /// Without a word about it, a shape is filled.
     pub fn is_filled(self) -> bool {
-        !self.is_hidden && !self.fill.is_some_and(is_no_color)
+        self.is_visible()
+            && !self.fill.is_some_and(is_no_color)
+            && !self.fill_opacity.is_some_and(is_invisible)
     }
 
     pub fn has_lines(self) -> bool {
         let is_zero = |width: &str| width.trim_end_matches("px").parse() == Ok(0.0);
-        !self.is_hidden
+        self.is_visible()
             && self.stroke.is_some_and(|color| !is_no_color(color))
             && !self.stroke_width.is_some_and(is_zero)
     }
@@ -78,6 +92,11 @@ impl<'a> Paint<'a> {
 
 fn is_no_color(color: &str) -> bool {
     matches!(color, "none" | "transparent")
+}
+
+/// Some programs add a square of the full size that is nearly transparent.
+fn is_invisible(opacity: &str) -> bool {
+    opacity.parse().is_ok_and(|part: f64| part < 0.05)
 }
 
 /// The opening tags of a file, one after the other. Text and comments are skipped.
@@ -157,8 +176,15 @@ pub(super) fn has_a_style_sheet_that_matters(svg: &str) -> bool {
     let sheets = svg.split("<style").skip(1);
     let mut texts = sheets.filter_map(|text| text.split("</style").next());
     texts.any(|text| {
-        ["none", "stroke", "evenodd", "transform"]
-            .iter()
-            .any(|word| text.contains(word))
+        let more_than_colors = [
+            "none",
+            "transparent",
+            "opacity",
+            "visibility",
+            "stroke",
+            "evenodd",
+            "transform",
+        ];
+        more_than_colors.iter().any(|word| text.contains(word))
     })
 }

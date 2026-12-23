@@ -615,6 +615,16 @@ mod tests {
                 format!("<g style='display:none'><path d='{HELPER}'/></g>"),
             ),
             ("", format!("<defs><path d='{HELPER}'/></defs>")),
+            ("", format!("<path d='{HELPER}' fill-opacity='.01'/>")),
+            ("", format!("<g opacity='0'><path d='{HELPER}'/></g>")),
+            (
+                "",
+                format!("<path style='visibility:hidden' d='{HELPER}'/>"),
+            ),
+            (
+                "",
+                format!("<path style='fill:red;fill:none' d='{HELPER}'/>"),
+            ),
         ] {
             let content = format!("{helper}<g/><path fill='#123' d='M1 1h5'/>");
             let shapes = shapes(svg, &content).unwrap();
@@ -623,6 +633,18 @@ mod tests {
         }
         let nothing = format!("<path d='{HELPER}' fill='none'/>");
         assert_eq!(shapes("", &nothing), Err(LogoError::Empty));
+    }
+
+    #[test]
+    fn a_path_can_be_seen_again_inside_a_hidden_group() {
+        for (group, path) in [
+            ("visibility='hidden'", "visibility='visible'"),
+            ("fill-opacity='0'", "fill-opacity='1'"),
+            ("fill='none'", "fill='#123'"),
+        ] {
+            let content = format!("<g {group}><path {path} d='M1 1h5'/></g>");
+            assert_eq!(shapes("", &content).unwrap().len(), 1, "{content}");
+        }
     }
 
     #[test]
@@ -635,6 +657,7 @@ mod tests {
                 "",
                 "<path style='fill:none;stroke:#123' d='M1 1h5'/>".to_owned(),
             ),
+            ("stroke='#123' fill-opacity='0'", path.to_owned()),
         ] {
             assert_eq!(shapes(svg, &content), Err(LogoError::Lines), "{content}");
         }
@@ -669,7 +692,15 @@ mod tests {
             shapes("", &content)
         };
         assert_eq!(with("fill:#e30613").unwrap().len(), 1);
-        for sheet in ["fill:none", "stroke:#e30613", "fill-rule:evenodd"] {
+        for sheet in [
+            "fill:none",
+            "fill:transparent",
+            "fill-opacity:0",
+            "opacity:0",
+            "visibility:hidden",
+            "stroke:#e30613",
+            "fill-rule:evenodd",
+        ] {
             assert_eq!(with(sheet), Err(LogoError::StyleSheet), "{sheet}");
         }
     }
