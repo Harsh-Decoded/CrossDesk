@@ -18,15 +18,15 @@ mod sign_in;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use cdrp_application::ports::{ClipboardPort, TrustStore};
+use cdrp_application::ports::{ClipboardPort, CopiedFilesPorts, FileClipboardPort, TrustStore};
 use cdrp_application::viewer::{ViewerDependencies, ViewerService};
 use cdrp_discovery::LanDiscovery;
 use cdrp_domain::{DeviceFingerprint, DeviceName, TrustedDevice};
 use cdrp_presentation::{FileRow, Presenter};
 use cdrp_security::DeviceIdentity;
 use cdrp_storage::{
-    AppPaths, AppSettings, JsonTrustStore, JsonlAuditLog, SavedHostStore, SettingsStore,
-    load_or_create_identity,
+    AppPaths, AppSettings, JsonTrustStore, JsonlAuditLog, LocalFiles, SavedHostStore,
+    SettingsStore, load_or_create_identity,
 };
 use cdrp_transport::QuicDialer;
 use tokio::runtime::Handle;
@@ -60,6 +60,8 @@ pub struct AppConfig {
     pub paths: AppPaths,
     pub presenter: Arc<Presenter>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Missing on phones, and where files cannot be pasted.
+    pub file_clipboard: Option<Arc<dyn FileClipboardPort>>,
     /// The name of this device where the system decides it, as on a phone. It wins every time.
     pub device_name: Option<String>,
     /// Windows: the service that lets people in before anyone signs in.
@@ -86,6 +88,7 @@ pub struct App {
     sign_in_service: Option<Arc<dyn SignInService>>,
     identity: DeviceIdentity,
     clipboard: Option<Arc<dyn ClipboardPort>>,
+    copied_files: Option<CopiedFilesPorts>,
     downloads: Arc<Downloads>,
     saved: SavedHostStore,
     trust: Arc<JsonTrustStore>,
@@ -117,6 +120,7 @@ impl App {
             paths,
             presenter,
             clipboard,
+            file_clipboard,
             device_name,
             sign_in_service,
             listener,
@@ -143,10 +147,15 @@ impl App {
             let _inside = runtime.enter();
             QuicDialer::new(&identity).map_err(|e| cannot(&e))?
         };
+        let copied_files = file_clipboard.map(|clipboard| CopiedFilesPorts {
+            clipboard,
+            local: Arc::new(LocalFiles),
+        });
         let viewer = ViewerService::new(ViewerDependencies {
             dialer: Arc::new(dialer),
             device_name: DeviceName::sanitize_or_default(&settings.device_name),
             clipboard: clipboard.clone(),
+            copied_files: copied_files.clone(),
             downloads: downloads.clone(),
         });
         let discovery = LanDiscovery::new()
@@ -169,6 +178,7 @@ impl App {
             runtime,
             identity,
             clipboard,
+            copied_files,
             downloads,
             saved,
             viewer,

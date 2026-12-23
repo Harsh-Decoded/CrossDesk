@@ -87,6 +87,8 @@ fn build_host(store: &MachineStore, settings: &AppSettings) -> Result<HostServic
             video: adapters.video,
             input: adapters.input,
             clipboard: adapters.clipboard,
+            // Nobody is signed in who could have copied files.
+            copied_files: None,
             consent: Arc::new(NobodyToAsk),
             trust: Arc::new(trust),
             downloads: Arc::new(NoDownloads),

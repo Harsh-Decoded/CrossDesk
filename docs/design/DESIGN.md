@@ -191,6 +191,13 @@ Some messages have no screen on the canvas:
 | Android does not show the notices of the app, but others can connect | On "Who can connect": "Notices are off" and "Outside this app, nothing shows who is connected or who asks.", with "Allow notices" |
 | Android: another app lies over the question of a visitor | In the question: "Another app covers this question" and "Close it first, then answer." The buttons do nothing until then |
 | iPhone: iOS does not let the app look for devices | On the first page: "This iPhone may not look for others" and "Allow the local network for *Company* in the settings of the iPhone.", with "Open settings". On an iPad it says "iPad" |
+| A paste of copied files is on its way | The line of a file, with the first name and the rest: "Plans and 2 more". It goes away by itself when everything has arrived |
+| A paste did not finish | "Not everything arrived. Copy and paste it again." |
+| Ctrl+V in the picture, but the files cannot go there | One line, "Files were not pasted", and why: "Studio does not allow files. Someone there can change that.", "“Clipboard” is off in this window. Switch it on and copy them again.", "Studio has an older *Company*. Use “Send a file”, or update it there.", "A phone cannot take pasted files. Use “Send a file”.", "Studio cannot take pasted files. Use “Send a file”.", "Studio does not share its clipboard. Someone there can change that.", "Copy them again: only files copied during the visit are shared." or "Links cannot be copied. Copy the files." The line goes away when a paste works |
+| More than 10,000 files were copied | "Too many files at once" and "Copy at most 10,000, or put them into one ZIP file." |
+| The folders have too long names for Windows on the other side | "Folder names are too long" and "Windows has no room for them. Put the files into one ZIP file." |
+| Something in a copied folder cannot be opened | "Not everything can be read" and "Something in the folder cannot be opened. Copy only what can." |
+| A paste in the activity log | "Files received, 12 files, 48 MB" or "Files sent, 12 files, 48 MB", without names |
 | iPhone: a file has arrived | "48 MB, saved in Files": the app Files shows it |
 
 ## 5. The screens and their data

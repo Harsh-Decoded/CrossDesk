@@ -208,6 +208,8 @@ export interface FileRow {
   action: "cancel" | "show" | "close";
   actionLabel: string;
   path: string | null;
+  /** The line goes away by itself. */
+  over: boolean;
 }
 
 export interface ActivityRow {

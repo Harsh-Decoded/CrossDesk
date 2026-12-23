@@ -24,6 +24,8 @@ use std::path::Path;
 
 use cdrp_media::CodecLibrary;
 use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
+use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::Directive;
 
 use crate::commands::{main_window, session_window};
 use crate::state::AppState;
@@ -97,6 +99,11 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
             api.prevent_close();
             let _ = window.hide();
         }
+        WindowEvent::Focused(is_focused) => {
+            if let Some(state) = state {
+                state.windows.focused(window.label(), *is_focused);
+            }
+        }
         WindowEvent::Destroyed => {
             app.state::<std::sync::Arc<Watchdog>>()
                 .forget(window.label());
@@ -132,14 +139,21 @@ fn apply_wayland_workarounds() {
     }
 }
 
+fn log_filter() -> EnvFilter {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    // In more detail, the file system for copied files writes down their names.
+    match "fuser=info".parse::<Directive>() {
+        Ok(without_names) => filter.add_directive(without_names),
+        Err(_) => filter,
+    }
+}
+
 pub fn run() {
     #[cfg(target_os = "linux")]
     apply_wayland_workarounds();
 
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
+        .with_env_filter(log_filter())
         .init();
 
     let args: Vec<String> = std::env::args().collect();

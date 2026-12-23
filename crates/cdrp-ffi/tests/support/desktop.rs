@@ -34,6 +34,7 @@ impl Desktop {
             paths: cdrp_storage::AppPaths::in_folder(folder.path()),
             presenter: Arc::new(presenter),
             clipboard: None,
+            file_clipboard: None,
             device_name: Some("Desktop".to_owned()),
             sign_in_service: None,
             listener: Arc::new(Told::default()),

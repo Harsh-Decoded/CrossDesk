@@ -324,6 +324,7 @@ fn transfers() -> [TransferUpdate; 2] {
         session_id: sessions(1)[0].session_id,
         transfer_id: TransferId::from_uuid(number(id)),
         file_name: name.to_owned(),
+        pasted_with: None,
         direction: TransferDirection::Upload,
         bytes_done: done,
         bytes_total: total,

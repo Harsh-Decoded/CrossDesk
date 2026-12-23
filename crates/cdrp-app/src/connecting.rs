@@ -264,6 +264,11 @@ impl Reporter {
         }
     }
 
+    fn session(&self) -> Option<SessionId> {
+        let started = self.started.lock().ok()?;
+        started.map(|(session, _)| session)
+    }
+
     /// Why it did not become a session.
     fn refused(&self, kind: NoteKind) -> Note {
         let has_password = self.has_password.load(Ordering::Relaxed);
@@ -322,6 +327,12 @@ impl ViewerObserver for Reporter {
                 SessionNews::Rights(permissions.into())
             }
             ViewerEvent::ClipboardReceived => SessionNews::ClipboardReceived,
+            ViewerEvent::PasteProblem(problem) => {
+                if let Some(session) = self.session() {
+                    self.files.paste_problem(problem, session, &self.device());
+                }
+                return;
+            }
             ViewerEvent::Disconnected { reason } => SessionNews::Ended(self.end(reason)),
         };
         if !self.cancel.is_cancelled() {

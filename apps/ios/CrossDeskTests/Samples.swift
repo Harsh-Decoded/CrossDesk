@@ -42,7 +42,8 @@ extension FileRow {
     static func sample(id: String, percent: UInt8) -> FileRow {
         FileRow(
             id: id, sessionId: "1", name: "plan.pdf", note: "", busy: percent < 100, percent: percent,
-            action: percent < 100 ? .cancel : .show, actionLabel: "", path: nil, problem: false
+            action: percent < 100 ? .cancel : .show, actionLabel: "", path: nil, problem: false,
+            over: false
         )
     }
 }

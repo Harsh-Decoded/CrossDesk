@@ -84,6 +84,7 @@ impl App {
                 video: ports.video,
                 input: ports.input,
                 clipboard: self.clipboard.clone(),
+                copied_files: self.copied_files.clone(),
                 consent: asking.clone(),
                 trust: self.trust.clone(),
                 downloads: self.downloads.clone(),

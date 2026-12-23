@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cdrp_application::host::ActiveSessionInfo;
-use cdrp_application::ports::{AuditRecord, ConsentRequest, TransferUpdate};
+use cdrp_application::ports::{AuditRecord, ConsentRequest, PasteProblem, TransferUpdate};
 use cdrp_domain::{DeviceInfo, MonitorInfo, PermissionSet, Platform, SessionId};
 use serde::Serialize;
 
@@ -178,6 +178,16 @@ impl Presenter {
 
     pub fn file(&self, update: &TransferUpdate, side: Side) -> FileRow {
         FileRow::new(update, side, self.here)
+    }
+
+    /// Why files were not pasted on `device`, or cannot be pasted here.
+    pub fn paste_problem(
+        &self,
+        problem: PasteProblem,
+        session: SessionId,
+        device: &str,
+    ) -> FileRow {
+        FileRow::paste_problem(problem, session, device, &self.brand)
     }
 
     // ------------------------------------------------------------ outside the app

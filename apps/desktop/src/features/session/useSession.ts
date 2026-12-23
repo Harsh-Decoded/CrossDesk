@@ -9,6 +9,7 @@ import type {
   SessionTarget,
   StartedSession,
 } from "../../api/types";
+import { withFile } from "../../lib/files";
 import { canDecodeH264 } from "../../lib/renderer";
 
 type PictureSink = (picture: ArrayBuffer) => void;
@@ -135,7 +136,7 @@ export function useSession() {
     if (!sessionId) return;
     const listening = backend.onFileChanged((file) => {
       if (file.sessionId !== sessionId) return;
-      setFiles((now) => [...now.filter((known) => known.id !== file.id), file]);
+      setFiles((now) => withFile(now, file));
     });
     return () => void listening.then((stop) => stop());
   }, [backend, sessionId]);

@@ -45,6 +45,7 @@ impl Device {
                 Arc::new(SystemClock),
             )),
             clipboard: None,
+            file_clipboard: None,
             sign_in_service: None,
             device_name: Some(name.to_owned()),
             listener: Arc::new(Nobody),

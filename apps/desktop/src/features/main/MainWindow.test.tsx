@@ -168,6 +168,17 @@ describe("files with a connected person", () => {
     expect(backend.getOverview).toHaveBeenCalledTimes(asked);
   });
 
+  it("shows a paste only while it goes on", async () => {
+    const { backend, fileMoved, user } = await open({ overview: "files" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    const [file] = (await backend.getOverview()).files;
+    const paste = { ...(file as FileRow), id: "paste-1", name: "Plans and 2 more" };
+    await fileMoved(paste);
+    expect(screen.getByText("Plans and 2 more")).toBeVisible();
+    await fileMoved({ ...paste, over: true });
+    expect(screen.queryByText("Plans and 2 more")).not.toBeInTheDocument();
+  });
+
   it("can be stopped", async () => {
     const { backend, user } = await open({ overview: "files" });
     await user.click(list().getByTitle("Ana’s laptop"));
