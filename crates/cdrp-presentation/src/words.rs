@@ -360,7 +360,7 @@ pub struct Words {
     pub may_files: String,
     pub not_saved: String,
     pub nothing_found: String,
-    /// More than one device has the name that was typed.
+    /// The name that was typed does not say for sure which device is meant.
     pub several_found: String,
     pub no_network: String,
 }
@@ -402,7 +402,7 @@ impl Words {
                 "No saved device matches. {} Connect to use this as an ID or address.",
                 if on_a_phone { "Tap" } else { "Press" }
             ),
-            several_found: "Several devices have this name. Choose one.".to_owned(),
+            several_found: "Choose the device you mean.".to_owned(),
             no_network: "No network".to_owned(),
         }
     }

@@ -188,7 +188,7 @@
             "label": "Sharp text"
           }
         ],
-        "severalFound": "Several devices have this name. Choose one.",
+        "severalFound": "Choose the device you mean.",
         "themes": [
           {
             "id": "system",
@@ -393,7 +393,7 @@
             "label": "Sharp text"
           }
         ],
-        "severalFound": "Several devices have this name. Choose one.",
+        "severalFound": "Choose the device you mean.",
         "themes": [
           {
             "id": "system",
@@ -598,7 +598,7 @@
             "label": "Sharp text"
           }
         ],
-        "severalFound": "Several devices have this name. Choose one.",
+        "severalFound": "Choose the device you mean.",
         "themes": [
           {
             "id": "system",
@@ -803,7 +803,7 @@
             "label": "Sharp text"
           }
         ],
-        "severalFound": "Several devices have this name. Choose one.",
+        "severalFound": "Choose the device you mean.",
         "themes": [
           {
             "id": "system",
@@ -1008,7 +1008,7 @@
             "label": "Sharp text"
           }
         ],
-        "severalFound": "Several devices have this name. Choose one.",
+        "severalFound": "Choose the device you mean.",
         "themes": [
           {
             "id": "system",
@@ -1213,7 +1213,7 @@
             "label": "Sharp text"
           }
         ],
-        "severalFound": "Several devices have this name. Choose one.",
+        "severalFound": "Choose the device you mean.",
         "themes": [
           {
             "id": "system",

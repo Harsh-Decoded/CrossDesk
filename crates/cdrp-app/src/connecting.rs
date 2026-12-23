@@ -1,5 +1,6 @@
 //! This device sees and controls another one.
 
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -55,6 +56,7 @@ pub enum ConnectFailure {
 struct Destination {
     name: String,
     address: String,
+    /// Whoever answers must prove to be this device.
     fingerprint: Option<DeviceFingerprint>,
 }
 
@@ -80,8 +82,15 @@ impl App {
         if !self.presenter.brand().purpose.can_connect() {
             return Err(ConnectFailure::Cancelled);
         }
-        let destination = self.destination(target);
+        let mut destination = self.destination(target);
         let typed_password = password.is_some();
+        let is_known = destination.fingerprint.is_some();
+        let found = self.resolve(&destination.address, cancel).await;
+        if let Ok(address) = found
+            && !is_known
+        {
+            self.recognise(&mut destination, address);
+        }
         let reporter = Arc::new(Reporter {
             presenter: Arc::clone(&self.presenter),
             files: Arc::clone(&self.files),
@@ -91,10 +100,19 @@ impl App {
             started: Mutex::default(),
         });
         let credentials = password.map_or(ViewerCredentials::Attended, ViewerCredentials::Password);
-        match self
-            .try_connect(&destination, credentials, reporter, cancel)
-            .await
-        {
+        let result = match found {
+            Ok(address) => {
+                let request = ConnectRequest {
+                    address,
+                    expected_host: destination.fingerprint,
+                    credentials,
+                    requested_permissions: PermissionSet::all(),
+                };
+                self.try_connect(request, reporter, cancel).await
+            }
+            Err(error) => Err(error),
+        };
+        match result {
             Ok(session) => Ok(Connected {
                 remote: self.presenter.session(
                     session.host(),
@@ -107,33 +125,46 @@ impl App {
                 tracing::info!(%error, "could not connect");
                 Err(match NoteKind::of_connect_error(&error, typed_password) {
                     None => ConnectFailure::Cancelled,
-                    Some(kind) => ConnectFailure::Note(Box::new(self.presenter.note(
-                        kind,
-                        &destination.name,
-                        None,
-                    ))),
+                    Some(kind) => {
+                        let mut note = self.presenter.note(kind, &destination.name, None);
+                        // Behind a typed address, the screen does not know what to forget.
+                        note.can_forget &= is_known;
+                        ConnectFailure::Note(Box::new(note))
+                    }
                 })
             }
         }
     }
 
+    async fn resolve(
+        &self,
+        address: &str,
+        cancel: &CancellationToken,
+    ) -> Result<SocketAddr, ConnectError> {
+        tokio::select! {
+            found = resolve_address(address, self.settings().port) => Ok(found?),
+            () = cancel.cancelled() => Err(ConnectError::Cancelled),
+        }
+    }
+
+    /// A typed address or host name can lead to where a saved device was. Then it must be that
+    /// device, or the person has to know.
+    fn recognise(&self, destination: &mut Destination, address: SocketAddr) {
+        let address = address.to_string();
+        let saved = self.saved.list();
+        if let Some(host) = saved.into_iter().find(|host| host.address == address) {
+            destination.name = host.name;
+            destination.fingerprint = Some(host.fingerprint);
+        }
+    }
+
     async fn try_connect(
         &self,
-        destination: &Destination,
-        credentials: ViewerCredentials,
+        request: ConnectRequest,
         reporter: Arc<Reporter>,
         cancel: &CancellationToken,
     ) -> Result<ViewerSession, ConnectError> {
-        let address = tokio::select! {
-            found = resolve_address(&destination.address, self.settings().port) => found?,
-            () = cancel.cancelled() => return Err(ConnectError::Cancelled),
-        };
-        let request = ConnectRequest {
-            address,
-            expected_host: destination.fingerprint,
-            credentials,
-            requested_permissions: PermissionSet::all(),
-        };
+        let address = request.address;
         let outputs = ViewerOutputs {
             events: reporter.clone(),
             video: reporter,

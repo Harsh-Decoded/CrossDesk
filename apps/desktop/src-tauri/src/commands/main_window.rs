@@ -49,7 +49,8 @@ pub async fn get_overview(
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum Opening {
     Opened,
-    /// Several devices have this name: the person has to choose one of these IDs.
+    /// The name does not say for sure which device is meant: the person has to choose one of
+    /// these IDs.
     Several(Vec<String>),
 }
 

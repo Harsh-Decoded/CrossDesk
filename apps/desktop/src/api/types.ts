@@ -278,7 +278,7 @@ export interface Answer {
   always: boolean;
 }
 
-/** Several devices can have the name that was typed: then their IDs come back. */
+/** If the typed name does not say for sure which device is meant, the IDs to choose from come back. */
 export type Opening = { kind: "opened" } | { kind: "several"; value: string[] };
 
 // ---------------------------------------------------------------- the session window

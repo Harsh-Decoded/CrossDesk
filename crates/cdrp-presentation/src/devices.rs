@@ -1,8 +1,8 @@
 //! Devices this one knows: seen on the network, connected to before, or let in without asking.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
-use cdrp_domain::{DeviceFingerprint, Platform, TrustedDevice};
+use cdrp_domain::{DeviceFingerprint, DeviceId, Platform, TrustedDevice};
 use serde::Serialize;
 
 use crate::time::{LocalClock, Moment};
@@ -96,7 +96,8 @@ pub enum Target {
         address: String,
         fingerprint: Option<DeviceFingerprint>,
     },
-    /// Several devices have this name: the person has to choose one of these IDs.
+    /// This name does not say for sure which device is meant: the person has to choose one of
+    /// these IDs.
     Several(Vec<String>),
     /// Not a known device, so it must be an address.
     Address(String),
@@ -248,16 +249,27 @@ impl DeviceBook {
     }
 
     /// Finds the device for a typed ID, name or address, or for the `id` of a [`Device`].
+    ///
+    /// A device chooses its own name. So a name that looks like an address or an ID must never
+    /// catch somebody who typed the address or the ID of another device.
     pub fn find(&self, text: &str) -> Target {
         let text = text.trim();
         let entries = self.entries();
         let reachable = || entries.iter().filter(|entry| entry.address().is_some());
+        let not_known = || Target::Address(text.to_owned());
 
-        let wanted_id = plain_id(text);
+        if is_address(text) {
+            let is_there = |entry: &&Entry<'_>| {
+                entry
+                    .address()
+                    .is_some_and(|address| self.same_address(&address, text))
+            };
+            return reachable().find(is_there).map_or_else(not_known, known);
+        }
+        let typed_id = DeviceId::from_typed(text);
         let by_id = reachable().find(|entry| {
-            entry
-                .fingerprint
-                .is_some_and(|known| plain_id(known.device_id().as_str()) == wanted_id)
+            let id = entry.fingerprint.map(|known| known.device_id());
+            id.is_some() && id == typed_id
         });
         if let Some(entry) = by_id {
             return known(entry);
@@ -267,17 +279,10 @@ impl DeviceBook {
             .filter(|entry| entry.name().to_lowercase() == name)
             .collect();
         match by_name.as_slice() {
-            [] => {}
-            [entry] => return known(entry),
-            several => return Target::Several(several.iter().map(|entry| entry.id()).collect()),
+            [] => not_known(),
+            [entry] if typed_id.is_none() => known(entry),
+            unsure => Target::Several(unsure.iter().map(|entry| entry.id()).collect()),
         }
-        reachable()
-            .find(|entry| {
-                entry
-                    .address()
-                    .is_some_and(|address| self.same_address(&address, text))
-            })
-            .map_or_else(|| Target::Address(text.to_owned()), known)
     }
 
     /// The name of the device with this ID, if it is known.
@@ -329,6 +334,16 @@ fn plain_id(text: &str) -> String {
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_uppercase())
         .collect()
+}
+
+/// "192.168.1.5", "fe80::1", or anything with a port behind it.
+fn is_address(text: &str) -> bool {
+    let has_port = || {
+        text.rsplit_once(':').is_some_and(|(host, port)| {
+            !host.is_empty() && !host.contains(char::is_whitespace) && port.parse::<u16>().is_ok()
+        })
+    };
+    text.parse::<IpAddr>().is_ok() || has_port()
 }
 
 /// An address as people write it: without the port if that is the usual one, or if it says
@@ -475,6 +490,30 @@ pub(crate) mod tests {
         book.saved.push(saved(5, "studio"));
         assert_eq!(book.find("Studio"), Target::Several(vec![id(2), id(5)]));
         assert_eq!(known_name(book.find(&id(5))), "studio");
+    }
+
+    #[test]
+    fn a_name_cannot_catch_a_typed_address() {
+        let mut book = book();
+        for name in ["10.0.0.3:46464", "10.0.0.3", "office-pc.lan:5000"] {
+            book.nearby.push(nearby(6, name));
+        }
+        assert_eq!(known_name(book.find("10.0.0.3:46464")), "Home office");
+        assert_eq!(known_name(book.find("10.0.0.3")), "Home office");
+        assert_eq!(
+            book.find("office-pc.lan:5000"),
+            Target::Address("office-pc.lan:5000".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_name_that_looks_like_an_id_has_to_be_chosen() {
+        let mut book = book();
+        book.nearby.push(nearby(6, &id(9)));
+        assert_eq!(book.find(&id(9)), Target::Several(vec![id(6)]));
+        // The real one is there too, so its ID says which device is meant.
+        book.nearby.push(nearby(9, "Office PC"));
+        assert_eq!(known_name(book.find(&id(9))), "Office PC");
     }
 
     #[test]
