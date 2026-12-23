@@ -95,7 +95,8 @@ impl CrossDeskCore {
 
     // ------------------------------------------------------------ other devices
 
-    /// Looks for devices on the network until [`Self::stop_browsing`] (Android).
+    /// Looks for devices on the network until [`Self::stop_browsing`] was called as often as this
+    /// (Android). Then no device counts as near any more.
     pub fn browse(&self) {
         self.app.browse();
     }

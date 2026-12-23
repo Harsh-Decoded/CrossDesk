@@ -6,6 +6,8 @@ mod support;
 use std::time::Duration;
 
 use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
+use cdrp_discovery::{DiscoveredDevice, DiscoveryEvent};
+use cdrp_domain::Platform;
 use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Rights, Theme};
 use support::{ALL_RIGHTS, Device, PASSWORD, eventually, free_port};
 use zeroize::Zeroizing;
@@ -312,4 +314,26 @@ async fn an_app_only_does_what_its_brand_is_for() {
     helped.app.set_access(Access::Ask, None).unwrap();
     let (session, _) = helped.connect(&helped.address(), None).await;
     assert_eq!(session.unwrap_err(), ConnectFailure::Cancelled);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_is_near_once_the_app_has_stopped_looking() {
+    let phone = Device::new("Priya's Pixel");
+    phone.app.browse();
+    phone
+        .app
+        .report_nearby(DiscoveryEvent::Found(DiscoveredDevice {
+            instance: "till".to_owned(),
+            name: "Till".to_owned(),
+            fingerprint: None,
+            platform: Platform::Windows,
+            addresses: vec!["192.168.1.40:46464".parse().unwrap()],
+        }));
+    let is_listed = || {
+        let near = phone.overview().devices.near;
+        near.iter().any(|device| device.name == "Till")
+    };
+    assert!(is_listed());
+    phone.app.stop_browsing();
+    assert!(!is_listed(), "it can leave now without anybody telling");
 }
