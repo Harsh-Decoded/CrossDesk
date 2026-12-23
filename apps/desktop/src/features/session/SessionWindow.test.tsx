@@ -167,6 +167,33 @@ describe("during a session", () => {
     expect(backend.setQuality).not.toHaveBeenCalled();
   });
 
+  it("keys go to the other device again after going from one menu to the next", async () => {
+    const { user } = await open();
+    await user.click(button("Keys"));
+    await user.click(button("View"));
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    await user.click(screen.getByRole("menuitemradio", { name: "Sharp text" }));
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("keys go to the other device again when another tool closes a menu", async () => {
+    const { user } = await open();
+    await user.click(button("Keys"));
+    await user.click(button("Clipboard"));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("a menu that was opened with the keyboard gives the focus back to its button", async () => {
+    const { user } = await open();
+    button("Keys").focus();
+    await user.keyboard("{Enter}{Escape}");
+    expect(button("Keys")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.click(remoteScreen());
+    expect(remoteScreen()).toHaveFocus();
+  });
+
   it("changes the quality and the screen", async () => {
     const { backend, user } = await open();
     await user.click(button("View"));

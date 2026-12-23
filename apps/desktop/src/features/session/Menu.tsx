@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -34,22 +35,21 @@ export function Menu({ icon, name, width, children }: MenuProps) {
     focusBefore.current = document.activeElement;
     setIsOpen(true);
   };
-  const close = () => {
+  const close = useCallback(() => {
     setIsOpen(false);
     if (focusBefore.current instanceof HTMLElement) focusBefore.current.focus();
-  };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     entries(listRef.current)[0]?.focus();
     const onPointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
-        setIsOpen(false);
-      }
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) close();
     };
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [isOpen]);
+    // Before anything else hears the click, so what was clicked can still take the focus.
+    document.addEventListener("pointerdown", onPointer, { capture: true });
+    return () => document.removeEventListener("pointerdown", onPointer, { capture: true });
+  }, [isOpen, close]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" || event.key === "Tab") {
