@@ -204,7 +204,7 @@ Where the shown facts come from: the core makes one `Overview` (`crates/cdrp-app
 | Saved, last time you connected | `devices.saved`: saved devices that are not on the network now |
 | Let in without asking | `devices.trusted`, with what each may do and when it was last here; `devices.none_trusted` while there is none |
 | Connected now (4 at most) | `people` |
-| Visits, chart, activity | `activity`, from the last 200 entries of the log. A visit is a "Session started" and the next "Session ended" of the same device. The log only covers visits **to** this device |
+| Visits, chart, activity | `activity`, from the last 1,000 entries of the log. A visit is a "Session started" and the "Session ended" of the same session. Entries from before 1.4.0 do not name the session: there it is the next end of the same device. The log only covers visits **to** this device |
 | Files | `files` |
 | During a session | Not in the `Overview`: `RemoteScreen` and `SessionNews` |
 
@@ -365,7 +365,7 @@ ADR-012 and ADR-015 say how: every system keeps its native screens, and everythi
 To change something in the apps:
 
 1. Change the design first (section 7), so that the owner can see it before it is built.
-2. **A colour rule:** change `src/brand.js` and `roles.rs` in the same way, then run `node docs/design/check/core_colors.js --write` and `cargo test -p cdrp-presentation`. The test compares both for the 1,206 brands of `check/contrast.js`.
+2. **A colour rule:** change `src/brand.js` and `roles.rs` in the same way, then run `node docs/design/check/core_colors.js --write` and `cargo test -p cdrp-presentation`. The first writes the colours of the 1,206 brands of `check/contrast.js` into a list, the second compares the core with that list. CI runs only the second, so without the first nobody notices a change of `src/brand.js`.
 3. **Words, times, lists, rules:** change the core with a test. Then every app has it.
 4. **Layout:** change it on every system in the same piece of work, or say why one is left out.
 5. The desktop pages can be looked at without the app: `pnpm dev` in `apps/desktop` shows them in a browser with sample data that the real backend wrote. Compare them with the pictures of `check/render.js`. `docs/TESTING_STRATEGY.md` lists the other tests.
@@ -376,6 +376,7 @@ What differs between the canvas and the apps, on purpose:
 - Asking for permission and the page of a connected person have a third entry, "Send and receive files", because the app has always had that right. It is not ticked by default.
 - The canvas always says "Asks you each time" on the page of a device, and "Everyone is asked" while no device is let in without asking. The apps say what the choice "Who can connect" really means: "Needs the password" and "Everyone needs the password" with "Only with a password", "Cannot connect" and "Nobody can connect" with "Nobody".
 - The picture `Session-Keys` still shows "Security screen, Ctrl Alt Del" for a Windows computer. The apps offer it only for Linux, because Windows ignores Ctrl Alt Del from a program.
+- On a phone others can tap only while the accessibility service of the app is on. While it is off, everybody who is connected is shown as watching, whatever they were allowed. The page of a person who may tap then has the block "Others can only watch" of the page "Who can connect" below its switches, which the canvas does not show there.
 
 Not drawn, because the app cannot do it: a phone that sends a file to a visitor, being connected to an iPhone, a button inside a notice on a computer. "Connect before anyone signs in" exists only on Windows, so only Windows shows it.
 
