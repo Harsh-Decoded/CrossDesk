@@ -114,18 +114,41 @@ fn draw(app: &AppHandle, state: &AppState, contents: &Contents) -> tauri::Result
 fn menu(app: &AppHandle, entries: &TrayMenu) -> tauri::Result<Menu<Wry>> {
     let mut menu = MenuBuilder::new(app);
     if let Some(copy_id) = &entries.copy_id {
-        menu = menu.text(COPY_ID, copy_id).separator();
+        menu = menu.text(COPY_ID, label(copy_id)).separator();
     }
     for person in &entries.end {
-        menu = menu.text(format!("{END}{}", person.session_id), &person.label);
+        let id = format!("{END}{}", person.session_id);
+        menu = menu.text(id, label(&person.label));
     }
     if let Some(end_all) = &entries.end_all {
-        menu = menu.text(END_ALL, end_all);
+        menu = menu.text(END_ALL, label(end_all));
     }
     if !entries.end.is_empty() {
         menu = menu.separator();
     }
-    menu.text(OPEN, &entries.open)
-        .text(QUIT, &entries.quit)
+    menu.text(OPEN, label(&entries.open))
+        .text(QUIT, label(&entries.quit))
         .build()
+}
+
+/// The text of a menu entry. A menu takes "&" as the mark of a shortcut letter and leaves it out,
+/// so a real one, as in "R&D laptop", must be written twice. Every entry needs this.
+fn label(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::label;
+
+    #[test]
+    fn names_with_an_ampersand_stay_whole() {
+        assert_eq!(
+            label("End session with R&D laptop"),
+            "End session with R&&D laptop"
+        );
+        assert_eq!(label("Open Marrow & Tide"), "Open Marrow && Tide");
+        assert_eq!(label("A && B"), "A &&&& B");
+        assert_eq!(label("Quit"), "Quit");
+    }
 }
