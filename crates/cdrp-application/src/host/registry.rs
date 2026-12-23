@@ -69,13 +69,17 @@ impl SessionRegistry {
             .unwrap_or_default()
     }
 
+    /// The connection of a session, and what may be done there from now on.
     pub(crate) fn connection(
         &self,
         id: &SessionId,
-    ) -> Option<(Arc<dyn PeerConnection>, PermissionSet)> {
+    ) -> Option<(Arc<dyn PeerConnection>, watch::Receiver<PermissionSet>)> {
         let sessions = self.sessions.lock().ok()?;
         let handle = sessions.get(id)?;
-        Some((Arc::clone(&handle.connection), *handle.permissions.borrow()))
+        Some((
+            Arc::clone(&handle.connection),
+            handle.permissions.subscribe(),
+        ))
     }
 
     pub(crate) fn close(&self, id: &SessionId, reason: CloseReason) -> bool {

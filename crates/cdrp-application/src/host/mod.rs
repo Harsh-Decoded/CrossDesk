@@ -79,11 +79,13 @@ impl HostContext {
         &self,
         session_id: SessionId,
         direction: TransferDirection,
+        permissions: watch::Receiver<PermissionSet>,
     ) -> TransferContext {
         let observer = Arc::clone(&self.deps.observer);
         TransferContext {
             session_id,
             direction,
+            permissions,
             running: Arc::clone(&self.transfers),
             on_update: Arc::new(move |update| observer.on_host_event(HostEvent::Transfer(update))),
         }
@@ -223,12 +225,9 @@ impl HostService {
             .registry
             .connection(session_id)
             .ok_or(SessionError::UnknownSession)?;
-        if !permissions.allows(Permission::FileTransfer) {
-            return Err(SessionError::NotPermitted);
-        }
-        let context = self
-            .context
-            .transfer_context(*session_id, TransferDirection::Download);
+        let context =
+            self.context
+                .transfer_context(*session_id, TransferDirection::Download, permissions);
         send_file(connection.as_ref(), file, &context).await
     }
 

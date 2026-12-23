@@ -26,7 +26,7 @@ use crate::ports::{
     ByteReceiver, ClipboardPort, DownloadStore, IncomingStream, OutgoingFile, PeerConnection,
     VideoSink, ViewerEvent, ViewerObserver,
 };
-use crate::transfer::{RunningTransfers, TransferContext, receive_file, send_file};
+use crate::transfer::{RunningTransfers, TransferContext, UpdateFn, receive_file, send_file};
 
 const INPUT_QUEUE: usize = 1024;
 const GOODBYE_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
@@ -209,15 +209,13 @@ impl ViewerSession {
     }
 
     pub async fn send_file(&self, file: OutgoingFile) -> Result<(), SessionError> {
-        if !self.permissions().allows(Permission::FileTransfer) {
-            return Err(SessionError::NotPermitted);
-        }
-        let context = transfer_context(
-            self.shared.session_id,
-            TransferDirection::Upload,
-            &self.shared.transfers,
-            &self.shared.events,
-        );
+        let context = TransferContext {
+            session_id: self.shared.session_id,
+            direction: TransferDirection::Upload,
+            permissions: self.shared.permissions.clone(),
+            running: Arc::clone(&self.shared.transfers),
+            on_update: tell_transfers(&self.shared.events),
+        };
         send_file(self.shared.connection.as_ref(), file, &context).await
     }
 
@@ -241,19 +239,9 @@ impl ViewerSession {
     }
 }
 
-fn transfer_context(
-    session_id: SessionId,
-    direction: TransferDirection,
-    running: &Arc<RunningTransfers>,
-    events: &Arc<dyn ViewerObserver>,
-) -> TransferContext {
+fn tell_transfers(events: &Arc<dyn ViewerObserver>) -> UpdateFn {
     let events = Arc::clone(events);
-    TransferContext {
-        session_id,
-        direction,
-        running: Arc::clone(running),
-        on_update: Arc::new(move |update| events.on_viewer_event(ViewerEvent::Transfer(update))),
-    }
+    Arc::new(move |update| events.on_viewer_event(ViewerEvent::Transfer(update)))
 }
 
 struct Runtime {
@@ -364,14 +352,14 @@ impl Runtime {
     ) -> impl Future<Output = ()> + Send + 'static {
         let connection = Arc::clone(&self.connection);
         let video = Arc::clone(&self.outputs.video);
-        let context = transfer_context(
-            self.session_id,
-            TransferDirection::Download,
-            &self.transfers,
-            &self.outputs.events,
-        );
+        let context = TransferContext {
+            session_id: self.session_id,
+            direction: TransferDirection::Download,
+            permissions: self.permissions.clone(),
+            running: Arc::clone(&self.transfers),
+            on_update: tell_transfers(&self.outputs.events),
+        };
         let downloads = Arc::clone(&self.downloads);
-        let permissions = self.permissions.clone();
         async move {
             let mut children = JoinSet::new();
             loop {
@@ -391,12 +379,10 @@ impl Runtime {
                         send,
                         recv,
                     }) => {
-                        let allowed = permissions.borrow().allows(Permission::FileTransfer);
                         let downloads = Arc::clone(&downloads);
                         let context = context.clone();
                         children.spawn(async move {
-                            let _ = receive_file(send, recv, allowed, downloads.as_ref(), &context)
-                                .await;
+                            let _ = receive_file(send, recv, downloads.as_ref(), &context).await;
                         });
                     }
                     Ok(other) => tracing::debug!(?other, "ignoring unexpected stream"),

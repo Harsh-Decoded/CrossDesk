@@ -461,12 +461,13 @@ impl StreamAcceptor {
     }
 
     async fn receive_upload(self, send: ByteSender, recv: ByteReceiver) {
-        let allowed = self.permissions.borrow().allows(Permission::FileTransfer);
-        let context = self
-            .context
-            .transfer_context(self.session_id, TransferDirection::Upload);
+        let context = self.context.transfer_context(
+            self.session_id,
+            TransferDirection::Upload,
+            self.permissions.clone(),
+        );
         let downloads = Arc::clone(&self.context.deps.downloads);
-        if let Ok(bytes) = receive_file(send, recv, allowed, downloads.as_ref(), &context).await {
+        if let Ok(bytes) = receive_file(send, recv, downloads.as_ref(), &context).await {
             self.context.deps.audit.record(AuditEvent::FileReceived {
                 viewer: self.viewer.fingerprint,
                 viewer_name: self.viewer.name.to_string(),

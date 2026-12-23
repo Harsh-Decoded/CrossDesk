@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use cdrp_application::host::HostPolicy;
 use cdrp_application::ports::{
     AuditEvent, ConsentDecision, HostEvent, OutgoingFile, TransferState, TransferUpdate,
     TrustStore, ViewerEvent,
@@ -352,9 +353,19 @@ fn viewer_transfer(event: &ViewerEvent, state: TransferState) -> bool {
     matches!(event, ViewerEvent::Transfer(update) if update.state == state)
 }
 
-/// Either end can stop a file, whoever sends it. Both ends are told, no half file stays, and the
-/// session goes on.
-async fn stop_a_file(host_sends: bool, host_stops: bool) {
+#[derive(Clone, Copy)]
+enum StoppedBy {
+    Host,
+    Viewer,
+    /// The host takes the right to exchange files away from this viewer.
+    TakingTheRight,
+    /// The host switches files off for everybody.
+    TheSetting,
+}
+
+/// A file can be stopped in the middle, whoever sends it. Both ends are told, no half file stays,
+/// and the session goes on.
+async fn stop_a_file(host_sends: bool, stopped_by: StoppedBy) {
     let mut host = start_host(|_| {}, ConsentDecision::Deny);
     let viewer = new_viewer();
     let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
@@ -388,10 +399,17 @@ async fn stop_a_file(host_sends: bool, host_stops: bool) {
         unreachable!()
     };
 
-    if host_stops {
-        assert!(host.service.stop_transfer(&at_host.transfer_id));
-    } else {
-        assert!(session.stop_transfer(&at_viewer.transfer_id));
+    match stopped_by {
+        StoppedBy::Host => assert!(host.service.stop_transfer(&at_host.transfer_id)),
+        StoppedBy::Viewer => assert!(session.stop_transfer(&at_viewer.transfer_id)),
+        StoppedBy::TakingTheRight => {
+            let no_files = PermissionSet::all().without(Permission::FileTransfer);
+            assert!(host.service.set_session_permissions(&session_id, no_files));
+        }
+        StoppedBy::TheSetting => host.service.update_policy(HostPolicy {
+            file_transfer_enabled: false,
+            ..host.service.policy()
+        }),
     }
 
     let sent = tokio::time::timeout(Duration::from_secs(10), sending).await;
@@ -417,22 +435,42 @@ async fn stop_a_file(host_sends: bool, host_stops: bool) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_viewer_stops_a_file_it_sends() {
-    stop_a_file(false, false).await;
+    stop_a_file(false, StoppedBy::Viewer).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_stops_a_file_it_receives() {
-    stop_a_file(false, true).await;
+    stop_a_file(false, StoppedBy::Host).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_stops_a_file_it_sends() {
-    stop_a_file(true, true).await;
+    stop_a_file(true, StoppedBy::Host).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_viewer_stops_a_file_it_receives() {
-    stop_a_file(true, false).await;
+    stop_a_file(true, StoppedBy::Viewer).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_the_right_away_stops_a_file_the_host_receives() {
+    stop_a_file(false, StoppedBy::TakingTheRight).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_the_right_away_stops_a_file_the_host_sends() {
+    stop_a_file(true, StoppedBy::TakingTheRight).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn switching_files_off_stops_a_file_the_host_receives() {
+    stop_a_file(false, StoppedBy::TheSetting).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn switching_files_off_stops_a_file_the_host_sends() {
+    stop_a_file(true, StoppedBy::TheSetting).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

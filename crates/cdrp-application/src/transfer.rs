@@ -4,18 +4,20 @@
 //! `FileMessage::End { sha256 }` -> (wait `FileResult`).
 //!
 //! Either side can stop. A sender that stops ends its stream early. A receiver that stops sends
-//! its `FileResult` early. Both ways an older version sees a failed transfer.
+//! its `FileResult` early. Both ways an older version sees a failed transfer. A file also stops when
+//! the right to exchange files is taken away.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cdrp_domain::transfer::{SafeFileName, TransferDirection, TransferProgress};
-use cdrp_domain::{SessionId, TransferId};
+use cdrp_domain::{Permission, PermissionSet, SessionId, TransferId};
 use cdrp_protocol::pb::file_message::Body as FileBody;
 use cdrp_protocol::{FrameError, StreamKind, pb, read_message, write_message};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::SessionError;
@@ -69,30 +71,46 @@ impl RunningTransfers {
 pub(crate) struct TransferContext {
     pub session_id: SessionId,
     pub direction: TransferDirection,
+    pub permissions: watch::Receiver<PermissionSet>,
     pub running: Arc<RunningTransfers>,
     pub on_update: UpdateFn,
+}
+
+impl TransferContext {
+    fn is_allowed(&self) -> bool {
+        self.permissions.borrow().allows(Permission::FileTransfer)
+    }
+
+    /// Ends when files are not allowed any more.
+    async fn forbidden(&self) {
+        let mut permissions = self.permissions.clone();
+        // An error means that the session is over, and with it every right.
+        let _ = permissions
+            .wait_for(|now| !now.allows(Permission::FileTransfer))
+            .await;
+    }
 }
 
 /// One transfer in the list of running ones. It leaves the list when this value is dropped, also
 /// when the session ends in the middle. Drop it before the last report: whoever reads there that a
 /// file is over must not be able to stop it any more.
 struct Running<'a> {
-    list: &'a RunningTransfers,
+    context: &'a TransferContext,
     id: TransferId,
     stop: CancellationToken,
 }
 
 impl<'a> Running<'a> {
-    fn new(list: &'a RunningTransfers) -> Self {
+    fn new(context: &'a TransferContext) -> Self {
         let id = TransferId::new();
         Self {
-            list,
+            context,
             id,
-            stop: list.add(id),
+            stop: context.running.add(id),
         }
     }
 
-    /// Does the work until it is done or a person stops it.
+    /// Does the work until it is done, a person stops it, or files are not allowed any more.
     async fn unless_stopped<T>(
         &self,
         work: impl Future<Output = Result<T, SessionError>>,
@@ -100,6 +118,7 @@ impl<'a> Running<'a> {
         tokio::select! {
             biased;
             () = self.stop.cancelled() => Err(SessionError::TransferStopped),
+            () = self.context.forbidden() => Err(SessionError::TransferStopped),
             result = work => result,
         }
     }
@@ -107,7 +126,7 @@ impl<'a> Running<'a> {
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
-        self.list.remove(&self.id);
+        self.context.running.remove(&self.id);
     }
 }
 
@@ -146,7 +165,10 @@ pub(crate) async fn send_file(
     mut file: OutgoingFile,
     context: &TransferContext,
 ) -> Result<(), SessionError> {
-    let running = Running::new(&context.running);
+    if !context.is_allowed() {
+        return Err(SessionError::NotPermitted);
+    }
+    let running = Running::new(context);
     let report = Report {
         context,
         transfer_id: running.id,
@@ -252,12 +274,11 @@ fn rejection(result: &pb::FileResult) -> SessionError {
 pub(crate) async fn receive_file(
     mut send: ByteSender,
     mut recv: ByteReceiver,
-    allowed: bool,
     downloads: &dyn DownloadStore,
     context: &TransferContext,
 ) -> Result<u64, SessionError> {
     let offer: pb::FileOffer = read_with_timeout(&mut recv, "file offer").await?;
-    let prepared = prepare_download(&offer, allowed, downloads).await;
+    let prepared = prepare_download(&offer, context.is_allowed(), downloads).await;
     let (name, mut progress, mut target) = match prepared {
         Ok(ready) => ready,
         Err(reason) => {
@@ -266,7 +287,7 @@ pub(crate) async fn receive_file(
         }
     };
     // The sender's ID is not used: two files with the same one could not be told apart.
-    let running = Running::new(&context.running);
+    let running = Running::new(context);
     let report = Report {
         context,
         transfer_id: running.id,
