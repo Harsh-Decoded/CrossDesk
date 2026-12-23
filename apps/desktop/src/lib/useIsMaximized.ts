@@ -22,7 +22,13 @@ export function useIsMaximized(): boolean {
     };
     void ask();
     window.addEventListener("resize", ask);
-    return () => window.removeEventListener("resize", ask);
+    // While a maximised window is minimised, Windows says that it is not maximised. When it comes
+    // back, the page has the same size as before and gets no event of its own.
+    const listening = currentWindow().onResized(ask);
+    return () => {
+      window.removeEventListener("resize", ask);
+      void listening.then((unsubscribe) => unsubscribe());
+    };
   }, []);
 
   return isMaximized;

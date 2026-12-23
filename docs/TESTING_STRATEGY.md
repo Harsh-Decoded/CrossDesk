@@ -55,6 +55,8 @@ Run on real machines with the release build.
 
 **Windows 10 and 11**
 - [ ] The title bar: Close is red under the mouse. The button beside it shows two windows and says "Restore" while the window is maximised: with the button, a double click on the bar, Win+Up, and dragging the window to the top edge. The same in a session window
+- [ ] Close the main window, move the mouse away, and open it from the tray: Close is not red
+- [ ] Maximise a session window, minimise it, end the session on the other computer, and open the window again: the button still says "Restore"
 - [ ] Dark mode, with the Tab key and with a click into a field: the ring around fields, lists, buttons and switches is white, never black
 - [ ] A right click opens a menu only in text fields. F5, Ctrl+R, Ctrl+P, Ctrl+F and Ctrl+S do nothing in the main window; in a session they reach the other computer
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens

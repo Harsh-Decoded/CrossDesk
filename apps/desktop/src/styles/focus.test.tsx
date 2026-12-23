@@ -132,9 +132,10 @@ function groundOf(element: Element | null): number[] {
 function ringProblem(element: Element): string | null {
   const field = element.closest(".connect-field");
   const ringed = field && element.matches("input") ? field : element;
-  const { outlineStyle, outlineColor, outlineOffset } = getComputedStyle(ringed);
+  const { outlineStyle, outlineWidth, outlineColor, outlineOffset } = getComputedStyle(ringed);
   const name = `${ringed.className || ringed.tagName} "${ringed.textContent}"`;
   if (outlineStyle !== "solid") return `${name}: the web view picks the ring`;
+  if (outlineWidth !== "2px") return `${name}: the ring is ${outlineWidth} wide`;
   const color = solid(outlineColor);
   if (!color) return `${name}: the ring has no colour of its own (${outlineColor})`;
   const isInside = parseFloat(outlineOffset) < 0;

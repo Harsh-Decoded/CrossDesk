@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { currentWindow } from "../api/appWindow";
@@ -32,6 +32,30 @@ describe("the button that maximises the window", () => {
     expect(button("Restore")).toBeVisible();
   });
 
+  it("asks again when the window comes back with the size it had", async () => {
+    // Windows says "not maximised" while a maximised window is minimised.
+    const isMaximized = vi.spyOn(currentWindow(), "isMaximized").mockResolvedValue(false);
+    let comeBack: () => void = () => undefined;
+    vi.spyOn(currentWindow(), "onResized").mockImplementation(async (listener) => {
+      comeBack = listener;
+      return () => undefined;
+    });
+    await act(async () => void render(<WindowButtons />));
+    expect(button("Maximise")).toBeVisible();
+
+    isMaximized.mockResolvedValue(true);
+    await act(async () => comeBack());
+    expect(button("Restore")).toBeVisible();
+  });
+
+  it("stops listening when the title bar goes away", async () => {
+    const stop = vi.fn();
+    vi.spyOn(currentWindow(), "onResized").mockResolvedValue(stop);
+    const { unmount } = render(<WindowButtons />);
+    await act(async () => unmount());
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it("an answer that comes late does not count", async () => {
     let answerFirst: (isMaximized: boolean) => void = () => undefined;
     const isMaximized = vi.spyOn(currentWindow(), "isMaximized");
@@ -47,5 +71,27 @@ describe("the button that maximises the window", () => {
     vi.spyOn(currentWindow(), "isMaximized").mockRejectedValue("not allowed");
     await act(async () => void render(<WindowButtons />));
     expect(button("Maximise")).toBeVisible();
+  });
+});
+
+describe("the colour under the mouse", () => {
+  const buttons = () => document.querySelector(".window-buttons") as HTMLElement;
+  const isLit = () => buttons().classList.contains("window-buttons--lit");
+
+  it("is there only while the mouse is on the buttons", async () => {
+    await act(async () => void render(<WindowButtons />));
+    expect(isLit()).toBe(false);
+    fireEvent.pointerMove(screen.getByRole("button", { name: "Close" }));
+    expect(isLit()).toBe(true);
+    fireEvent.pointerLeave(buttons());
+    expect(isLit()).toBe(false);
+  });
+
+  it("goes when the window is hidden under the mouse, so Close is not red when it comes back", async () => {
+    await act(async () => void render(<WindowButtons />));
+    fireEvent.pointerMove(screen.getByRole("button", { name: "Close" }));
+    expect(isLit()).toBe(true);
+    fireEvent.blur(window);
+    expect(isLit()).toBe(false);
   });
 });

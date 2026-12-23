@@ -91,6 +91,13 @@ button[aria-disabled="true"] {
   outline-offset: 2px;
 }
 
+/* The Tab key scrolls only as far as the element itself, and the ring needs 4px more. */
+.button,
+.checkbox input,
+.switch__control input {
+  scroll-margin: 4px;
+}
+
 /* ---------------------------------------------------------------- text */
 
 .title {
@@ -501,14 +508,14 @@ button[aria-disabled="true"] {
   padding: 0;
 }
 
-.window-button:hover,
+.window-buttons--lit .window-button:hover,
 .tool:hover,
 .device-row:hover,
 .foot-row:is(button):hover {
   background: var(--f-picked);
 }
 
-.window-button--close:hover {
+.window-buttons--lit .window-button--close:hover {
   --ring: var(--f-on-close);
 
   background: var(--f-close);
@@ -729,7 +736,7 @@ button[aria-disabled="true"] {
 
 /* Beside a page this wide there is room for a scroll bar on both sides. So the content stays where
    it is when another page needs one. */
-@media (min-width: 1200px) {
+@media (min-width: 1160px) {
   .page {
     scrollbar-gutter: stable both-edges;
   }

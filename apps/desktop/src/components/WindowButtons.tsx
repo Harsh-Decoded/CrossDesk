@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { currentWindow } from "../api/appWindow";
 import { useIsMaximized } from "../lib/useIsMaximized";
 
@@ -38,14 +40,36 @@ function WindowButton({ name, path, isClose = false, onClick }: WindowButtonProp
 }
 
 /**
+ * Whether the mouse is on the buttons. `:hover` alone is not enough: it stays on when a click hides
+ * the window under the mouse, and Close would still be red when the window comes back.
+ */
+function useHasMouse() {
+  const [hasMouse, setHasMouse] = useState(false);
+  useEffect(() => {
+    const forget = () => setHasMouse(false);
+    window.addEventListener("blur", forget);
+    return () => window.removeEventListener("blur", forget);
+  }, []);
+  return {
+    hasMouse,
+    onPointerMove: () => setHasMouse(true),
+    onPointerLeave: () => setHasMouse(false),
+  };
+}
+
+/**
  * Minimise, maximise or restore, and close. The app draws its own title bar; if a page stops
  * responding, the app brings back the one of the system.
  */
 export function WindowButtons() {
   const appWindow = currentWindow();
   const isMaximized = useIsMaximized();
+  const { hasMouse, ...mouseEvents } = useHasMouse();
   return (
-    <div className="window-buttons">
+    <div
+      className={hasMouse ? "window-buttons window-buttons--lit" : "window-buttons"}
+      {...mouseEvents}
+    >
       <WindowButton name="Minimise" path="M1 6.5h10" onClick={() => void appWindow.minimize()} />
       <WindowButton
         name={isMaximized ? "Restore" : "Maximise"}
