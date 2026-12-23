@@ -3,9 +3,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cdrp_app::{ConnectFailure, Connected, SessionNews, send_file, stop_file};
+use cdrp_app::{CancellationToken, ConnectFailure, Connected, SessionNews, send_file, stop_file};
 use cdrp_application::viewer::ViewerSession;
 use cdrp_domain::InputEvent;
+use cdrp_media::H264Decoder;
 use cdrp_presentation::{Note, NoteKind, Quality, RemoteScreen, Target};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -14,7 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::error::{CommandError, CommandResult};
 use crate::input::PageInput;
-use crate::session_view::SessionView;
+use crate::session_view::{SessionView, decoder};
 use crate::state::AppState;
 use crate::windows::NewAttempt;
 
@@ -101,12 +102,16 @@ pub async fn connect(
     else {
         return Ok(Attempt::Cancelled);
     };
-    let screen = SessionView::new(news, pictures, decode_in_core, &state.codec, goodbye);
-    let connected = state
-        .app
-        .connect(&target, password, Arc::new(screen), &cancel)
-        .await;
-    Ok(match connected {
+    let connecting = async {
+        let decoder = if decode_in_core {
+            Some(needed_decoder(&state, &cancel).await?)
+        } else {
+            None
+        };
+        let screen = Arc::new(SessionView::new(news, pictures, decoder, goodbye));
+        state.app.connect(&target, password, screen, &cancel).await
+    };
+    Ok(match connecting.await {
         Ok(Connected { session, remote }) => {
             let started = StartedSession {
                 session_id: session.session_id().to_string(),
@@ -125,6 +130,21 @@ pub async fn connect(
         }
         Err(ConnectFailure::Cancelled) => Attempt::Cancelled,
     })
+}
+
+/// Without a decoder the window would stay black, so it does not even connect.
+async fn needed_decoder(
+    state: &AppState,
+    cancel: &CancellationToken,
+) -> Result<H264Decoder, ConnectFailure> {
+    match decoder(&state.codec, cancel).await {
+        Some(decoder) => Ok(decoder),
+        None if cancel.is_cancelled() => Err(ConnectFailure::Cancelled),
+        None => {
+            let note = state.app.presenter().note(NoteKind::NoDecoder, "", None);
+            Err(ConnectFailure::Note(Box::new(note)))
+        }
+    }
 }
 
 /// Ends the session. Returns what to show then, or nothing if it was over already.

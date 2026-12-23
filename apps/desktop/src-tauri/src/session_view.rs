@@ -1,14 +1,18 @@
 //! Sends the picture and the news of one session to its window.
 
 use std::sync::Mutex;
+use std::time::Duration;
 
-use cdrp_app::{SessionNews, SessionScreen};
+use cdrp_app::{CancellationToken, SessionNews, SessionScreen};
 use cdrp_application::ports::VideoSink;
 use cdrp_domain::EncodedFrame;
 use cdrp_media::{CodecLibrary, H264Decoder};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::goodbyes::Goodbye;
+
+/// How long a window waits for a codec that is still on its way.
+const LONGEST_DOWNLOAD: Duration = Duration::from_secs(30);
 
 const HEADER_BYTES: usize = 20;
 const KIND_H264: u8 = 0;
@@ -39,6 +43,28 @@ impl Picture<'_> {
     }
 }
 
+/// Makes a decoder for a page that has none itself. If the codec is missing, because there was no
+/// internet when the app fetched it, this fetches it now.
+///
+/// Returns `None` if that is not possible, or after `cancel` fires.
+pub async fn decoder(codec: &CodecLibrary, cancel: &CancellationToken) -> Option<H264Decoder> {
+    if let Ok(decoder) = H264Decoder::new(codec) {
+        return Some(decoder);
+    }
+    let missing = codec.clone();
+    // It goes on in the background when nobody waits any more, for the next try.
+    let download = tokio::task::spawn_blocking(move || {
+        if let Err(error) = missing.ensure_ready() {
+            tracing::warn!(%error, "the picture cannot be shown without the video codec");
+        }
+    });
+    tokio::select! {
+        _ = tokio::time::timeout(LONGEST_DOWNLOAD, download) => {}
+        () = cancel.cancelled() => return None,
+    }
+    H264Decoder::new(codec).ok()
+}
+
 pub struct SessionView {
     news: Channel<SessionNews>,
     pictures: Channel<InvokeResponseBody>,
@@ -52,22 +78,13 @@ impl SessionView {
     pub fn new(
         news: Channel<SessionNews>,
         pictures: Channel<InvokeResponseBody>,
-        decode_in_core: bool,
-        codec: &CodecLibrary,
+        decoder: Option<H264Decoder>,
         goodbye: Goodbye,
     ) -> Self {
-        let decoder = decode_in_core
-            .then(|| {
-                H264Decoder::new(codec)
-                    .inspect_err(|error| tracing::warn!(%error, "no video decoder"))
-                    .ok()
-            })
-            .flatten()
-            .map(Mutex::new);
         Self {
             news,
             pictures,
-            decoder,
+            decoder: decoder.map(Mutex::new),
             _goodbye: goodbye,
         }
     }
@@ -114,6 +131,18 @@ impl SessionScreen for SessionView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Its folder cannot be made, because a file has that name. So nothing is ever downloaded.
+    fn codec_that_cannot_be_fetched() -> CodecLibrary {
+        CodecLibrary::cisco(&std::env::current_exe().unwrap(), None)
+    }
+
+    #[tokio::test]
+    async fn there_is_no_decoder_without_a_codec() {
+        let codec = codec_that_cannot_be_fetched();
+        let found = decoder(&codec, &CancellationToken::new()).await;
+        assert!(found.is_none());
+    }
 
     #[test]
     fn frame_header_layout() {
