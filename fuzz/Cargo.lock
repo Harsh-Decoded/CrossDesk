@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-domain"
-version = "1.3.2"
+version = "1.4.0"
 dependencies = [
  "data-encoding",
  "hex",
@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-protocol"
-version = "1.3.2"
+version = "1.4.0"
 dependencies = [
  "cdrp-domain",
  "prost",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-security"
-version = "1.3.2"
+version = "1.4.0"
 dependencies = [
  "argon2",
  "cdrp-domain",
