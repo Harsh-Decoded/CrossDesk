@@ -291,7 +291,7 @@ async fn send_from(
     let mut position = start;
     while let Some(piece) = reader.next().await? {
         let length = piece.len() as u64;
-        in_paste.read(length);
+        in_paste.read(length)?;
         let writing = write_piece(send, PieceBody::Data(piece));
         match tokio::time::timeout(NOT_TAKEN, writing).await {
             Ok(Ok(())) => in_paste.arrived(position, length),

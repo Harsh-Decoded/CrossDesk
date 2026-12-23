@@ -14,6 +14,8 @@ DONE: Files that are copied on one computer can be pasted on the other, Windows 
   Wine, the tests of the desktop's screens, and the real app on two Ubuntu 24.04 desktops: both ways,
   folders, umlauts, an empty file, 700 MB while something new was copied, Cancel and paste again.
   Not tried: a real Windows Explorer, a real lock screen, KDE, an Ubuntu newer than 24.04.
+  Rust (Windows) on GitHub then found one more: a file that left just before the end of a session
+  could be missing in the activity log. Fixed, with a test that failed before.
 IN PROGRESS: nothing half done in the part for computers
 NEXT STEP: the part for phones, approved (Q-015 part 2): .agent/briefs/CD-021_PART_2_PHONES.txt. First
   find out whether the visit lasts while Android's list of files is open, and how iCloud files come.

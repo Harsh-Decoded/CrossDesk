@@ -19,7 +19,7 @@ Q-015 | 2026-12-23 | Build copy and paste of files between computers as briefs/C
 Q-015 part 2 | 2026-12-23 | Build files on phones as briefs/CD-021_PART_2_PHONES.txt and its preview show, after the part for computers? | build it as described / Android first, iPhone later / leave phones out for now | answered | build it as described: Android and iPhone, after the part for computers | 2026-12-23 | ADR-020
 
 WAITING FOR AN ANSWER
-Q-019 | 2026-12-23 | Copied folder with something inside that cannot be read: what happens? | copy nothing and say why, as it is built / copy the rest and say what is missing | waiting | - | - | ADR-020
+Q-019 | 2026-12-23 | Copied folder with something inside that cannot be read: what happens? | copy nothing and say why, as it is built / copy the rest and say what is missing | waiting | For now as it is built: picked by the coordinator, because it is easy to change later. Not yet said by the owner. | - | ADR-020
 
 NOT ASKED YET
 Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.

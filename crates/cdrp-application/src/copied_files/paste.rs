@@ -176,9 +176,9 @@ impl OpenList {
         }
     }
 
-    /// After the list is closed there is nobody to hear it, and nothing to tell.
-    fn tell(&self, event: Event) {
-        let _ = self.events.send(event);
+    /// `false`: the list is over, and nobody hears it.
+    fn tell(&self, event: Event) -> bool {
+        self.events.send(event).is_ok()
     }
 }
 
@@ -193,10 +193,11 @@ pub(crate) struct FileInPaste {
 
 impl FileInPaste {
     /// Tell this before the contents leave the device: whoever takes them does not have to say
-    /// that they arrived.
-    pub(crate) fn read(&self, length: u64) {
+    /// that they arrived. After an error they must not leave, because the activity log is written.
+    pub(crate) fn read(&self, length: u64) -> Result<(), CopiedFileError> {
         let place = self.place;
-        self.list.tell(Event::Read { place, length });
+        let is_heard = self.list.tell(Event::Read { place, length });
+        is_heard.then_some(()).ok_or(CopiedFileError::Stopped)
     }
 
     pub(crate) fn arrived(&self, start: u64, length: u64) {
@@ -297,6 +298,7 @@ impl Watcher {
         let end = self.follow(&mut events).await;
         // From here on nobody reads any more.
         self.closed.cancel();
+        self.hear_the_rest(&mut events).await;
         let tell_the_other_side = match end {
             End::StoppedHere => true,
             // It does not know when the clipboard is switched off here.
@@ -366,19 +368,49 @@ impl Watcher {
                 () = nobody_reads(self.paste.as_ref()) => self.nobody_reads_on(),
                 () = until(self.may_go_on_until) => self.may_go_on_until = None,
                 event = events.recv() => match event {
-                    Some(Event::Opened) => self.file_opened(),
-                    Some(Event::Read { place, length }) => self.read(place, length),
-                    Some(Event::Arrived { place, start, length }) => {
-                        self.arrived(place, start, length);
-                    }
-                    Some(Event::Closed { place, error }) => self.file_closed(place, error),
-                    Some(Event::EmptyFileRead { place }) => self.empty_file_read(place),
-                    Some(Event::Offered(offered)) => self.offered = Some(offered),
-                    Some(Event::Replaced) => self.replaced(),
                     Some(Event::StoppedThere) => return End::StoppedThere,
+                    Some(event) => self.hear(event),
                     None => return End::Replaced,
                 }
             }
+        }
+    }
+
+    /// What was read just before the end belongs into the activity log, too.
+    async fn hear_the_rest(&mut self, events: &mut mpsc::UnboundedReceiver<Event>) {
+        let gives = self.give_again.is_some();
+        if gives {
+            // Now `FileInPaste::read` fails, so nothing leaves that is not counted.
+            events.close();
+        }
+        loop {
+            let event = if gives {
+                events.recv().await
+            } else {
+                events.try_recv().ok()
+            };
+            match event {
+                Some(event) => self.hear(event),
+                None => return,
+            }
+        }
+    }
+
+    fn hear(&mut self, event: Event) {
+        match event {
+            Event::Opened => self.file_opened(),
+            Event::Read { place, length } => self.read(place, length),
+            Event::Arrived {
+                place,
+                start,
+                length,
+            } => self.arrived(place, start, length),
+            Event::Closed { place, error } => self.file_closed(place, error),
+            Event::EmptyFileRead { place } => self.empty_file_read(place),
+            Event::Offered(offered) => self.offered = Some(offered),
+            Event::Replaced => self.replaced(),
+            // It has ended already.
+            Event::StoppedThere => {}
         }
     }
 
@@ -560,5 +592,82 @@ async fn until(time: Option<Instant>) {
     match time {
         Some(time) => tokio::time::sleep_until(time).await,
         None => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use cdrp_domain::PermissionSet;
+    use cdrp_domain::copied_files::{CopiedEntry, EntryKind};
+    use tokio::sync::watch;
+
+    use super::*;
+
+    const DOWNLOAD: TransferDirection = TransferDirection::Download;
+
+    struct Copied {
+        session: FileSession,
+        open: OpenList,
+        pasted: Arc<Mutex<Vec<Pasted>>>,
+        /// The session is over when nobody has these any more.
+        _held: (watch::Sender<PermissionSet>, watch::Sender<bool>),
+    }
+
+    /// One file of 1000 bytes that was copied on this device.
+    fn copied() -> Copied {
+        let (permissions, allowed) = watch::channel(PermissionSet::all());
+        let (switch, switched_on) = watch::channel(true);
+        let pasted = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&pasted);
+        let session = FileSession {
+            id: SessionId::new(),
+            gate: Gate {
+                needed: PermissionSet::all(),
+                permissions: allowed,
+                switched_on,
+            },
+            over: CancellationToken::new(),
+            running: Arc::default(),
+            on_update: Arc::new(|_| {}),
+            on_pasted: Arc::new(move |now| log.lock().unwrap().push(now)),
+            on_not_given: Arc::new(|_| {}),
+            control: mpsc::channel(8).0,
+            tasks: TaskTracker::new(),
+        };
+        let file = CopiedEntry {
+            name: "contract.pdf".to_owned(),
+            folder: None,
+            kind: EntryKind::File { size: 1_000 },
+            modified: None,
+        };
+        let list = CopiedList::new(vec![file]).unwrap();
+        let open = OpenList::new(&session, 1, &list, DOWNLOAD, Some(Arc::default()));
+        Copied {
+            session,
+            open,
+            pasted,
+            _held: (permissions, switch),
+        }
+    }
+
+    /// On a busy computer the session is over before the watcher hears that something was read.
+    #[tokio::test]
+    async fn what_left_just_before_the_end_is_in_the_log() {
+        let copied = copied();
+        let file = copied.open.open_file(0, 1_000);
+        file.read(1_000).unwrap();
+        copied.session.over.cancel();
+        copied.session.tasks.close();
+        copied.session.tasks.wait().await;
+        let expected = Pasted {
+            direction: DOWNLOAD,
+            files: 1,
+            bytes: 1_000,
+        };
+        assert_eq!(*copied.pasted.lock().unwrap(), [expected]);
+        // Now it would not be in the log.
+        assert_eq!(file.read(1_000), Err(CopiedFileError::Stopped));
     }
 }

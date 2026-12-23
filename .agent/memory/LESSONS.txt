@@ -184,3 +184,4 @@
 - The side that sends a file has given it when the last byte is on its way, long before the other side has read it: up to 1.25 MB lie in the network parts. A break in that time looks like a second paste.
 - `apt remove` must not wait for a program that runs with the rights of a user: they can stop it, or let it look into a mount that never answers. Start it with `setsid ... &`.
 - Windows: `IsHungAppWindow` says whether a program answers. Ask before `OleGetClipboard` and `GetData`: they wait for it without a limit.
+- A task that follows events through a channel must read what is still in it before it writes the end. On a busy computer the session ended first, and a file that had left was missing in the activity log (found by Rust (Windows) in CI). `Receiver::close` makes later sends fail, so nothing slips through after that.

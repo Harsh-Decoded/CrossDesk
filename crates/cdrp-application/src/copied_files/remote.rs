@@ -108,7 +108,7 @@ impl RemoteFile {
             match pieces.recv().await {
                 Some(Ok(Some(piece))) => {
                     let length = piece.len() as u64;
-                    self.in_paste.read(length);
+                    self.in_paste.read(length)?;
                     self.in_paste.arrived(self.position, length);
                     self.position += length;
                     self.left = self.left.saturating_sub(length);
