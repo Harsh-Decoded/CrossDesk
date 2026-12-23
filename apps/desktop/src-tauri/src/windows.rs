@@ -14,7 +14,11 @@ const SESSION_PREFIX: &str = "session-";
 
 /// Brings the main window to the front, for example when someone asks to connect.
 pub fn reveal_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+    reveal_window(app, MAIN_WINDOW);
+}
+
+fn reveal_window(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -36,21 +40,42 @@ pub struct EndedSession {
     pub seconds: u64,
 }
 
+/// What a session window does now.
+#[derive(Debug)]
+enum Stage {
+    /// Also while its page still loads: it connects as soon as it can.
+    Connecting,
+    Connected(ShownSession),
+    /// It shows a message.
+    Over,
+}
+
 #[derive(Debug)]
 struct SessionWindow {
     /// The ID or address of the other device.
     target: String,
     /// Stops the newest attempt to connect, and silences its session.
     attempt: CancellationToken,
-    session: Option<ShownSession>,
+    stage: Stage,
 }
 
 impl SessionWindow {
     fn stop(&mut self) {
         self.attempt.cancel();
-        if let Some(shown) = self.session.take() {
+        if let Stage::Connected(shown) = std::mem::replace(&mut self.stage, Stage::Over) {
             shown.session.disconnect();
         }
+    }
+
+    fn shown(&self) -> Option<&ShownSession> {
+        match &self.stage {
+            Stage::Connected(shown) => Some(shown),
+            Stage::Connecting | Stage::Over => None,
+        }
+    }
+
+    fn connects_to(&self, target: &str) -> bool {
+        matches!(self.stage, Stage::Connecting) && self.target == target
     }
 }
 
@@ -61,9 +86,15 @@ pub struct SessionWindows {
 
 impl SessionWindows {
     /// Opens a window for the device `target`. Its page connects as soon as it has loaded.
+    ///
+    /// If a window is connecting to that device already, it comes to the front instead: a second
+    /// one would ask the person there again.
     pub fn open(&self, app: &AppHandle, target: String, title: &str) -> tauri::Result<()> {
         let label = format!("{SESSION_PREFIX}{}", uuid::Uuid::new_v4().simple());
-        self.add(&label, target);
+        if let Err(connecting) = self.add(&label, target) {
+            reveal_window(app, &connecting);
+            return Ok(());
+        }
         let opened = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
             .title(title)
             .inner_size(1280.0, 800.0)
@@ -81,15 +112,22 @@ impl SessionWindows {
         self.windows.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn add(&self, label: &str, target: String) {
-        self.all().insert(
-            label.to_owned(),
-            SessionWindow {
-                target,
-                attempt: CancellationToken::new(),
-                session: None,
-            },
-        );
+    /// Fails with the label of the window that is connecting to the same device already.
+    fn add(&self, label: &str, target: String) -> Result<(), String> {
+        let mut windows = self.all();
+        let connecting = windows
+            .iter()
+            .find(|(_, window)| window.connects_to(&target));
+        if let Some((connecting, _)) = connecting {
+            return Err(connecting.clone());
+        }
+        let window = SessionWindow {
+            target,
+            attempt: CancellationToken::new(),
+            stage: Stage::Connecting,
+        };
+        windows.insert(label.to_owned(), window);
+        Ok(())
     }
 
     pub fn target(&self, label: &str) -> Option<String> {
@@ -102,6 +140,7 @@ impl SessionWindows {
         let window = windows.get_mut(label)?;
         window.stop();
         window.attempt = CancellationToken::new();
+        window.stage = Stage::Connecting;
         Some((window.target.clone(), window.attempt.clone()))
     }
 
@@ -115,7 +154,7 @@ impl SessionWindows {
         let mut windows = self.all();
         match windows.get_mut(label) {
             Some(window) if !attempt.is_cancelled() => {
-                window.session = Some(ShownSession {
+                window.stage = Stage::Connected(ShownSession {
                     session,
                     since: Instant::now(),
                 });
@@ -128,10 +167,18 @@ impl SessionWindows {
         }
     }
 
+    /// The window shows why it could not connect. A newer attempt goes on.
+    pub fn attempt_failed(&self, label: &str, attempt: &CancellationToken) {
+        if let Some(window) = self.all().get_mut(label)
+            && !attempt.is_cancelled()
+        {
+            window.stage = Stage::Over;
+        }
+    }
+
     pub fn session(&self, label: &str) -> Option<ViewerSession> {
         let windows = self.all();
-        let shown = windows.get(label)?.session.as_ref()?;
-        Some(shown.session.clone())
+        Some(windows.get(label)?.shown()?.session.clone())
     }
 
     /// Ends the session of a window. The window itself stays, with a message. Returns `None` if the
@@ -142,7 +189,7 @@ impl SessionWindows {
     pub fn disconnect(&self, label: &str) -> Option<EndedSession> {
         let mut windows = self.all();
         let window = windows.get_mut(label)?;
-        let shown = window.session.as_ref()?;
+        let shown = window.shown()?;
         if !shown.session.is_active() {
             return None;
         }
@@ -173,17 +220,45 @@ mod tests {
     use super::*;
     use crate::test_devices::{Device, Screen, eventually};
 
+    const TARGET: &str = "K7QM-2XAD-4FTR";
+
     fn windows() -> SessionWindows {
         let windows = SessionWindows::default();
-        windows.add("session-1", "K7QM-2XAD-4FTR".to_owned());
+        windows.add("session-1", TARGET.to_owned()).unwrap();
         windows
+    }
+
+    #[test]
+    fn a_device_is_asked_by_one_window_at_a_time() {
+        let windows = windows();
+        let open = |label: &str| windows.add(label, TARGET.to_owned());
+        let first = Err("session-1".to_owned());
+        assert_eq!(open("session-2"), first, "its page still loads");
+        let (_, attempt) = windows.start_attempt("session-1").unwrap();
+        assert_eq!(open("session-2"), first, "it connects");
+        assert_eq!(windows.add("another", "192.168.1.31".to_owned()), Ok(()));
+
+        windows.attempt_failed("session-1", &attempt);
+        assert_eq!(open("session-2"), Ok(()));
+        windows.close("session-2");
+        windows.start_attempt("session-1").unwrap();
+        assert_eq!(open("session-3"), first, "it tries again");
+    }
+
+    #[test]
+    fn an_attempt_that_was_replaced_says_nothing_about_the_new_one() {
+        let windows = windows();
+        let (_, first) = windows.start_attempt("session-1").unwrap();
+        windows.start_attempt("session-1").unwrap();
+        windows.attempt_failed("session-1", &first);
+        assert!(windows.add("session-2", TARGET.to_owned()).is_err());
     }
 
     #[test]
     fn a_new_attempt_stops_the_one_before() {
         let windows = windows();
         let (target, first) = windows.start_attempt("session-1").unwrap();
-        assert_eq!(target, "K7QM-2XAD-4FTR");
+        assert_eq!(target, TARGET);
         let (_, second) = windows.start_attempt("session-1").unwrap();
         assert!(first.is_cancelled());
         assert!(!second.is_cancelled());
@@ -202,6 +277,12 @@ mod tests {
             .connect(&host, &address, Arc::clone(&screen), &attempt)
             .await;
         assert!(windows.show_session("session-1", &attempt, connected.session));
+        let second = windows.add("session-2", TARGET.to_owned());
+        assert_eq!(
+            second,
+            Ok(()),
+            "a device that is connected can be opened again"
+        );
         // Someone was asked. Nothing else is news so far.
         screen.news.lock().unwrap().clear();
 

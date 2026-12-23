@@ -113,7 +113,10 @@ pub async fn connect(
                 Attempt::Cancelled
             }
         }
-        Err(ConnectFailure::Note(note)) => Attempt::Refused(note),
+        Err(ConnectFailure::Note(note)) => {
+            state.windows.attempt_failed(label, &attempt);
+            Attempt::Refused(note)
+        }
         Err(ConnectFailure::Cancelled) => Attempt::Cancelled,
     })
 }
