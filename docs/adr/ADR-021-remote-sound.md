@@ -1,0 +1,65 @@
+# ADR-021: Hearing a device: uncompressed sound, a permission of its own, one direction
+
+Status: Accepted (2026-12-23, by the owner with the answer to Q-017)
+
+## Context
+
+A video that plays on the other device can be seen but not heard. The owner wants to hear it on every device that can connect. Versions up to 1.4.0 have no sound at all, end a session on a control message that they do not know, and 1.3.2 loses its picture on a stream that it does not know.
+
+## Problem
+
+- In which form does the sound travel?
+- Who decides who may hear a device?
+- How does the sound stay free of gaps and close to the picture, although networks stall and two sound cards never run at exactly the same speed?
+- What happens when two devices show each other? Each would play what it hears, record that and send it back, louder and louder.
+- How do old and new versions work together?
+
+## Considered alternatives
+
+Form of the sound:
+
+- Opus needs a tenth of the data. It is a new library written in C for every system, with a licence, updates and 20 ms or more of its own delay. CrossDesk works in the local network, where the picture already takes 8 Mbit/s.
+- AAC with the encoders of each system: no new library, but another one on each system, with a larger delay.
+- Uncompressed: 1.6 Mbit/s for each listener, no library, no delay.
+
+Who decides:
+
+- Hearing comes with seeing. A call or music in the background is more than a person expects to give away with the picture.
+- A permission of its own, like the clipboard.
+
+Two devices that show each other:
+
+- Take what the app plays out of its own recording. Windows can do that from Windows 10 2004 on, Android from its rules for apps, PipeWire not in one step.
+- Only one of the two hears the other.
+
+Recording on Linux: the sound part of the ScreenCast portal does not exist, and PulseAudio would be a new library. PipeWire is there already for the picture.
+
+## Decision
+
+- Sound is sent as 48 kHz stereo with 16 bits, in packets of 10 ms, on a stream of its own. The packet names its format, so Opus can follow when CrossDesk leaves the local network.
+- `Permission::Sound` is a bit of its own. It is ticked for new requests on computers. Devices and passwords that were allowed before do not get it by themselves. The setting "Share the sound" switches it off for everybody. The host keeps what the viewer's app asked for at the start, and never grants more in that session.
+- Only what the device plays is recorded, never a microphone. An adapter that is given an input instead delivers nothing.
+- A device records once for everybody who listens, and only while somebody listens. It goes on for half a second after the last one left, because PipeWire can stay silent when a recording starts again at once.
+- `SoundBuffer` in `cdrp-application` evens out the network and the clocks for every system: it holds 60 ms, up to 200 ms after gaps, changes the speed by 0.5 % at most, and leaves out what comes too late. So the delay never grows. The adapters only record and play.
+- While nothing plays, nothing is sent, and after 5 s the viewer gives its loudspeaker back.
+- `SoundPartners` in `cdrp-application` knows whom this device hears and who hears it. Between two devices one direction has sound: whoever was first. If both ask at once, the smaller fingerprint sends, so both decide alike without asking each other.
+- The viewer asks for sound only after the host granted the permission, which an old host never does. The host opens the stream only after the viewer asked, which an old viewer never does. The protocol version stays 1.
+- Sound never harms a session. If it cannot be recorded or played, it is tried again every 5 s, and picture and control go on.
+
+## Consequences
+
+- No new dependency. The crate `windows` gets more features.
+- Muting the shared device does not stop the sound, because it is recorded before the volume. The settings say so. It also allows to mute the shared device and hear it only here.
+- The shared device goes on playing aloud.
+- A circle of three devices that hear each other is not noticed.
+- Sound in a call that runs on the shared computer is heard too, also the own voice coming back.
+- The keys louder, quieter and mute act on the own computer now. Before, they were sent to the other one.
+- The activity log shows every change of the permissions during a visit, not only of this one.
+- Phones follow in a second step: they already understand the permission and offer nothing yet.
+
+## Security implications
+
+- What a device plays can be private: a call, a message read aloud. So hearing it is asked for by name, shown in the notice and on the page of the visitor, and can be taken away during the session. The host looks at the permission again for each packet.
+- Sound is never written to a file or a log. The log only says when it started and stopped, and why.
+- Before anyone signs in to Windows there is no sound: the host of the sign-in screen has no recorder and its policy switches the permission off.
+- A packet from the other side is untrusted input: its size is limited, an unknown format is left out, and the buffer never holds more than its limit.

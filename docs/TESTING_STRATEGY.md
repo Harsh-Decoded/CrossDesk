@@ -5,7 +5,7 @@
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, sound (the right to hear, the switch, two listeners, no sound output, devices that show each other, versions without sound), keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `sound_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
@@ -52,6 +52,18 @@ Run on real machines with the release build.
 - [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
 - [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
+
+**Sound** (play a video, or a test tone, on the shared device)
+- [ ] Connect to Windows and to Ubuntu from the other computer: the sound is there at once, without cracks, and fits the lips in a video. After half an hour it still does
+- [ ] "Sound" off: silence here, the shared computer goes on playing. On again, several times in a row: it comes back each time
+- [ ] At the shared computer: take "Hear what this computer plays" away on the visitor's page, give it back, then switch "Share the sound" off in the settings. The visitor's "Sound" goes and comes with it, and picture and control go on
+- [ ] Mute the shared computer: the visitor still hears it. Nothing that is said beside the shared computer is ever heard
+- [ ] Plug headphones in and out on both sides, and change the output in the settings of the system: the sound follows
+- [ ] A Windows PC without any output (all disabled in the sound settings): "No sound" with the reason; enable one again: "Sound" is back
+- [ ] The keys louder, quieter and mute act on the computer whose keys they are
+- [ ] Windows: the sound during a UAC question, on the lock screen, after switching the user, and with a player that takes the sound card for itself (exclusive mode): it may stop, but it comes back by itself
+- [ ] Two computers that show each other: one hears, the other says why it does not
+- [ ] A device that was let in without asking before 1.5.0, and an old password: no "Sound" until it is allowed again
 
 **Windows 10 and 11**
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens
