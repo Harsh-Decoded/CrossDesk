@@ -35,7 +35,13 @@ class AndroidClipboard(
     }
 
     override fun writeText(text: String) {
-        main.post { clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", text)) }
+        main.post {
+            try {
+                clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", text))
+            } catch (_: RuntimeException) {
+                // Android refuses a very long text. Then the clipboard stays as it was.
+            }
+        }
     }
 
     private companion object {

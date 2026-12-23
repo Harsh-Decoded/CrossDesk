@@ -97,12 +97,12 @@ class H264Decoder(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
-        codec =
-            MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).apply {
-                setCallback(Callbacks(), handler)
-                configure(format, surface, null, 0)
-                start()
-            }
+        val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        // Kept before it is set up: if that fails, it still has to be released.
+        codec = decoder
+        decoder.setCallback(Callbacks(), handler)
+        decoder.configure(format, surface, null, 0)
+        decoder.start()
         width = newWidth
         height = newHeight
         waitingForKeyframe = true

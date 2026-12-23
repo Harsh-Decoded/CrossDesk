@@ -17,6 +17,8 @@ class GestureInput : InputSink {
     private val stroke = mutableListOf<Pair<Float, Float>>()
     private var pressedAt = 0L
 
+    /** Several people can be connected, and each has a thread of its own in the core. */
+    @Synchronized
     override fun inject(
         event: FfiInputEvent,
         screenWidth: UInt,
@@ -74,7 +76,7 @@ class GestureInput : InputSink {
         val globalAction = PHONE_BUTTONS[evdev]
         when {
             globalAction != null -> service.performGlobalAction(globalAction)
-            evdev == EVDEV_BACKSPACE -> service.editFocusedText { it.dropLast(1) }
+            evdev == EVDEV_BACKSPACE -> service.editFocusedText(::withoutLastCharacter)
             evdev == EVDEV_ENTER -> service.pressEnter()
         }
     }
@@ -100,3 +102,6 @@ class GestureInput : InputSink {
             )
     }
 }
+
+/** An emoji goes as a whole, although it is two Chars. */
+internal fun withoutLastCharacter(text: String) = if (text.isEmpty()) text else text.take(text.offsetByCodePoints(text.length, -1))

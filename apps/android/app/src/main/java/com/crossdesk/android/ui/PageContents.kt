@@ -193,7 +193,11 @@ fun SessionPageOf(
 
 fun peopleActions(app: AppModels) =
     PeopleActions(
-        onOpen = { app.navigation.open(Place.OtherDevice(it.deviceId, it.sessionId)) },
+        onOpen = {
+            // The message about another device would cover the page.
+            app.sessions.close()
+            app.navigation.open(Place.OtherDevice(it.deviceId, it.sessionId))
+        },
         onEnd = { person -> app.tasks.start(Subject.PERSON) { app.core.endPerson(person.sessionId) } },
         onEndAll = app.core::endEveryone,
     )

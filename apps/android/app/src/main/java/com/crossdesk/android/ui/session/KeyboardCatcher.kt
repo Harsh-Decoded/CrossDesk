@@ -3,6 +3,7 @@ package com.crossdesk.android.ui.session
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,11 +18,13 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.crossdesk.android.viewer.KeyMap
 import com.crossdesk.android.viewer.SpecialKeys
+import com.crossdesk.android.viewer.Typing
 import uniffi.crossdesk_ffi.FfiInputEvent
 
 /**
@@ -40,11 +43,13 @@ fun KeyboardCatcher(
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val typing = remember(keys) { Typing(keys, send) }
     var value by remember { mutableStateOf(sentinelValue()) }
     BasicTextField(
         value = value,
         onValueChange = { changed ->
-            forwardTyping(changed.text, keys, send)
+            val text = changed.text
+            if (text.startsWith(SENTINEL)) typing.type(text.removePrefix(SENTINEL)) else typing.backspace()
             value = sentinelValue()
         },
         modifier =
@@ -52,7 +57,7 @@ fun KeyboardCatcher(
                 // Hardware keyboards: keys that are not text go as key presses.
                 val evdev = KeyMap.toEvdev(event.key.nativeKeyCode) ?: return@onKeyEvent false
                 if (KeyMap.isText(event.key.nativeKeyCode)) return@onKeyEvent false
-                send(FfiInputEvent.Key(evdev.toUInt(), event.type == KeyEventType.KeyDown))
+                typing.move(evdev, isDown = event.type == KeyEventType.KeyDown)
                 true
             },
     )
@@ -60,24 +65,7 @@ fun KeyboardCatcher(
         focus.requestFocus()
         keyboard?.show()
     }
-}
-
-private fun forwardTyping(
-    text: String,
-    keys: SpecialKeys,
-    send: (FfiInputEvent) -> Unit,
-) {
-    if (!text.startsWith(SENTINEL)) {
-        keys.press(KeyMap.BACKSPACE)
-        return
-    }
-    val typed = text.removePrefix(SENTINEL)
-    typed.forEach { char ->
-        val evdev = KeyMap.charToEvdev(char)
-        when {
-            char == '\n' -> keys.press(KeyMap.ENTER)
-            keys.hasHeldModifiers && evdev != null -> keys.press(evdev)
-            else -> send(FfiInputEvent.Text(char.toString()))
-        }
-    }
+    // In another app, or without this field, nobody hears any more that a key goes up.
+    val isHeard = LocalWindowInfo.current.isWindowFocused
+    DisposableEffect(typing, isHeard) { onDispose { typing.letGo() } }
 }

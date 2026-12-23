@@ -14,6 +14,7 @@ import uniffi.crossdesk_ffi.FfiFrame
 import uniffi.crossdesk_ffi.FfiMonitor
 import uniffi.crossdesk_ffi.FrameSource
 import uniffi.crossdesk_ffi.PhoneException
+import java.nio.ByteBuffer
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -109,21 +110,11 @@ class ScreenEncoder(
             index: Int,
             info: MediaCodec.BufferInfo,
         ) {
-            val buffer = codec.getOutputBuffer(index)
-            if (buffer != null && info.size > 0) {
-                val bytes = ByteArray(info.size)
-                buffer.position(info.offset)
-                buffer.get(bytes)
-                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
-                    config = bytes
-                } else {
-                    val keyframe = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
-                    // Viewers need SPS/PPS in front of every keyframe to start decoding.
-                    val data = if (keyframe) config + bytes else bytes
-                    enqueue(FfiFrame(data, keyframe, size.width.toUInt(), size.height.toUInt(), info.presentationTimeUs.toULong()))
-                }
+            // The core can stop the codec in the middle of this, when the last person leaves.
+            unlessStopped {
+                codec.getOutputBuffer(index)?.let { read(it, info) }
+                codec.releaseOutputBuffer(index, false)
             }
-            codec.releaseOutputBuffer(index, false)
         }
 
         override fun onError(
@@ -135,6 +126,24 @@ class ScreenEncoder(
             codec: MediaCodec,
             format: MediaFormat,
         ) = Unit
+    }
+
+    private fun read(
+        buffer: ByteBuffer,
+        info: MediaCodec.BufferInfo,
+    ) {
+        if (info.size == 0) return
+        val bytes = ByteArray(info.size)
+        buffer.position(info.offset)
+        buffer.get(bytes)
+        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+            config = bytes
+            return
+        }
+        val keyframe = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+        // Viewers need SPS/PPS in front of every keyframe to start decoding.
+        val data = if (keyframe) config + bytes else bytes
+        enqueue(FfiFrame(data, keyframe, size.width.toUInt(), size.height.toUInt(), info.presentationTimeUs.toULong()))
     }
 
     private fun enqueue(frame: FfiFrame) {

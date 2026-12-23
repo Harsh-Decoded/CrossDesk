@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,13 +24,11 @@ import com.crossdesk.android.look.LocalLook
 import com.crossdesk.android.look.color
 import com.crossdesk.android.ui.parts.LocalIsBehindASheet
 import com.crossdesk.android.ui.parts.LocalRoom
-import com.crossdesk.android.ui.parts.OnBack
 import com.crossdesk.android.ui.parts.Room
 import com.crossdesk.android.ui.people.AskSheet
 import com.crossdesk.android.ui.people.ConnectedLine
 import com.crossdesk.android.ui.session.VideoView
 import com.crossdesk.android.viewer.SessionView
-import uniffi.crossdesk_ffi.Answer
 import uniffi.crossdesk_ffi.Overview
 import uniffi.crossdesk_ffi.Theme
 
@@ -80,9 +79,8 @@ private fun Layers(
             Layer(isBehind = ask != null) { SheetContent(sheet, app, overview, view, close = { opened = null }) }
         }
         if (ask != null) {
-            // Going back is an answer too: no.
-            OnBack { app.core.answer(ask.id, Answer(false, ask.rights, false)) }
-            AskSheet(ask) { app.core.answer(ask.id, it) }
+            // The next question is a new one: nothing that was ticked before counts for it.
+            key(ask.id) { AskSheet(ask) { app.core.answer(ask.id, it) } }
         }
     }
     SystemBarsFor(view)

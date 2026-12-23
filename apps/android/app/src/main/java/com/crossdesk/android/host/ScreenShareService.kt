@@ -76,7 +76,7 @@ class ScreenShareService : Service() {
             stopSelf()
             return
         }
-        app.access.start(SharingPorts(OneSource(source), GestureInput(), Requests(notices)))
+        app.access.start(SharingPorts(OneSource(source), GestureInput(), Requests { showRequest(app, it) }))
     }
 
     private fun startProjection(answer: Intent): ScreenEncoder? {
@@ -97,6 +97,17 @@ class ScreenShareService : Service() {
         }
         scope.launch {
             overview.map { it.ask }.distinctUntilChanged().collect { ask -> if (ask == null) notices.removeRequest() }
+        }
+    }
+
+    /** Whoever asks can give up at once. Then nothing would remove the notice, so it is not shown. */
+    private fun showRequest(
+        app: RunningApp,
+        notice: Notice,
+    ) {
+        scope.launch {
+            app.overviews.renew()
+            if (app.overviews.overview.value.ask != null) notices.showRequest(notice)
         }
     }
 
@@ -161,12 +172,12 @@ private class OneSource(
 
 /** Brings the question to someone who is in another app. The app itself shows it from the overview. */
 private class Requests(
-    private val notices: ShareNotices,
+    private val show: (Notice) -> Unit,
 ) : HostScreen {
     override fun someoneAsks(
         ask: Ask,
         notice: Notice,
-    ) = notices.showRequest(notice)
+    ) = show(notice)
 
     /** The lasting notice already says who is there. */
     override fun connected(

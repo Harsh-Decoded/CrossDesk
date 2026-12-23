@@ -24,12 +24,18 @@ import com.crossdesk.android.ui.parts.AppButton
 import com.crossdesk.android.ui.parts.ButtonKind
 import com.crossdesk.android.ui.parts.CheckRow
 import com.crossdesk.android.ui.parts.Hint
+import com.crossdesk.android.ui.parts.OnBack
 import com.crossdesk.android.ui.parts.Sheet
 import com.crossdesk.android.ui.parts.SheetTitle
 import com.crossdesk.android.ui.parts.TwoButtons
 import uniffi.crossdesk_ffi.Answer
 import uniffi.crossdesk_ffi.Ask
 import uniffi.crossdesk_ffi.Rights
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
+
+/** A finger that was on its way to something else hits the new question within this time. */
+private val TOO_SOON = 500.milliseconds
 
 /** Someone wants to connect. Both answers have the same size, so neither looks like the right one. */
 @Composable
@@ -37,9 +43,16 @@ fun AskSheet(
     ask: Ask,
     onAnswer: (Answer) -> Unit,
 ) {
-    var rights by remember(ask.id) { mutableStateOf(ask.rights) }
-    var always by remember(ask.id) { mutableStateOf(false) }
+    var rights by remember { mutableStateOf(ask.rights) }
+    var always by remember { mutableStateOf(false) }
+    val shownSince = remember { TimeSource.Monotonic.markNow() }
 
+    fun answer(isAllowed: Boolean) {
+        if (shownSince.elapsedNow() > TOO_SOON) onAnswer(Answer(isAllowed, rights, always))
+    }
+
+    // Going back is an answer too: no.
+    OnBack { answer(isAllowed = false) }
     Sheet(ask.title) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -55,8 +68,8 @@ fun AskSheet(
         RightsBoxes(rights, onChange = { rights = it })
         CheckRow("Let it in without asking from now on", always, onChange = { always = it })
         TwoButtons {
-            AppButton("Decline", { onAnswer(Answer(false, rights, always)) }, Modifier.weight(1f))
-            AppButton("Allow", { onAnswer(Answer(true, rights, always)) }, Modifier.weight(1f), ButtonKind.MAIN)
+            AppButton("Decline", { answer(isAllowed = false) }, Modifier.weight(1f))
+            AppButton("Allow", { answer(isAllowed = true) }, Modifier.weight(1f), ButtonKind.MAIN)
         }
     }
 }

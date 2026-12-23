@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.crossdesk.android.look.AppIcon
 import com.crossdesk.android.look.Icon
@@ -35,6 +36,7 @@ fun <Id> DropDown(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLook.current
+    val chosenLabel = choices.firstOrNull { (id, _) -> id == chosen }?.second.orEmpty()
     var isOpen by remember { mutableStateOf(false) }
     Box(modifier) {
         Box(
@@ -43,12 +45,15 @@ fun <Id> DropDown(
                     .clip(look.round)
                     .background(look.roles.button.color)
                     .clickable(role = Role.DropdownList) { isOpen = true }
-                    .semantics { contentDescription = name }
-                    .heightIn(min = LOW),
+                    .heightIn(min = LOW)
+                    .semantics {
+                        contentDescription = name
+                        stateDescription = chosenLabel
+                    },
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
-                text = choices.firstOrNull { (id, _) -> id == chosen }?.second.orEmpty(),
+                text = chosenLabel,
                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, end = 34.dp, bottom = 4.dp),
             )
             Icon(AppIcon.DOWN, 14.dp, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))

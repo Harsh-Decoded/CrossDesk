@@ -63,7 +63,7 @@ fun ListCard(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** One row. With [onClick] all of it is a button. [end] is a button of its own, beside the words or below them. */
+/** One row. With [onClick] all of it is a button. [end] is beside the words, or below them if there is no room. */
 @Composable
 fun ListRow(
     modifier: Modifier = Modifier,

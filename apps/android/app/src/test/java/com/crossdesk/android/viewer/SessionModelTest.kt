@@ -4,6 +4,7 @@ import com.crossdesk.android.EVERYTHING
 import com.crossdesk.android.FakeCore
 import com.crossdesk.android.ONLY_WATCH
 import com.crossdesk.android.note
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -14,6 +15,7 @@ import uniffi.crossdesk_ffi.Connection
 import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.SessionNews
 import uniffi.crossdesk_ffi.SessionScreen
+import kotlin.coroutines.CoroutineContext
 
 class SessionModelTest {
     private val core = FakeCore()
@@ -134,5 +136,44 @@ class SessionModelTest {
 
         old.onNews(SessionNews.Ended(note(NoteKind.ENDED_HERE, "Session ended")))
         assertNull(model.view.value)
+    }
+
+    @Test
+    fun anAttemptThatIsLeftBeforeItsTurnIsNotMade() {
+        val worker = LateWorker()
+        val model = SessionModel(core, InputModeChoice(InputMode.MOUSE) {}, CoroutineScope(Dispatchers.Unconfined), worker)
+
+        model.connect(desk)
+        model.close()
+        worker.doIt()
+
+        assertEquals(listOf("disconnect"), core.calls)
+    }
+
+    @Test
+    fun aSessionWithoutAPageIsEnded() {
+        core.answer = {
+            model.close()
+            Connection.Started(session)
+        }
+
+        model.connect(desk)
+
+        assertNull(model.view.value)
+        assertEquals(listOf("end"), session.calls)
+    }
+
+    /** Has something else to do first. */
+    private class LateWorker : CoroutineDispatcher() {
+        private val waiting = mutableListOf<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            waiting += block
+        }
+
+        fun doIt() = waiting.forEach { it.run() }
     }
 }

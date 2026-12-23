@@ -4,11 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
@@ -24,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.crossdesk.android.look.LocalLook
 import com.crossdesk.android.look.color
 
+private val BETWEEN_GROUPS = 18.dp
+
 /** A page with its title and a button back. */
 @Composable
 fun Page(
@@ -31,24 +36,50 @@ fun Page(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val room = LocalRoom.current
     Column(Modifier.fillMaxSize()) {
-        InFrame {
-            Row(
-                modifier = Modifier.padding(room.sides(top = room.top, bottom = 4.dp)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BackButton(onBack, Modifier.offset(x = (-4).dp))
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = LocalLook.current.text.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        PageTop(title, onBack)
+        PageContent(content)
+    }
+}
+
+/** A page with so many groups that Android only draws the ones in sight. */
+@Composable
+fun LongPage(
+    title: String,
+    onBack: () -> Unit,
+    groups: LazyListScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        PageTop(title, onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().unreachableBehindASheet(),
+            contentPadding = aroundPage(),
+            verticalArrangement = Arrangement.spacedBy(BETWEEN_GROUPS),
+            content = groups,
+        )
+    }
+}
+
+@Composable
+private fun PageTop(
+    title: String,
+    onBack: () -> Unit,
+) {
+    val room = LocalRoom.current
+    InFrame {
+        Row(
+            modifier = Modifier.padding(room.sides(top = room.top, bottom = 4.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BackButton(onBack, Modifier.offset(x = (-4).dp))
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = LocalLook.current.text.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        PageContent(content = content)
     }
 }
 
@@ -63,19 +94,21 @@ fun InFrame(content: @Composable ColumnScope.() -> Unit) {
 
 /** What scrolls below the title. */
 @Composable
-fun PageContent(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val room = LocalRoom.current
+fun PageContent(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier =
-            modifier
+            Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .unreachableBehindASheet()
-                .padding(room.sides(top = 12.dp, bottom = room.bottom(24.dp))),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(aroundPage()),
+        verticalArrangement = Arrangement.spacedBy(BETWEEN_GROUPS),
         content = content,
     )
+}
+
+@Composable
+private fun aroundPage(): PaddingValues {
+    val room = LocalRoom.current
+    return room.sides(top = 12.dp, bottom = room.bottom(24.dp))
 }

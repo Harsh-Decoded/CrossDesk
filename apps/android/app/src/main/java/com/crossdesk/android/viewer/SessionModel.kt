@@ -82,10 +82,13 @@ class SessionModel(
         core.disconnect()
     }
 
+    private fun isNewest(mine: Attempt) = synchronized(this) { attempt === mine }
+
+    /** Does [action], unless [mine] was left or replaced. Tells whether it did. */
     private fun whileNewest(
         mine: Attempt,
         action: () -> Unit,
-    ) = synchronized(this) { if (attempt === mine) action() }
+    ): Boolean = synchronized(this) { isNewest(mine).also { if (it) action() } }
 
     /** One try to connect, and the session that comes out of it. */
     private inner class Attempt(
@@ -103,7 +106,8 @@ class SessionModel(
 
         fun ask(password: String?): Connection =
             try {
-                core.connect(target.id, password, this)
+                // It can be left before its turn comes. Then the core must not hear of it at all.
+                if (isNewest(this)) core.connect(target.id, password, this) else Connection.Cancelled
             } catch (error: FfiException) {
                 Connection.Refused(brokenNote(error))
             }
@@ -113,7 +117,9 @@ class SessionModel(
                 is Connection.Started -> {
                     // Asks the core, so nothing is locked yet.
                     val live = LiveSession(answer.session, pictures, inputModes)
-                    whileNewest(this) { if (!hasEnded) start(live) }
+                    val isShown = whileNewest(this) { if (!hasEnded) start(live) }
+                    // Without a page, nobody could end it.
+                    if (!isShown) live.end()
                 }
                 is Connection.Refused -> whileNewest(this) { show(answer.note) }
                 Connection.Cancelled -> Unit
@@ -129,7 +135,7 @@ class SessionModel(
 
         override fun onFrame(frame: FfiFrame) = pictures.show(frame)
 
-        override fun onNews(news: SessionNews) =
+        override fun onNews(news: SessionNews) {
             whileNewest(this) {
                 when (news) {
                     is SessionNews.Waiting -> show(news.v1)
@@ -141,6 +147,7 @@ class SessionModel(
                     }
                 }
             }
+        }
 
         private fun changeRights(rights: Rights) {
             newRights = rights
