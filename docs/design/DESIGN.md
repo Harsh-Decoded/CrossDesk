@@ -244,7 +244,7 @@ A company fills in one small file. Only the name is required.
 
 | Value | Without it | Notes |
 | --- | --- | --- |
-| `logo` | The name alone | A one-colour symbol shown beside the name, or a wide logo that replaces both. The tray shows the symbol; without one, a plain small screen |
+| `logo` | The name alone | A one-colour symbol shown beside the name, or a wide logo that replaces both. The tray shows the symbol; without one, a plain small screen. An SVG file of filled paths: lines and other shapes must be converted to paths first, and the log says so |
 | `color` | CrossDesk's | Any colour, also very light or very dark |
 | `frame` | `light` | `light`, `grey`, `color` (the main colour) or any colour |
 | `corners` | 6 | 0 to 16 |

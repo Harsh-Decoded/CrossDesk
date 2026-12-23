@@ -1,7 +1,10 @@
 //! A company's logo: a drawing in one colour, read from a simple SVG file.
 //!
-//! Only `<path>` shapes are supported, because every screen, and the tray icon, draws the logo in
-//! a colour of its own. Curves and arcs become cubic curves, so each platform can draw them.
+//! Only filled `<path>` shapes are supported, because every screen, and the tray icon, draws the
+//! logo in a colour of its own. A path that the file itself does not draw is left out. Curves and
+//! arcs become cubic curves, so each platform can draw them.
+
+mod tags;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::fmt::Write;
@@ -10,6 +13,8 @@ use std::str::Chars;
 
 use serde::Serialize;
 use thiserror::Error;
+
+use tags::{Tag, Tags, has_a_style_sheet_that_matters};
 
 const MAX_SVG_BYTES: usize = 1024 * 1024;
 const MAX_STEPS: usize = 20_000;
@@ -48,7 +53,11 @@ pub enum LogoError {
     Transform,
     #[error("a path is not written correctly")]
     Path,
-    #[error("it has no <path>")]
+    #[error("lines (\"stroke\") are not supported, convert everything into filled paths")]
+    Lines,
+    #[error("<style> is not supported, save the drawing with presentation attributes")]
+    StyleSheet,
+    #[error("it has no <path> that is filled")]
     Empty,
 }
 
@@ -95,22 +104,26 @@ impl Logo {
         if svg.len() > MAX_SVG_BYTES {
             return Err(LogoError::TooLarge);
         }
+        if has_a_style_sheet_that_matters(svg) {
+            return Err(LogoError::StyleSheet);
+        }
         let mut view_box = None;
         let mut shapes = Vec::new();
         for tag in Tags::new(svg) {
             if NOT_SUPPORTED.contains(&tag.name) {
                 return Err(LogoError::NotSupported(tag.name.to_owned()));
             }
-            if tag.attribute("transform").is_some() {
+            if tag.setting("transform").is_some() {
                 return Err(LogoError::Transform);
             }
             match tag.name {
                 "svg" if view_box.is_none() => view_box = Some(read_view_box(&tag)?),
-                "path" => {
+                "path" if tag.paint.has_lines() => return Err(LogoError::Lines),
+                "path" if tag.paint.is_filled() => {
                     let corner = view_box.ok_or(LogoError::ViewBox)?.corner;
                     let data = tag.attribute("d").ok_or(LogoError::Path)?;
                     shapes.push(LogoShape {
-                        even_odd: tag.attribute("fill-rule") == Some("evenodd"),
+                        even_odd: tag.paint.is_even_odd(),
                         steps: PathReader::new(data, corner).read()?,
                     });
                 }
@@ -192,73 +205,6 @@ fn read_view_box(tag: &Tag<'_>) -> Result<ViewBox, LogoError> {
             })
         }
         _ => Err(LogoError::ViewBox),
-    }
-}
-
-// ---------------------------------------------------------------- the tags of a file
-
-struct Tag<'a> {
-    name: &'a str,
-    attributes: Vec<(&'a str, &'a str)>,
-}
-
-impl<'a> Tag<'a> {
-    fn attribute(&self, name: &str) -> Option<&'a str> {
-        self.attributes
-            .iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| *value)
-    }
-}
-
-/// The opening tags of a file, one after the other. Text, comments and closing tags are skipped.
-struct Tags<'a> {
-    rest: &'a str,
-}
-
-impl<'a> Tags<'a> {
-    fn new(svg: &'a str) -> Self {
-        Self { rest: svg }
-    }
-}
-
-impl<'a> Iterator for Tags<'a> {
-    type Item = Tag<'a>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            let (_, after) = self.rest.split_once('<')?;
-            if let Some(comment) = after.strip_prefix("!--") {
-                self.rest = comment.split_once("-->")?.1;
-                continue;
-            }
-            let name_end = after.find(|c: char| c.is_whitespace() || c == '>' || c == '/');
-            let (name, attributes) = after.split_at(name_end?);
-            if name.is_empty() || name.starts_with(['?', '!']) {
-                self.rest = after.split_once('>')?.1;
-                continue;
-            }
-            let (attributes, rest) = read_attributes(attributes)?;
-            self.rest = rest;
-            return Some(Tag { name, attributes });
-        }
-    }
-}
-
-/// `name="value"` pairs up to the end of a tag, and what follows the tag.
-fn read_attributes(mut text: &str) -> Option<(Vec<(&str, &str)>, &str)> {
-    let mut attributes = Vec::new();
-    loop {
-        text = text.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
-        if let Some(rest) = text.strip_prefix('>') {
-            return Some((attributes, rest));
-        }
-        let (name, after) = text.split_once('=')?;
-        let after = after.trim_start();
-        let quote = after.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-        let (value, rest) = after.get(1..)?.split_once(quote)?;
-        attributes.push((name.trim(), value));
-        text = rest;
     }
 }
 
@@ -641,6 +587,91 @@ mod tests {
         assert!(logo.is_wide());
         assert!(logo.shapes[0].even_odd);
         assert_eq!(logo.shapes[0].path_data(), "M0 0L5 0");
+    }
+
+    /// The shapes of a file with this `<svg>` and this content.
+    fn shapes(svg: &str, content: &str) -> Result<Vec<LogoShape>, LogoError> {
+        let file = format!("<svg viewBox='0 0 24 24' {svg}>{content}</svg>");
+        Logo::from_svg(&file).map(|logo| logo.shapes)
+    }
+
+    const HELPER: &str = "M0 0h24v24H0z";
+
+    #[test]
+    fn a_path_that_draws_nothing_is_left_out() {
+        for (svg, helper) in [
+            ("", format!("<path d='{HELPER}' fill='none'/>")),
+            (
+                "",
+                format!("<path style='fill: none' fill='red' d='{HELPER}'></path>"),
+            ),
+            ("fill='none'", format!("<path d='{HELPER}'/>")),
+            (
+                "",
+                format!("<g fill='none'><g><path d='{HELPER}'/></g></g>"),
+            ),
+            (
+                "",
+                format!("<g style='display:none'><path d='{HELPER}'/></g>"),
+            ),
+            ("", format!("<defs><path d='{HELPER}'/></defs>")),
+        ] {
+            let content = format!("{helper}<g/><path fill='#123' d='M1 1h5'/>");
+            let shapes = shapes(svg, &content).unwrap();
+            assert_eq!(shapes.len(), 1, "{svg} {helper}");
+            assert_eq!(shapes[0].path_data(), "M1 1L6 1");
+        }
+        let nothing = format!("<path d='{HELPER}' fill='none'/>");
+        assert_eq!(shapes("", &nothing), Err(LogoError::Empty));
+    }
+
+    #[test]
+    fn a_drawing_of_lines_is_refused() {
+        let path = "<path d='M1 1h5'/>";
+        for (svg, content) in [
+            ("fill='none' stroke='currentColor'", path.to_owned()),
+            ("", format!("<g stroke='#123' stroke-width='2'>{path}</g>")),
+            (
+                "",
+                "<path style='fill:none;stroke:#123' d='M1 1h5'/>".to_owned(),
+            ),
+        ] {
+            assert_eq!(shapes(svg, &content), Err(LogoError::Lines), "{content}");
+        }
+        for no_lines in [
+            "stroke='none'",
+            "stroke='currentColor' stroke-width='0'",
+            "stroke='red' style='stroke:none'",
+        ] {
+            assert_eq!(shapes(no_lines, path).unwrap().len(), 1, "{no_lines}");
+        }
+    }
+
+    #[test]
+    fn holes_can_be_said_around_a_path() {
+        let path = "<path d='M1 1h5'/>";
+        let around = format!("<g fill-rule='evenodd'>{path}</g>{path}");
+        let holes = |svg| {
+            let shapes = shapes(svg, &around).unwrap();
+            [shapes[0].even_odd, shapes[1].even_odd]
+        };
+        assert_eq!(holes(""), [true, false]);
+        assert_eq!(
+            holes("style='fill-rule:evenodd;clip-rule:evenodd'"),
+            [true, true]
+        );
+    }
+
+    #[test]
+    fn a_style_sheet_may_only_choose_colours() {
+        let with = |sheet: &str| {
+            let content = format!("<style>.a{{{sheet}}}</style><path class='a' d='M1 1h5'/>");
+            shapes("", &content)
+        };
+        assert_eq!(with("fill:#e30613").unwrap().len(), 1);
+        for sheet in ["fill:none", "stroke:#e30613", "fill-rule:evenodd"] {
+            assert_eq!(with(sheet), Err(LogoError::StyleSheet), "{sheet}");
+        }
     }
 
     #[test]
