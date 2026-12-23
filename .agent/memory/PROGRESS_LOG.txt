@@ -13,12 +13,13 @@ DONE: The owner approved the brief with centred pages (Q-012). Points 1, 2, 3 an
   them: Close stayed red after closing to the tray, and the new ring was cut off on one side when the
   Tab key scrolled. The tenth is KI-27.
 IN PROGRESS: nothing half done.
-NEXT STEP: The merge of PR 34 (ask the owner), and after it a look on Windows with the first points of
+NEXT STEP: After the merge of PR 34 a look on Windows with the first points of
   "Windows 10 and 11" in docs/TESTING_STRATEGY.md.
-BLOCKERS / WAITING ON: the owner: the merge, and a Windows computer
+BLOCKERS / WAITING ON: a Windows computer
 DECISIONS MADE: none
 NOTES: Never run on Windows, only compiled for it. The canvas shows this work and the proposal of
-  CD-019 together: whoever publishes it next must build from both until both are in main.
+  CD-019 and CD-023 together: whoever publishes it next must build from all of them until they are in
+  main.
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-018
@@ -33,6 +34,22 @@ BLOCKERS / WAITING ON: nothing (Q-012 is answered)
 DECISIONS MADE: none
 NOTES: Black in dark mode was not seen here, because there is no Windows. Seen were black on the dark
   frame of two brands in light mode, and blue in WebKitGTK. The cause is the same for all of them.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-020
+DONE: The shared picture stays clean while windows open, move and fade, see ADR-019. Reproduced first:
+  with the pipeline of the desktop app and drawn pictures, and in a real X11 session under Xvfb
+  (168 to 301 wrong blocks before, 0 after). For phones only simulated with x264.
+  A second review by other agents found that a phone that cannot do 60 pictures a second ended every
+  session, and that a video with "Smooth motion" needed four times the data. Both are fixed.
+IN PROGRESS: nothing half done.
+NEXT STEP: The owner merges the pull request and looks at it on real devices (the new lines in
+  docs/TESTING_STRATEGY.md).
+BLOCKERS / WAITING ON: the owner
+DECISIONS MADE: ADR-019
+NOTES: Kotlin was compiled and tested here without the Android SDK: a small Gradle project with
+  org.robolectric:android-all (API 29) from Maven Central, the files of host/ and the generated
+  bindings. Give Gradle one worker, or Maven Central answers 429.
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004

@@ -4,9 +4,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use cdrp_app::{CancellationToken, SessionNews, SessionScreen};
-use cdrp_application::ports::VideoSink;
+use cdrp_application::ports::{MediaError, VideoSink};
 use cdrp_domain::EncodedFrame;
-use cdrp_media::{CodecLibrary, H264Decoder};
+use cdrp_media::{CodecLibrary, DecodedImage, H264Decoder};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::goodbyes::Goodbye;
@@ -17,8 +17,10 @@ const LONGEST_DOWNLOAD: Duration = Duration::from_secs(30);
 const HEADER_BYTES: usize = 20;
 const KIND_H264: u8 = 0;
 const KIND_RGBA: u8 = 1;
+/// This frame could not be decoded. The page has to ask for a keyframe.
+const KIND_BROKEN: u8 = 2;
 
-/// Binary frame message: 20-byte header, then H.264 (Annex-B) or RGBA pixels.
+/// Binary frame message: 20-byte header, then H.264 (Annex-B), RGBA pixels or nothing.
 ///
 /// Header (little endian): kind u8, keyframe u8, 2 reserved, width u32, height u32,
 /// timestamp_us u64.
@@ -31,7 +33,18 @@ struct Picture<'a> {
     data: &'a [u8],
 }
 
-impl Picture<'_> {
+impl<'a> Picture<'a> {
+    fn of(frame: &'a EncodedFrame) -> Self {
+        Self {
+            kind: KIND_H264,
+            keyframe: frame.keyframe,
+            width: frame.width,
+            height: frame.height,
+            timestamp_us: frame.timestamp_us,
+            data: &frame.data,
+        }
+    }
+
     fn message(&self) -> Vec<u8> {
         let mut message = Vec::with_capacity(HEADER_BYTES + self.data.len());
         message.extend_from_slice(&[self.kind, u8::from(self.keyframe), 0, 0]);
@@ -91,26 +104,39 @@ impl SessionView {
 
     fn message(&self, frame: &EncodedFrame) -> Option<Vec<u8>> {
         let Some(decoder) = &self.decoder else {
+            return Some(Picture::of(frame).message());
+        };
+        let decoded = decoder.lock().ok()?.decode(frame);
+        decoded_message(frame, decoded)
+    }
+}
+
+fn decoded_message(
+    frame: &EncodedFrame,
+    decoded: Result<Option<DecodedImage>, MediaError>,
+) -> Option<Vec<u8>> {
+    match decoded {
+        Ok(None) => None,
+        Ok(Some(image)) => {
             let picture = Picture {
-                kind: KIND_H264,
-                keyframe: frame.keyframe,
-                width: frame.width,
-                height: frame.height,
+                kind: KIND_RGBA,
+                keyframe: true,
+                width: image.width,
+                height: image.height,
                 timestamp_us: frame.timestamp_us,
-                data: &frame.data,
+                data: &image.rgba,
             };
-            return Some(picture.message());
-        };
-        let image = decoder.lock().ok()?.decode(&frame.data).ok()??;
-        let picture = Picture {
-            kind: KIND_RGBA,
-            keyframe: true,
-            width: image.width,
-            height: image.height,
-            timestamp_us: frame.timestamp_us,
-            data: &image.rgba,
-        };
-        Some(picture.message())
+            Some(picture.message())
+        }
+        Err(error) => {
+            tracing::debug!(%error, "a frame could not be decoded");
+            let broken = Picture {
+                kind: KIND_BROKEN,
+                data: &[],
+                ..Picture::of(frame)
+            };
+            Some(broken.message())
+        }
     }
 }
 
@@ -162,5 +188,32 @@ mod tests {
         assert_eq!(u32::from_le_bytes(message[8..12].try_into().unwrap()), 1080);
         assert_eq!(u64::from_le_bytes(message[12..20].try_into().unwrap()), 7);
         assert_eq!(&message[20..], &[9, 9]);
+    }
+
+    #[test]
+    fn the_page_hears_of_a_frame_that_could_not_be_decoded() {
+        let frame = EncodedFrame {
+            keyframe: false,
+            width: 1,
+            height: 1,
+            timestamp_us: 7,
+            data: vec![9, 9],
+        };
+        let image = DecodedImage {
+            width: 1,
+            height: 1,
+            rgba: vec![1, 2, 3, 4],
+        };
+        let shown = decoded_message(&frame, Ok(Some(image))).unwrap();
+        assert_eq!(
+            (shown[0], &shown[HEADER_BYTES..]),
+            (KIND_RGBA, &[1, 2, 3, 4][..])
+        );
+
+        let error = MediaError::Encoder("half of it is missing".to_owned());
+        let broken = decoded_message(&frame, Err(error)).unwrap();
+        assert_eq!((broken[0], broken.len()), (KIND_BROKEN, HEADER_BYTES));
+
+        assert!(decoded_message(&frame, Ok(None)).is_none());
     }
 }
