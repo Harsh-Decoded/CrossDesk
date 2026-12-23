@@ -42,6 +42,16 @@ If `python3` has no Atspi bindings, point `CROSSDESK_PYTHON` at a Python that ha
 
 Run on real machines with the release build.
 
+**Every system**
+- [ ] A visit: the device appears under "Connected now" at once, on every page; the tray icon (computer) or the lasting notice (Android) shows the number; the main window does not come to the front
+- [ ] Someone asks: the window comes to the front, Enter and Escape do not allow, the codes match on both screens
+- [ ] End one person from the list, from the tray menu and from the phone's notice; "End all" with two people
+- [ ] Connect to a device by its name; with two devices of the same name both are shown first
+- [ ] Cancel a large file on either side: both stop, no half file stays, the session goes on
+- [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
+- [ ] Update over 1.3.2: devices, password, settings and the old activity are still there
+- [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
+
 **Windows 10 and 11**
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens
 - [ ] Unattended password; wrong password three times triggers lockout
@@ -51,11 +61,11 @@ Run on real machines with the release build.
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
 - [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
-- [ ] Settings → "Let people connect before anyone signs in" on, with an unattended password and "Start CrossDesk when I sign in": sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
+- [ ] Who can connect → a choice with a password, in its window "Connect before anyone signs in to Windows" ticked, and Settings → "Start when I sign in" on: sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
 - [ ] Same after a restart of the PC, before anyone signs in
 - [ ] With that switch off, nothing answers while nobody is signed in
 - [ ] At the sign-in screen an attended request (no password, device not trusted) is refused; a removed trusted device is refused
-- [ ] First host start downloads the Cisco codec; Settings → About credits Cisco
+- [ ] First host start downloads the Cisco codec; the end of Settings credits Cisco
 - [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
 - [ ] Update over an installed version: settings, trusted devices and "connect before sign-in" survive
 
@@ -76,7 +86,10 @@ Run on real machines with the release build.
 - [ ] Capture and XTEST input
 
 **Android 10 and 15**
-- [ ] Share screen: consent dialog, live banner, notification names the viewer
+- [ ] Who can connect → "Anyone I allow": Android asks to share the screen; saying no goes back to "Nobody"; the lasting notice names the person who is connected
+- [ ] Two to four people at once: all see the screen, and when one leaves the others still do
+- [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
+- [ ] Restart the phone: it is back at "Nobody"
 - [ ] Accessibility input: tap, long press, drag, typing
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
 
