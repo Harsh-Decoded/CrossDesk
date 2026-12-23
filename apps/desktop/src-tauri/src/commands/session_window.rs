@@ -10,14 +10,14 @@ use cdrp_media::H264Decoder;
 use cdrp_presentation::{Note, NoteKind, Quality, RemoteScreen, Target};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow};
 use zeroize::Zeroizing;
 
 use crate::error::{CommandError, CommandResult};
 use crate::input::PageInput;
 use crate::session_view::{SessionView, decoder};
 use crate::state::AppState;
-use crate::windows::NewAttempt;
+use crate::windows::{NewAttempt, NoAttempt, reveal_window};
 
 /// The device a window connects to.
 #[derive(Debug, Serialize)]
@@ -37,7 +37,8 @@ pub struct SessionTarget {
 pub enum Attempt {
     Started(Box<StartedSession>),
     Refused(Box<Note>),
-    /// The window was closed, or tries again with a password.
+    /// The window was closed, tries again with a password, or left it to another window that is
+    /// connecting to the same device.
     Cancelled,
 }
 
@@ -94,13 +95,17 @@ pub async fn connect(
     pictures: Channel<InvokeResponseBody>,
 ) -> CommandResult<Attempt> {
     let label = window.label();
-    let Some(NewAttempt {
+    let NewAttempt {
         target,
         cancel,
         goodbye,
-    }) = state.windows.start_attempt(label)
-    else {
-        return Ok(Attempt::Cancelled);
+    } = match state.windows.start_attempt(label) {
+        Ok(attempt) => attempt,
+        Err(NoAttempt::Over) => return Ok(Attempt::Cancelled),
+        Err(NoAttempt::AnotherWindow(another)) => {
+            reveal_window(window.app_handle(), &another);
+            return Ok(Attempt::Cancelled);
+        }
     };
     let connecting = async {
         let decoder = if decode_in_core {

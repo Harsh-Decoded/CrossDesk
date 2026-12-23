@@ -86,6 +86,14 @@ describe("connecting", () => {
     expect(backend.connect.mock.calls[1]?.[0]).toBeNull();
   });
 
+  it("shows its message again when another window asks the device already", async () => {
+    const { backend, user } = await open({ note: "noAnswer" });
+    backend.connect.mockResolvedValueOnce({ kind: "cancelled" });
+    await user.click(button("Ask again"));
+    await waitFor(() => expect(heading(sampleNote("noAnswer").title)).toBeVisible());
+    expect(button("Ask again")).toBeVisible();
+  });
+
   it("does not offer to go on when another device answers", async () => {
     const { user } = await open({ note: "different" });
     expect(heading("This may not be Front desk PC")).toBeVisible();

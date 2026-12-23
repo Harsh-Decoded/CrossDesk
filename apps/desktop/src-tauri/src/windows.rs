@@ -18,7 +18,7 @@ pub fn reveal_main_window(app: &AppHandle) {
     reveal_window(app, MAIN_WINDOW);
 }
 
-fn reveal_window(app: &AppHandle, label: &str) {
+pub fn reveal_window(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -33,6 +33,15 @@ pub struct NewAttempt {
     /// Stops it, and silences its session.
     pub cancel: CancellationToken,
     pub goodbye: Goodbye,
+}
+
+/// Why a window does not connect again.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoAttempt {
+    /// The window was closed, or the app ends.
+    Over,
+    /// The window with this label is connecting to the same device already.
+    AnotherWindow(String),
 }
 
 /// What a session window does now.
@@ -74,6 +83,13 @@ impl SessionWindow {
     }
 }
 
+/// The label of the window that is connecting to the device `target`.
+fn connecting_to(target: &str, windows: &HashMap<String, SessionWindow>) -> Option<String> {
+    let mut windows = windows.iter();
+    let connecting = windows.find(|(_, window)| window.connects_to(target));
+    connecting.map(|(label, _)| label.clone())
+}
+
 #[derive(Debug, Default)]
 pub struct SessionWindows {
     windows: Mutex<HashMap<String, SessionWindow>>,
@@ -111,11 +127,8 @@ impl SessionWindows {
     /// Fails with the label of the window that is connecting to the same device already.
     fn add(&self, label: &str, target: String) -> Result<(), String> {
         let mut windows = self.all();
-        let connecting = windows
-            .iter()
-            .find(|(_, window)| window.connects_to(&target));
-        if let Some((connecting, _)) = connecting {
-            return Err(connecting.clone());
+        if let Some(connecting) = connecting_to(&target, &windows) {
+            return Err(connecting);
         }
         let window = SessionWindow {
             target,
@@ -130,17 +143,22 @@ impl SessionWindows {
         self.all().get(label).map(|window| window.target.clone())
     }
 
-    /// Starts to connect the window again. This stops what it did before. Returns `None` if the
-    /// window was closed, or if the app ends.
-    pub fn start_attempt(&self, label: &str) -> Option<NewAttempt> {
+    /// Starts to connect the window again. This stops what it did before.
+    pub fn start_attempt(&self, label: &str) -> Result<NewAttempt, NoAttempt> {
         let mut windows = self.all();
-        let window = windows.get_mut(label)?;
-        let goodbye = self.goodbyes.one_more()?;
+        let window = windows.get(label).ok_or(NoAttempt::Over)?;
+        let target = window.target.clone();
+        let connecting = connecting_to(&target, &windows);
+        if let Some(another) = connecting.filter(|connecting| connecting != label) {
+            return Err(NoAttempt::AnotherWindow(another));
+        }
+        let goodbye = self.goodbyes.one_more().ok_or(NoAttempt::Over)?;
+        let window = windows.get_mut(label).ok_or(NoAttempt::Over)?;
         window.stop();
         window.attempt = CancellationToken::new();
         window.stage = Stage::Connecting;
-        Some(NewAttempt {
-            target: window.target.clone(),
+        Ok(NewAttempt {
+            target,
             cancel: window.attempt.clone(),
             goodbye,
         })
@@ -246,6 +264,10 @@ mod tests {
 
         windows.attempt_failed("session-1", &attempt);
         assert_eq!(open("session-2"), Ok(()));
+        let ask_again = windows.start_attempt("session-1").unwrap_err();
+        let second = NoAttempt::AnotherWindow("session-2".to_owned());
+        assert_eq!(ask_again, second, "that one asks already");
+        windows.start_attempt("session-2").unwrap();
         windows.close("session-2");
         windows.start_attempt("session-1").unwrap();
         assert_eq!(open("session-3"), first, "it tries again");
@@ -346,7 +368,10 @@ mod tests {
         quit_and_vanish(&windows, process);
         // Without the goodbye the host would find out only after 30 seconds.
         eventually(|| host.app.people().persons.is_empty()).await;
-        assert!(windows.start_attempt("session-1").is_none());
+        assert_eq!(
+            windows.start_attempt("session-1").unwrap_err(),
+            NoAttempt::Over
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -397,6 +422,9 @@ mod tests {
         windows.close("session-1");
         assert!(attempt.is_cancelled());
         assert!(windows.target("session-1").is_none());
-        assert!(windows.start_attempt("session-1").is_none());
+        assert_eq!(
+            windows.start_attempt("session-1").unwrap_err(),
+            NoAttempt::Over
+        );
     }
 }

@@ -58,8 +58,9 @@ export function useSession() {
   const attempt = useRef(0);
   const hasStarted = useRef(false);
 
+  /** `before` is what the window goes back to when it does not connect after all. */
   const connect = useCallback(
-    async (to: SessionTarget, password: string | null) => {
+    async (to: SessionTarget, password: string | null, before: SessionView | null) => {
       attempt.current += 1;
       const mine = attempt.current;
       const isCurrent = () => attempt.current === mine;
@@ -108,6 +109,7 @@ export function useSession() {
           });
         }
         if (answer.kind === "refused") setView({ kind: "note", note: answer.value });
+        if (answer.kind === "cancelled" && before) setView(before);
       } catch (error) {
         if (isCurrent()) setView({ kind: "note", note: brokenNote(error) });
       }
@@ -123,7 +125,7 @@ export function useSession() {
       .sessionTarget()
       .then((found) => {
         setTarget(found);
-        return connect(found, null);
+        return connect(found, null, null);
       })
       .catch((error: unknown) => setView({ kind: "note", note: brokenNote(error) }));
   }, [backend, connect]);
@@ -154,7 +156,7 @@ export function useSession() {
     closeFile,
     showPictures,
     connect: (password: string | null) => {
-      if (target) void connect(target, password);
+      if (target) void connect(target, password, view);
     },
   };
 }
