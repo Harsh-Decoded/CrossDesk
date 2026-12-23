@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::net::UdpSocket;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,9 @@ pub const ALL_RIGHTS: Rights = Rights {
     clipboard: true,
     files: true,
 };
+
+/// Something that the app does inside a callback.
+pub type Action = Box<dyn FnOnce() + Send>;
 
 // ---------------------------------------------------------------- what the phone knows
 
@@ -87,6 +90,8 @@ pub struct Camera {
     pub stopped: AtomicU64,
     /// Frames per second and kbit per second.
     pub settings: Mutex<Option<(u32, u32)>>,
+    /// What the app does the next time it is asked to start.
+    pub at_start: Mutex<Option<Action>>,
     frames: AtomicU64,
     keyframe_wanted: AtomicBool,
 }
@@ -94,7 +99,7 @@ pub struct Camera {
 struct Pictures(Arc<Camera>);
 
 impl FrameSourceFactory for Pictures {
-    fn create(&self) -> Result<Arc<dyn FrameSource>, FfiError> {
+    fn create(&self) -> Result<Arc<dyn FrameSource>, PhoneError> {
         self.0.created.fetch_add(1, Ordering::SeqCst);
         Ok(self.0.clone())
     }
@@ -110,7 +115,11 @@ impl FrameSource for Camera {
             primary: true,
         }]
     }
-    fn start(&self, _: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), FfiError> {
+    fn start(&self, _: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), PhoneError> {
+        let action = self.at_start.lock().unwrap().take();
+        if let Some(action) = action {
+            action();
+        }
         self.update_settings(max_fps, bitrate_kbps);
         Ok(())
     }
@@ -139,7 +148,7 @@ impl FrameSource for Camera {
 pub struct Input(pub Mutex<Vec<FfiInputEvent>>);
 
 impl InputSink for Input {
-    fn inject(&self, event: FfiInputEvent, _: u32, _: u32) -> Result<(), FfiError> {
+    fn inject(&self, event: FfiInputEvent, _: u32, _: u32) -> Result<(), PhoneError> {
         self.0.lock().unwrap().push(event);
         Ok(())
     }
@@ -149,6 +158,8 @@ impl InputSink for Input {
 
 #[derive(Default)]
 pub struct Told {
+    /// What the app does the next time it hears that something is new.
+    pub at_change: Mutex<Option<Action>>,
     asks: Mutex<Vec<Ask>>,
     connected: Mutex<Vec<String>>,
 }
@@ -164,7 +175,12 @@ impl Told {
 }
 
 impl AppListener for Told {
-    fn changed(&self) {}
+    fn changed(&self) {
+        let action = self.at_change.lock().unwrap().take();
+        if let Some(action) = action {
+            action();
+        }
+    }
     fn file(&self, _: FileRow) {}
 }
 
@@ -334,9 +350,18 @@ pub fn address(port: u16) -> String {
     format!("127.0.0.1:{port}")
 }
 
+/// A port below 32768: the system never gives those to the sockets of tests that run meanwhile.
+/// The process id keeps two test runs on one machine apart.
 pub fn free_port() -> u16 {
-    let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
-    socket.local_addr().unwrap().port()
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    let first = std::process::id() % 1_000 * 10;
+    loop {
+        let port = 20_000 + first + ASKED.fetch_add(1, Ordering::Relaxed) % 2_000;
+        let port = u16::try_from(port).unwrap();
+        if UdpSocket::bind(("0.0.0.0", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 pub fn wait_until(check: impl Fn() -> bool) {

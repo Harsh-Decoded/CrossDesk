@@ -16,6 +16,7 @@ use std::time::Duration;
 use cdrp_application::CancellationToken;
 use cdrp_application::ports::{MediaError, VideoSource, VideoSourceFactory};
 use cdrp_domain::{EncodedFrame, MonitorInfo, VideoSettings};
+use tokio::runtime::Handle;
 
 use crate::callbacks::{FrameSource, FrameSourceFactory};
 
@@ -242,9 +243,15 @@ impl Broadcast {
         audience.monitor_id = monitor_id;
         if matches!(audience.stage, Stage::Ready) {
             let pump = Arc::clone(self);
+            // The app is called from the new thread. It must count as a thread of the core, like
+            // this one, so that `ensure_platform_thread` refuses long calls there too.
+            let core = Handle::try_current().ok();
             std::thread::Builder::new()
                 .name("crossdesk-screen".to_owned())
-                .spawn(move || pump.run())
+                .spawn(move || {
+                    let _inside = core.as_ref().map(Handle::enter);
+                    pump.run();
+                })
                 .map_err(unavailable)?;
             audience.stage = Stage::Running;
         }
@@ -300,20 +307,14 @@ impl Broadcast {
 
     // ------------------------------------------------------------ the pump
 
-    /// Runs on its own thread. However it ends, the watchers are told.
+    /// Runs on its own thread. However it ends, the source stops and the watchers are told.
     fn run(&self) {
-        // Calling the app panics if the app throws where it must not. A debug build comes this
-        // far; a release build stops the whole app (`panic = "abort"`).
-        let ended = catch_unwind(AssertUnwindSafe(|| {
-            let ended = self.play();
-            self.source.stop();
-            ended
-        }));
-        let reason = match ended {
-            Ok(Ok(())) => "nobody watches any more".to_owned(),
-            Ok(Err(error)) => error.to_string(),
-            Err(_) => "the app could not deliver its screen".to_owned(),
+        let reason = match unless_it_throws(|| self.play()) {
+            Some(Ok(())) => "nobody watches any more".to_owned(),
+            Some(Err(error)) => error.to_string(),
+            None => "the app could not deliver its screen".to_owned(),
         };
+        unless_it_throws(|| self.source.stop());
         let mut audience = self.audience.lock().unwrap_or_else(PoisonError::into_inner);
         audience.stage = Stage::Over(reason);
         self.news.notify_all();
@@ -379,6 +380,12 @@ impl Broadcast {
     }
 }
 
+/// Calls the app. Rust panics if the app throws where it must not. A debug build goes on from
+/// here; a release build stops the whole app (`panic = "abort"`).
+fn unless_it_throws<T>(call: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(call)).ok()
+}
+
 /// Two people can want different things: smooth motion needs more frames, sharp text more data.
 fn highest_of(one: VideoSettings, other: VideoSettings) -> VideoSettings {
     VideoSettings::clamped(
@@ -425,7 +432,7 @@ impl Watcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::FfiError;
+    use crate::error::PhoneError;
     use crate::types::{FfiFrame, FfiMonitor};
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::time::Instant;
@@ -466,7 +473,7 @@ mod tests {
     struct Factory(Arc<FakePhone>);
 
     impl FrameSourceFactory for Factory {
-        fn create(&self) -> Result<Arc<dyn FrameSource>, FfiError> {
+        fn create(&self) -> Result<Arc<dyn FrameSource>, PhoneError> {
             self.0.log(Call::Create);
             Ok(self.0.clone())
         }
@@ -482,10 +489,12 @@ mod tests {
                 primary: true,
             }]
         }
-        fn start(&self, monitor_id: u32, fps: u32, kbps: u32) -> Result<(), FfiError> {
+        fn start(&self, monitor_id: u32, fps: u32, kbps: u32) -> Result<(), PhoneError> {
             self.log(Call::Start(monitor_id, fps, kbps));
             match self.trouble {
-                Trouble::CannotStart => Err(FfiError::Failed("no encoder".to_owned())),
+                Trouble::CannotStart => Err(PhoneError::Failed {
+                    reason: "no encoder".to_owned(),
+                }),
                 _ => Ok(()),
             }
         }
@@ -632,20 +641,22 @@ mod tests {
         drop(last_visit);
         eventually(|| rig.phone.count(&Call::Stop) == 1);
 
-        std::thread::scope(|scope| {
+        let mut view = std::thread::scope(|scope| {
             let next_visit = scope.spawn(|| rig.watch(SMOOTH));
             std::thread::sleep(Duration::from_millis(20));
             let_it_stop.send(()).unwrap();
-            let mut view = next_visit.join().unwrap();
-            rig.show(2, true);
-            assert_eq!(next(&mut view), 2);
+            next_visit.join().unwrap()
         });
+        rig.show(2, true);
+        assert_eq!(next(&mut view), 2);
         let start = Call::Start(0, SMOOTH.0, SMOOTH.1);
         let visit = [Call::Create, start, Call::Keyframe];
         let mut expected = visit.to_vec();
         expected.extend([Call::Stop, Call::Stopped]);
         expected.extend(visit);
         assert_eq!(rig.phone.calls(), expected);
+        // Not before: this stops the screen again.
+        drop(view);
     }
 
     #[test]
@@ -768,6 +779,7 @@ mod tests {
         let rig = Rig::with(Trouble::Throws);
         let mut view = rig.watch(SMOOTH);
         assert!(end(&mut view).contains("could not deliver"));
+        assert_eq!(rig.phone.count(&Call::Stop), 1);
     }
 
     #[test]

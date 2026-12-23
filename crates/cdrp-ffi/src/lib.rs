@@ -20,7 +20,7 @@ pub use callbacks::{
     PhoneClock, PhoneFiles, SessionScreen,
 };
 pub use core::CrossDeskCore;
-pub use error::FfiError;
+pub use error::{FfiError, PhoneError};
 pub use types::{Announcement, FfiFrame, FfiInputEvent, FfiMonitor, FfiMouseButton, Found};
 pub use viewer::{Connection, RemoteSession};
 

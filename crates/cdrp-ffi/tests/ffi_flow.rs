@@ -6,6 +6,7 @@ mod support;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use cdrp_app::{Answer, App, AppConfig, CancellationToken, ConnectFailure, SessionNews};
@@ -13,8 +14,8 @@ use cdrp_domain::Platform;
 use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Presenter, Quality, Rights, Theme};
 use crossdesk_ffi::*;
 use support::{
-    ALL_RIGHTS, BrandFolder, Clock, NoFiles, PASSWORD, Phone, Watching, address, free_port,
-    started, wait_until,
+    ALL_RIGHTS, Action, BrandFolder, Clock, NoFiles, PASSWORD, Phone, Told, Watching, address,
+    free_port, started, wait_until,
 };
 
 #[test]
@@ -126,6 +127,26 @@ fn a_new_connection_replaces_the_one_waiting_for_an_answer() {
     wait_until(|| host.overview().people.persons.len() == 1);
     viewer.core.disconnect();
     wait_until(|| host.overview().people.persons.is_empty());
+}
+
+#[test]
+fn a_new_connection_ends_the_session_being_shown_and_silences_its_page() {
+    let hosts = [Phone::new("Pixel"), Phone::new("Old phone")];
+    let ports = [&hosts[0], &hosts[1]].map(|host| host.share(Access::OnlyPassword));
+    let viewer = Phone::new("iPad");
+    let old_page = Arc::new(Watching::default());
+    let old_session = started(viewer.connect(ports[0], Some(PASSWORD), &old_page));
+    wait_until(|| old_page.frames.load(Ordering::SeqCst) >= 1);
+
+    let session = started(viewer.connect(ports[1], Some(PASSWORD), &Arc::default()));
+    let heard = old_page.heard();
+    assert!(!old_session.is_active());
+    wait_until(|| hosts[0].overview().people.persons.is_empty());
+    // The old session is really over when nobody holds its page any more.
+    drop(old_session);
+    wait_until(|| Arc::strong_count(&old_page) == 1);
+    assert_eq!(old_page.heard(), heard);
+    assert!(session.is_active());
 }
 
 #[test]
@@ -273,27 +294,39 @@ fn a_file_can_be_stopped() {
     );
 }
 
+fn refused<T>(result: Result<T, FfiError>) -> bool {
+    matches!(result, Err(FfiError::Invalid(why)) if why.contains("background thread"))
+}
+
 #[test]
 fn a_call_that_takes_long_is_refused_inside_a_callback() {
     let phone = Phone::new("Pixel");
     let port = phone.share(Access::OnlyPassword);
     let viewer = Phone::new("iPad");
+    let (answers, answer) = channel();
+    let call_inside = || -> Action {
+        let (core, answers) = (phone.core.clone(), answers.clone());
+        Box::new(move || {
+            let result = core.set_access(Access::Nobody, None, ALL_RIGHTS);
+            answers.send(refused(result)).unwrap();
+        })
+    };
+
+    // In the thread of this test, which only changes a setting.
+    *phone.told.at_change.lock().unwrap() = Some(call_inside());
+    phone.core.use_theme(Theme::Dark).unwrap();
+    assert!(answer.try_recv().unwrap());
+    // In the thread that takes the pictures.
+    *phone.camera.at_start.lock().unwrap() = Some(call_inside());
     let session = started(viewer.connect(port, Some(PASSWORD), &Arc::default()));
-    // Callbacks run on the threads of a runtime.
+    assert!(answer.recv().unwrap());
+
+    // All other callbacks run on the threads of a runtime.
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
-
-    let refused = |result: Result<(), FfiError>| matches!(result, Err(FfiError::Invalid(why)) if why.contains("background thread"));
-    let connecting = viewer
-        .core
-        .connect(address(port), None, Arc::new(Watching::default()));
-    assert!(refused(connecting.map(|_| ())));
+    let screen = Arc::new(Watching::default());
+    assert!(refused(viewer.core.connect(address(port), None, screen)));
     assert!(refused(session.send_file("film.mp4".to_owned())));
-    assert!(refused(phone.core.set_access(
-        Access::Nobody,
-        None,
-        ALL_RIGHTS
-    )));
     assert!(
         session.is_active(),
         "the session on the screen is still there"
@@ -374,6 +407,25 @@ fn a_device_that_the_phone_saw_itself_is_listed_and_found() {
     phone.core.lost("second".to_owned());
     assert!(phone.overview().devices.near.is_empty());
     assert!(phone.core.find("  ".to_owned()).is_err());
+}
+
+#[test]
+fn an_app_that_cannot_start_says_what_to_do() {
+    let appearance = Appearance::new(Arc::new(NoFiles), Arc::new(Clock));
+    let folder = tempfile::tempdir().unwrap();
+    let not_a_folder = folder.path().join("a file");
+    std::fs::write(&not_a_folder, "").unwrap();
+    let core = CrossDeskCore::new(
+        not_a_folder.display().to_string(),
+        "Pixel".to_owned(),
+        None,
+        appearance.clone(),
+        Arc::new(Told::default()),
+    );
+    assert_eq!(
+        core.err(),
+        Some(FfiError::Failed(appearance.cannot_start()))
+    );
 }
 
 #[test]

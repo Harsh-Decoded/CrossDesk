@@ -7,8 +7,9 @@ use cdrp_app::SessionNews;
 use cdrp_application::ports::{ClipboardPort, InputInjector, SystemError, VideoSink};
 use cdrp_domain::{EncodedFrame, InputEvent, MonitorInfo};
 use cdrp_presentation::{Ask, BrandFiles, FileRow, LocalClock, LocalTime, Notice, Person};
+use tokio::runtime::Handle;
 
-use crate::error::FfiError;
+use crate::error::PhoneError;
 use crate::types::{FfiFrame, FfiInputEvent, FfiMonitor};
 
 // ---------------------------------------------------------------- what the phone knows
@@ -71,7 +72,7 @@ impl ClipboardPort for ForeignClipboard {
 // ---------------------------------------------------------------- what the app is told
 
 /// Hears that something is new. Every call can come from any thread, also from the one that
-/// just called the core.
+/// just called the core. Inside, the core refuses calls that take long, such as `connect`.
 #[uniffi::export(with_foreign)]
 pub trait AppListener: Send + Sync {
     /// The `Overview` on the screen is out of date.
@@ -80,15 +81,22 @@ pub trait AppListener: Send + Sync {
     fn file(&self, row: FileRow);
 }
 
-pub(crate) struct ForeignListener(pub Arc<dyn AppListener>);
+pub(crate) struct ForeignListener {
+    pub listener: Arc<dyn AppListener>,
+    /// Whichever thread calls, inside it counts as one of the core: see
+    /// [`crate::ensure_platform_thread`].
+    pub core: Handle,
+}
 
 impl cdrp_app::AppListener for ForeignListener {
     fn changed(&self) {
-        self.0.changed();
+        let _inside = self.core.enter();
+        self.listener.changed();
     }
 
     fn file(&self, row: &FileRow) {
-        self.0.file(row.clone());
+        let _inside = self.core.enter();
+        self.listener.file(row.clone());
     }
 }
 
@@ -138,12 +146,13 @@ impl cdrp_app::HostScreen for ForeignHostScreen {
 
 /// Screen frames already encoded by the platform (MediaProjection + MediaCodec).
 ///
-/// However many people watch, one source is used, and its calls come one after the other. Only
+/// However many people watch, one source is used, and its calls come one after the other. They
+/// come from a thread of the core, for a moment also after `CrossDeskCore.stopSharing`. Only
 /// `start` may throw: an exception anywhere else stops the app.
 #[uniffi::export(with_foreign)]
 pub trait FrameSource: Send + Sync {
     fn monitors(&self) -> Vec<FfiMonitor>;
-    fn start(&self, monitor_id: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), FfiError>;
+    fn start(&self, monitor_id: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), PhoneError>;
     /// Waits up to one frame interval. `None` means nothing new.
     fn next_frame(&self) -> Option<FfiFrame>;
     fn request_keyframe(&self);
@@ -154,7 +163,7 @@ pub trait FrameSource: Send + Sync {
 #[uniffi::export(with_foreign)]
 pub trait FrameSourceFactory: Send + Sync {
     /// Called for the first person who watches. The source before it has stopped by then.
-    fn create(&self) -> Result<Arc<dyn FrameSource>, FfiError>;
+    fn create(&self) -> Result<Arc<dyn FrameSource>, PhoneError>;
 }
 
 #[uniffi::export(with_foreign)]
@@ -164,7 +173,7 @@ pub trait InputSink: Send + Sync {
         event: FfiInputEvent,
         screen_width: u32,
         screen_height: u32,
-    ) -> Result<(), FfiError>;
+    ) -> Result<(), PhoneError>;
 }
 
 pub(crate) struct ForeignInput(pub Arc<dyn InputSink>);

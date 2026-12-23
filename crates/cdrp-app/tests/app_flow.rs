@@ -3,6 +3,8 @@
 
 mod support;
 
+use std::time::Duration;
+
 use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
 use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Rights, Theme};
 use support::{ALL_RIGHTS, Device, PASSWORD, eventually, free_port};
@@ -63,6 +65,8 @@ async fn someone_asks_and_is_let_in_with_fewer_rights() {
     desk.app
         .allow(&person.session_id, Rights::default())
         .unwrap();
+    // A session that ends at once may not tell this any more.
+    eventually(|| screen.news.lock().unwrap().len() == 2).await;
     desk.app.end_person(&person.session_id).unwrap();
     eventually(|| screen.news.lock().unwrap().len() == 3).await;
     let news = screen.news.lock().unwrap().clone();
@@ -138,6 +142,21 @@ async fn the_password_is_asked_only_when_it_is_needed() {
     let overview = desk.overview();
     assert!(!overview.access.password_set, "it must not let anyone in");
     assert_eq!(overview.access.password_text, "None is set yet");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setting_changed_while_a_password_is_made_stays_changed() {
+    let desk = Device::new("Front desk PC");
+    std::thread::scope(|scope| {
+        let choosing = scope.spawn(|| desk.app.set_access(Access::OnlyPassword, password()));
+        // Making the password takes about a tenth of a second.
+        std::thread::sleep(Duration::from_millis(20));
+        desk.app.change(Change::ShareFiles(false)).unwrap();
+        choosing.join().unwrap().unwrap();
+    });
+    let overview = desk.overview();
+    assert!(overview.access.password_set);
+    assert!(!overview.settings.share_files);
 }
 
 #[tokio::test(flavor = "multi_thread")]

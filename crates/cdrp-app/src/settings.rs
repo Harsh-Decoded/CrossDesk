@@ -77,15 +77,12 @@ impl App {
     ///
     /// This screen must be ready to be shared first, see [`App::share_with`].
     pub fn set_access(&self, access: Access, new: Option<NewPassword>) -> AppResult<()> {
+        let new = new.map(checked_password).transpose()?;
+        // Read after the slow part, or a setting that was changed meanwhile would go back.
         let mut settings = self.settings();
-        if let Some(new) = new {
-            if let Some(problem) = password_problem(&new.password, &new.password) {
-                return Err(AppError::invalid(problem));
-            }
-            let verifier = PasswordVerifier::create(&new.password)
-                .map_err(|error| AppError::failed(NOT_SAVED, error))?;
-            settings.unattended_password = Some(verifier);
-            settings.unattended_permissions = PermissionSet::from(new.rights);
+        if let Some((password, rights)) = new {
+            settings.unattended_password = Some(password);
+            settings.unattended_permissions = PermissionSet::from(rights);
         }
         if access.needs_password() && settings.unattended_password.is_none() {
             return Err(AppError::invalid("Choose a password first."));
@@ -144,6 +141,15 @@ impl App {
     pub fn access(&self) -> Access {
         self.settings().access(self.is_reachable())
     }
+}
+
+fn checked_password(new: NewPassword) -> AppResult<(PasswordVerifier, Rights)> {
+    if let Some(problem) = password_problem(&new.password, &new.password) {
+        return Err(AppError::invalid(problem));
+    }
+    let verifier = PasswordVerifier::create(&new.password)
+        .map_err(|error| AppError::failed(NOT_SAVED, error))?;
+    Ok((verifier, new.rights))
 }
 
 fn checked_name(name: &str) -> AppResult<String> {

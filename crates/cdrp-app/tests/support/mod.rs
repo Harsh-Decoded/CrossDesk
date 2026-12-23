@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
 use std::net::UdpSocket;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -200,9 +201,18 @@ pub const ALL_RIGHTS: Rights = Rights {
     files: true,
 };
 
+/// A port below 32768: the system never gives those to the sockets of tests that run meanwhile.
+/// The process id keeps two test runs on one machine apart.
 pub fn free_port() -> u16 {
-    let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
-    socket.local_addr().unwrap().port()
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    let first = std::process::id() % 1_000 * 10;
+    loop {
+        let port = 20_000 + first + ASKED.fetch_add(1, Ordering::Relaxed) % 2_000;
+        let port = u16::try_from(port).unwrap();
+        if UdpSocket::bind(("0.0.0.0", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 pub async fn eventually(check: impl Fn() -> bool) {

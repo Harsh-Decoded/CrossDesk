@@ -4,7 +4,7 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::sync::Arc;
 
-use cdrp_app::{Answer, App, AppConfig, Change, ConnectFailure, HostPorts, NewPassword, Overview};
+use cdrp_app::{Answer, App, AppConfig, Change, HostPorts, NewPassword, Overview};
 use cdrp_application::ports::ClipboardPort;
 use cdrp_discovery::DiscoveryEvent;
 use cdrp_presentation::{Access, Note, Rights, Theme};
@@ -42,8 +42,8 @@ impl std::fmt::Debug for CrossDeskCore {
 
 #[uniffi::export]
 impl CrossDeskCore {
-    /// Opens (or creates) everything this phone keeps in `data_dir`. If that fails, show
-    /// `Appearance.cannotStart`.
+    /// Opens (or creates) everything this phone keeps in `data_dir`. If that fails, the message
+    /// is the one of `Appearance.cannotStart`, and the reason is in the log.
     #[uniffi::constructor]
     pub fn new(
         data_dir: String,
@@ -52,19 +52,25 @@ impl CrossDeskCore {
         appearance: Arc<Appearance>,
         listener: Arc<dyn AppListener>,
     ) -> Result<Arc<Self>, FfiError> {
+        let cannot_start = || FfiError::Failed(appearance.cannot_start());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
-            .map_err(|error| FfiError::Failed(error.to_string()))?;
+            .inspect_err(|error| tracing::warn!(%error, "no threads for the core"))
+            .map_err(|_| cannot_start())?;
         let app = App::open(AppConfig {
             paths: AppPaths::in_folder(Path::new(&data_dir)),
             presenter: appearance.presenter(),
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
             device_name: Some(device_name),
-            listener: Arc::new(ForeignListener(listener)),
+            listener: Arc::new(ForeignListener {
+                listener,
+                core: runtime.handle().clone(),
+            }),
             runtime: runtime.handle().clone(),
-        })?;
+        })
+        .map_err(|_| cannot_start())?;
         Ok(Arc::new(Self {
             app,
             viewing: Viewing::default(),
@@ -146,14 +152,11 @@ impl CrossDeskCore {
         let attempt = self.viewing.begin();
         let screen = Arc::new(ForeignSessionScreen(screen));
         let connecting = self.app.connect(&target, password, screen, &attempt);
-        Ok(match self.runtime.block_on(connecting) {
-            Ok(connected) => {
-                let session = RemoteSession::new(connected, self.runtime.handle().clone());
-                self.viewing.keep(&attempt, session)
-            }
-            Err(ConnectFailure::Cancelled) => Connection::Cancelled,
-            Err(ConnectFailure::Note(note)) => Connection::Refused { note: *note },
-        })
+        let result = self
+            .runtime
+            .block_on(connecting)
+            .map(|connected| RemoteSession::new(connected, self.runtime.handle().clone()));
+        Ok(self.viewing.finish(&attempt, result))
     }
 
     /// Ends the connection being made, or the session being shown. The other device closes any

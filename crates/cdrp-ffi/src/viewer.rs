@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use cdrp_app::Connected;
+use cdrp_app::{ConnectFailure, Connected};
 use cdrp_application::CancellationToken;
 use cdrp_domain::InputEvent;
 use cdrp_presentation::{Note, Quality, RemoteScreen};
@@ -122,17 +122,32 @@ impl Viewing {
         attempt
     }
 
-    /// Keeps the session that `attempt` made, unless the attempt was stopped meanwhile.
-    pub fn keep(&self, attempt: &CancellationToken, session: RemoteSession) -> Connection {
+    /// Keeps the session that `attempt` made, or says why there is none.
+    ///
+    /// An attempt that was stopped meanwhile is `Cancelled`, however it went: its page is gone,
+    /// or already shows a newer connection.
+    pub fn finish(
+        &self,
+        attempt: &CancellationToken,
+        result: Result<RemoteSession, ConnectFailure>,
+    ) -> Connection {
         let mut current = self.current();
         if attempt.is_cancelled() {
             drop(current);
-            session.connected.session.disconnect();
+            if let Ok(session) = result {
+                session.connected.session.disconnect();
+            }
             return Connection::Cancelled;
         }
-        let session = Arc::new(session);
-        current.session = Some(Arc::clone(&session));
-        Connection::Started { session }
+        match result {
+            Ok(session) => {
+                let session = Arc::new(session);
+                current.session = Some(Arc::clone(&session));
+                Connection::Started { session }
+            }
+            Err(ConnectFailure::Note(note)) => Connection::Refused { note: *note },
+            Err(ConnectFailure::Cancelled) => Connection::Cancelled,
+        }
     }
 
     /// Ends the connection being made, or the session being shown.
@@ -144,7 +159,7 @@ impl Viewing {
         let previous = {
             let mut current = self.current();
             let previous = std::mem::replace(&mut *current, next);
-            // Cancelled while locked, so `keep` can never accept a replaced attempt.
+            // Cancelled while locked, so `finish` can never accept a replaced attempt.
             if let Some(attempt) = &previous.attempt {
                 attempt.cancel();
             }
@@ -157,5 +172,48 @@ impl Viewing {
 
     fn current(&self) -> MutexGuard<'_, Current> {
         self.current.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cdrp_domain::Platform;
+    use cdrp_presentation::{Brand, LocalClock, LocalTime, NoteKind, Presenter};
+
+    struct NoClock;
+
+    impl LocalClock for NoClock {
+        fn now(&self) -> u64 {
+            0
+        }
+        fn local(&self, _: u64) -> LocalTime {
+            unreachable!("this note has no time in it")
+        }
+    }
+
+    fn unreachable_device() -> Result<RemoteSession, ConnectFailure> {
+        let presenter = Presenter::new(Brand::default(), Platform::Ios, Arc::new(NoClock));
+        let note = presenter.note(NoteKind::Unreachable, "Studio", None);
+        Err(ConnectFailure::Note(Box::new(note)))
+    }
+
+    #[test]
+    fn an_attempt_that_fails_after_it_was_stopped_shows_nothing() {
+        let viewing = Viewing::default();
+        let stopped = viewing.begin();
+        viewing.stop();
+        let replaced = viewing.begin();
+        let newest = viewing.begin();
+        for attempt in [stopped, replaced] {
+            assert!(matches!(
+                viewing.finish(&attempt, unreachable_device()),
+                Connection::Cancelled
+            ));
+        }
+        assert!(matches!(
+            viewing.finish(&newest, unreachable_device()),
+            Connection::Refused { note } if note.kind == NoteKind::Unreachable
+        ));
     }
 }

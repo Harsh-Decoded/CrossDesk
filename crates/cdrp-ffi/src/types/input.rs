@@ -38,7 +38,7 @@ impl From<MouseButton> for FfiMouseButton {
 }
 
 /// Input as seen by a mobile host: pointer in 0..1, keys as evdev codes.
-#[derive(Debug, Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Enum)]
 pub enum FfiInputEvent {
     Pointer {
         x: f32,
@@ -59,6 +59,19 @@ pub enum FfiInputEvent {
     Text {
         text: String,
     },
+}
+
+/// Never shows what was typed, because it can be a password.
+impl std::fmt::Debug for FfiInputEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Pointer { x, y } => write!(f, "Pointer({x}, {y})"),
+            Self::Button { button, pressed } => write!(f, "Button({button:?}, pressed: {pressed})"),
+            Self::Wheel { dx, dy } => write!(f, "Wheel({dx}, {dy})"),
+            Self::Key { pressed, .. } => write!(f, "Key(pressed: {pressed})"),
+            Self::Text { text } => write!(f, "Text({} chars)", text.chars().count()),
+        }
+    }
 }
 
 impl From<&InputEvent> for FfiInputEvent {
@@ -102,5 +115,23 @@ impl TryFrom<FfiInputEvent> for InputEvent {
             },
             FfiInputEvent::Text { text } => InputEvent::text(&text).map_err(invalid)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_typed_never_reaches_a_log() {
+        let text = FfiInputEvent::Text {
+            text: "hunter2".to_owned(),
+        };
+        assert_eq!(format!("{text:?}"), "Text(7 chars)");
+        let key = FfiInputEvent::Key {
+            evdev: 35,
+            pressed: true,
+        };
+        assert_eq!(format!("{key:?}"), "Key(pressed: true)");
     }
 }
