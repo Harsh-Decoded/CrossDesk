@@ -9,10 +9,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use cdrp_application::CancellationToken;
 use cdrp_application::host::{HostDependencies, HostService};
 use cdrp_application::ports::{
     ConsentDecision, ConsentPrompt, ConsentRequest, DownloadStore, HostEvent, HostObserver,
-    IncomingFile, Listener, StorageError,
+    IncomingFile, StorageError,
 };
 use cdrp_discovery::{Advertisement, LanDiscovery};
 use cdrp_domain::transfer::SafeFileName;
@@ -30,8 +31,8 @@ use crate::store::MachineStore;
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// The app of the person who just signed out may still be closing and holding the port.
 const BIND_ATTEMPTS: u32 = 10;
-/// Time for "goodbye" to reach the viewers before the process ends.
-const GOODBYE_TIME: Duration = Duration::from_secs(1);
+/// The host itself stops waiting for its viewers after little more than a second.
+const LONGEST_GOODBYE: Duration = Duration::from_secs(2);
 
 /// Nobody is at the sign-in screen to answer a request.
 struct NobodyToAsk;
@@ -141,9 +142,9 @@ async fn serve_until_sign_in(store: &MachineStore) -> Result<(), String> {
     let host = build_host(store, &settings)?;
 
     let listener = Arc::new(bind(&identity, settings.port).await?);
-    let serving: Arc<dyn Listener> = listener.clone();
-    let server = host.clone();
-    tokio::spawn(async move { server.serve(serving).await });
+    let closing = CancellationToken::new();
+    let close = closing.clone();
+    let serving = tokio::spawn(async move { host.serve_until(listener, close).await });
     let discovery = announce(&identity, &settings);
     tracing::info!(
         port = settings.port,
@@ -158,9 +159,14 @@ async fn serve_until_sign_in(store: &MachineStore) -> Result<(), String> {
     if let Some(discovery) = &discovery {
         discovery.stop_advertising();
     }
-    host.end_all_sessions();
-    tokio::time::sleep(GOODBYE_TIME).await;
-    listener.shutdown();
+    // Nobody gets in from now on, and everybody who is there is told that it is over.
+    closing.cancel();
+    if tokio::time::timeout(LONGEST_GOODBYE, serving)
+        .await
+        .is_err()
+    {
+        tracing::warn!("some viewers may not know that the session is over");
+    }
     Ok(())
 }
 
