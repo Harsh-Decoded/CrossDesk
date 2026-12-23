@@ -100,6 +100,7 @@ fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> 
         None,
         Appearance::new(Arc::new(PlainPhone), Arc::new(PlainPhone)),
         Arc::new(PlainPhone),
+        None,
     )?;
     let buttons = Arc::clone(&phone);
     let input = std::thread::spawn(move || {

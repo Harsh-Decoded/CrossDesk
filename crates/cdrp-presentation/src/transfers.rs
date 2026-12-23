@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use cdrp_application::ports::{TransferState, TransferUpdate};
+use cdrp_domain::Platform;
 use cdrp_domain::transfer::TransferDirection;
 use serde::Serialize;
 
@@ -47,7 +48,8 @@ pub struct FileRow {
 }
 
 impl FileRow {
-    pub(crate) fn new(update: &TransferUpdate, side: Side) -> Self {
+    /// `here` is the kind of device this is.
+    pub(crate) fn new(update: &TransferUpdate, side: Side, here: Platform) -> Self {
         let comes_in = matches!(
             (side, update.direction),
             (Side::Host, TransferDirection::Upload) | (Side::Viewer, TransferDirection::Download)
@@ -66,10 +68,12 @@ impl FileRow {
                 if comes_in { "Coming in" } else { "Sending" },
                 progress_text(update.bytes_done, update.bytes_total)
             ),
-            (TransferState::Completed, true) => match path.as_deref().and_then(folder_name) {
-                Some(folder) => format!("{}, saved in {folder}", size()),
-                None => format!("{}, saved", size()),
-            },
+            (TransferState::Completed, true) => {
+                match path.as_deref().and_then(|path| place_name(path, here)) {
+                    Some(place) => format!("{}, saved in {place}", size()),
+                    None => format!("{}, saved", size()),
+                }
+            }
             (TransferState::Completed, false) => format!("{}, sent", size()),
             (TransferState::Stopped, _) => "Stopped".to_owned(),
             (TransferState::Failed, true) => "It could not be received".to_owned(),
@@ -104,7 +108,12 @@ fn percent(done: u64, total: u64) -> u8 {
     u8::try_from(percent.min(100)).unwrap_or(100)
 }
 
-fn folder_name(path: &str) -> Option<String> {
+/// Where the person finds a saved file: its folder, or on an iPhone the app that shows it, because
+/// nobody sees the name of the folder there.
+fn place_name(path: &str, here: Platform) -> Option<String> {
+    if here == Platform::Ios {
+        return Some("Files".to_owned());
+    }
     let folder = Path::new(path).parent()?.file_name()?;
     Some(folder.to_string_lossy().into_owned())
 }
@@ -148,6 +157,10 @@ mod tests {
     use super::*;
     use cdrp_domain::{SessionId, TransferId};
 
+    fn shown(update: &TransferUpdate, side: Side) -> FileRow {
+        FileRow::new(update, side, Platform::Linux)
+    }
+
     fn update(direction: TransferDirection, state: TransferState) -> TransferUpdate {
         TransferUpdate {
             session_id: SessionId::new(),
@@ -164,12 +177,12 @@ mod tests {
     #[test]
     fn a_file_on_its_way_can_be_cancelled() {
         let upload = update(TransferDirection::Upload, TransferState::InProgress);
-        let here = FileRow::new(&upload, Side::Host);
+        let here = shown(&upload, Side::Host);
         assert_eq!(here.note, "Coming in, 31 of 48 MB");
         assert_eq!(here.percent, 64);
         assert_eq!((here.busy, here.action_label.as_str()), (true, "Cancel"));
 
-        let there = FileRow::new(&upload, Side::Viewer);
+        let there = shown(&upload, Side::Viewer);
         assert_eq!(there.note, "Sending, 31 of 48 MB");
     }
 
@@ -179,32 +192,42 @@ mod tests {
             detail: Some("/home/ana/Downloads/CrossDesk/floor-plan.pdf".to_owned()),
             ..update(TransferDirection::Upload, TransferState::Completed)
         };
-        let row = FileRow::new(&saved, Side::Host);
+        let row = shown(&saved, Side::Host);
         assert_eq!(row.note, "48 MB, saved in CrossDesk");
         assert_eq!((row.action, row.percent), (FileAction::Show, 100));
         assert_eq!(row.path, saved.detail);
     }
 
     #[test]
+    fn an_iphone_names_the_app_that_shows_the_file() {
+        let saved = TransferUpdate {
+            detail: Some("/var/mobile/Documents/floor-plan.pdf".to_owned()),
+            ..update(TransferDirection::Download, TransferState::Completed)
+        };
+        let row = FileRow::new(&saved, Side::Viewer, Platform::Ios);
+        assert_eq!(row.note, "48 MB, saved in Files");
+    }
+
+    #[test]
     fn a_sent_file_has_nothing_to_show() {
         let sent = update(TransferDirection::Download, TransferState::Completed);
-        let row = FileRow::new(&sent, Side::Host);
+        let row = shown(&sent, Side::Host);
         assert_eq!(row.note, "48 MB, sent");
         assert_eq!((row.action, row.path), (FileAction::Close, None));
     }
 
     #[test]
     fn only_a_failure_is_a_problem() {
-        let row = |state| {
+        let ended = |state| {
             let technical = TransferUpdate {
                 detail: Some("transport error: reset".to_owned()),
                 ..update(TransferDirection::Upload, state)
             };
-            FileRow::new(&technical, Side::Host)
+            shown(&technical, Side::Host)
         };
-        let stopped = row(TransferState::Stopped);
+        let stopped = ended(TransferState::Stopped);
         assert_eq!((stopped.note.as_str(), stopped.problem), ("Stopped", false));
-        let failed = row(TransferState::Failed);
+        let failed = ended(TransferState::Failed);
         assert_eq!(failed.note, "It could not be received");
         assert!(failed.problem && failed.path.is_none());
     }

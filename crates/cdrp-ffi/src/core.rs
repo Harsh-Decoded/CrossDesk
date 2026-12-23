@@ -1,14 +1,14 @@
 //! `CrossDeskCore`: the one object a mobile app keeps while it runs. Composition root for mobile.
 
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cdrp_app::{Answer, App, AppConfig, Change, HostPorts, NewPassword, Overview};
 use cdrp_application::ports::ClipboardPort;
 use cdrp_discovery::DiscoveryEvent;
 use cdrp_presentation::{Access, Note, Rights, Theme};
-use cdrp_storage::AppPaths;
+use cdrp_storage::{AppPaths, move_received_files};
 use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
 
@@ -44,13 +44,17 @@ impl std::fmt::Debug for CrossDeskCore {
 impl CrossDeskCore {
     /// Opens (or creates) everything this phone keeps in `data_dir`. If that fails, the message
     /// is the one of `Appearance.cannotStart`, and the reason is in the log.
-    #[uniffi::constructor]
+    ///
+    /// Received files go into `data_dir` too, unless there is a `download_folder` where the
+    /// person finds them (iOS). Files that are already in `data_dir` move there.
+    #[uniffi::constructor(default(download_folder = None))]
     pub fn new(
         data_dir: String,
         device_name: String,
         clipboard: Option<Arc<dyn ClipboardBridge>>,
         appearance: Arc<Appearance>,
         listener: Arc<dyn AppListener>,
+        download_folder: Option<String>,
     ) -> Result<Arc<Self>, FfiError> {
         let cannot_start = || FfiError::Failed(appearance.cannot_start());
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -59,7 +63,7 @@ impl CrossDeskCore {
             .inspect_err(|error| tracing::warn!(%error, "no threads for the core"))
             .map_err(|_| cannot_start())?;
         let app = App::open(AppConfig {
-            paths: AppPaths::in_folder(Path::new(&data_dir)),
+            paths: app_paths(&data_dir, download_folder),
             presenter: appearance.presenter(),
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
@@ -255,5 +259,17 @@ impl CrossDeskCore {
     /// Takes the line of a file that is no longer on its way off the screen.
     pub fn close_file(&self, file_id: String) {
         self.app.close_file(&file_id);
+    }
+}
+
+fn app_paths(data_dir: &str, download_folder: Option<String>) -> AppPaths {
+    let paths = AppPaths::in_folder(Path::new(data_dir));
+    let Some(folder) = download_folder.map(PathBuf::from) else {
+        return paths;
+    };
+    move_received_files(&paths.default_downloads, &folder);
+    AppPaths {
+        default_downloads: folder,
+        ..paths
     }
 }

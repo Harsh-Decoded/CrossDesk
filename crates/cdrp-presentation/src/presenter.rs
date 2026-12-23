@@ -161,7 +161,7 @@ impl Presenter {
     }
 
     pub fn file(&self, update: &TransferUpdate, side: Side) -> FileRow {
-        FileRow::new(update, side)
+        FileRow::new(update, side, self.here)
     }
 
     // ------------------------------------------------------------ outside the app

@@ -450,11 +450,38 @@ fn an_app_that_cannot_start_says_what_to_do() {
         None,
         appearance.clone(),
         Arc::new(Told::default()),
+        None,
     );
     assert_eq!(
         core.err(),
         Some(FfiError::Failed(appearance.cannot_start()))
     );
+}
+
+/// An iPhone: its app Files shows one folder of the app, and nothing else of it.
+#[test]
+fn received_files_go_where_the_phone_shows_them() {
+    let folder = tempfile::tempdir().unwrap();
+    let (data, visible) = (folder.path().join("data"), folder.path().join("visible"));
+    std::fs::create_dir_all(data.join("Downloads")).unwrap();
+    std::fs::write(data.join("Downloads").join("plan.pdf"), "from 1.3.2").unwrap();
+    let core = CrossDeskCore::new(
+        data.display().to_string(),
+        "iPhone".to_owned(),
+        None,
+        Appearance::new(Arc::new(NoFiles), Arc::new(Clock)),
+        Arc::new(Told::default()),
+        Some(visible.display().to_string()),
+    )
+    .unwrap();
+    core.use_theme(Theme::Dark).unwrap();
+
+    let shown = core.overview(Vec::new()).settings.download_folder;
+    assert_eq!(shown, visible.display().to_string());
+    let files = std::fs::read_dir(&visible).unwrap().flatten();
+    let names: Vec<_> = files.map(|file| file.file_name()).collect();
+    assert_eq!(names, ["plan.pdf"], "neither settings nor keys");
+    assert!(data.join("settings.json").exists());
 }
 
 #[test]
