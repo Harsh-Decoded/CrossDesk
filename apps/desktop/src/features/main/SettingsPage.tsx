@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useBackend } from "../../api";
+import { errorText, useBackend } from "../../api";
 import type { Change } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Select, Switch } from "../../components/Fields";
@@ -22,6 +22,7 @@ export function SettingsPage({ overview, renew }: PageProps) {
   const { settings, here } = overview;
   const saving = useSaving(renew);
   const privacy = useAction();
+  const picking = useAction();
 
   const pickFolder = async () => {
     const folder = await backend.pickFolder();
@@ -67,11 +68,14 @@ export function SettingsPage({ overview, renew }: PageProps) {
             on={saving.valueOf("shareFiles", settings.shareFiles)}
             onChange={(value) => void saving.save({ kind: "shareFiles", value })}
           />
-          <Row title="Save received files in" problem={saving.problemOf("downloadFolder")}>
+          <Row
+            title="Save received files in"
+            problem={picking.problem ?? saving.problemOf("downloadFolder")}
+          >
             <Value>
               <span title={settings.downloadFolder}>{folderName(settings.downloadFolder)}</span>
             </Value>
-            <Button width={BUTTON_WIDTH} onClick={() => void pickFolder()}>
+            <Button width={BUTTON_WIDTH} onClick={() => void picking.run(pickFolder)}>
               Choose…
             </Button>
           </Row>
@@ -136,29 +140,33 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
-/** Saves one setting at a time, and shows its new value while the core works on it. */
+type Kind = Change["kind"];
+type ValueOf<K extends Kind> = Extract<Change, { kind: K }>["value"];
+
+/** Saves settings, and shows each new value while the core works on it. Several can overlap. */
 function useSaving(renew: () => Promise<void>) {
   const backend = useBackend();
-  const { problem, run } = useAction();
-  const [change, setChange] = useState<Change | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const [pending, setPending] = useState<Change[]>([]);
+  const [problems, setProblems] = useState<Partial<Record<Kind, string | null>>>({});
 
   const save = async (next: Change) => {
-    setChange(next);
-    setIsBusy(true);
-    const saved = await run(() => backend.changeSetting(next));
+    const showProblem = (text: string | null) =>
+      setProblems((now) => ({ ...now, [next.kind]: text }));
+    setPending((now) => [...now.filter((change) => change.kind !== next.kind), next]);
+    showProblem(null);
+    try {
+      await backend.changeSetting(next);
+    } catch (error) {
+      showProblem(errorText(error));
+    }
     await renew().catch(() => undefined);
-    setIsBusy(false);
-    return saved;
+    setPending((now) => now.filter((change) => change !== next));
   };
   /** What was just chosen, until the overview has the same. */
-  const valueOf = <Kind extends Change["kind"]>(
-    kind: Kind,
-    now: Extract<Change, { kind: Kind }>["value"],
-  ) =>
-    isBusy && change?.kind === kind
-      ? (change.value as Extract<Change, { kind: Kind }>["value"])
-      : now;
-  const problemOf = (kind: Change["kind"]) => (change?.kind === kind ? problem : null);
+  const valueOf = <K extends Kind>(kind: K, now: ValueOf<K>) => {
+    const chosen = pending.find((change) => change.kind === kind);
+    return chosen ? (chosen.value as ValueOf<K>) : now;
+  };
+  const problemOf = (kind: Kind) => problems[kind] ?? null;
   return { save, valueOf, problemOf };
 }

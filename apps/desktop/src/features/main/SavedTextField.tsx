@@ -4,8 +4,8 @@ interface SavedTextFieldProps {
   label: string;
   value: string;
   width: number;
-  /** False if it could not be saved. */
-  onSave: (value: string) => Promise<boolean>;
+  /** Ends when the core has answered, also if it could not be saved. */
+  onSave: (value: string) => Promise<void>;
 }
 
 /** A text that is saved when the person leaves the field or presses Enter. Escape undoes it. */

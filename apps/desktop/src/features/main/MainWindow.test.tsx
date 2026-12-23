@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SampleOptions } from "../../api/sampleBackend";
@@ -350,6 +350,33 @@ describe("settings", () => {
     await user.type(port, "80{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("A port is a number");
     await waitFor(() => expect(port).toHaveValue("46464"));
+  });
+
+  it("says beside the right setting why it could not be saved", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    let refuse: (why: string) => void = () => undefined;
+    backend.changeSetting.mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = reject)),
+    );
+    await user.type(screen.getByLabelText("Name shown to others"), " 2");
+    // Leaving the field saves the name, and the click changes the next setting meanwhile.
+    await user.click(screen.getByRole("switch", { name: "Send and receive files" }));
+    await act(async () => refuse("Use another name."));
+    const row = (control: HTMLElement) => control.closest(".row") as HTMLElement;
+    const nameRow = row(screen.getByLabelText("Name shown to others"));
+    expect(within(nameRow).getByRole("alert")).toHaveTextContent("Use another name.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("switch", { name: "Send and receive files" })).not.toBeChecked();
+  });
+
+  it("says why no folder can be chosen", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    backend.pickFolder.mockRejectedValueOnce("The folders could not be shown.");
+    await user.click(button("Choose…"));
+    expect(screen.getByRole("alert")).toHaveTextContent("The folders could not be shown.");
+    expect(backend.changeSetting).not.toHaveBeenCalled();
   });
 
   it("installs an update only when asked to", async () => {
