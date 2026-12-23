@@ -51,6 +51,26 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(model.search.problem)
     }
 
+    func testASecondTouchDoesNotConnectAgain() {
+        let model = model()
+        model.connect(to: workshop)
+        let first = model.session
+        model.connect(to: workshop)
+        XCTAssertTrue(model.session === first)
+        model.closeSession()
+        XCTAssertNil(model.session)
+    }
+
+    func testThePictureIsAskedForWhenTheAppComesBack() async {
+        let model = model()
+        let session = FakeSession(.computer)
+        core.onConnect = { _, _ in .started(session: session) }
+        model.connect(to: workshop)
+        await wait(until: { session.keyframes == 1 })
+        model.comeBack()
+        XCTAssertEqual(session.keyframes, 2)
+    }
+
     func testConnectWithAnEmptyFieldDoesNothing() {
         let model = model()
         core.onFind = { _ in throw FfiError.Invalid(message: "not asked") }

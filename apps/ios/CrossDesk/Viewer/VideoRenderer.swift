@@ -16,6 +16,11 @@ final class VideoRenderer: @unchecked Sendable {
         layer.videoGravity = .resizeAspect
     }
 
+    /// The core may be the last to let go, on a thread of its own. A layer ends on the main thread.
+    deinit {
+        DispatchQueue.main.async { [layer] in _ = layer }
+    }
+
     /// Pictures can come before the session page is ready to hear about them.
     func start(onSize: @escaping @MainActor (CGSize) -> Void, onNeedKeyframe: @escaping () -> Void) {
         queue.async {

@@ -26,16 +26,20 @@ final class LiveSession: ObservableObject {
     @Published private(set) var sharesClipboard = true
     /// The keyboard of the phone is open.
     @Published var isTyping = false
-    @Published var showsKeys = false
+    @Published private(set) var showsKeys = false
     @Published private(set) var showsMore = false
 
     private let core: CrossDeskCore
     private let session: RemoteSession
+    private let pasteboard: PasteboardBridge
 
-    init(core: CrossDeskCore, session: RemoteSession, rights: Rights?, video: VideoRenderer) {
+    init(
+        core: CrossDeskCore, session: RemoteSession, rights: Rights?, video: VideoRenderer, pasteboard: PasteboardBridge
+    ) {
         self.core = core
         self.session = session
         self.video = video
+        self.pasteboard = pasteboard
         remote = session.remote()
         code = session.code()
         self.rights = rights ?? remote.rights
@@ -46,10 +50,12 @@ final class LiveSession: ObservableObject {
         keys = SpecialKeys(send: send)
         video.start(
             onSize: { [weak self] in self?.pictureSize = $0 },
-            onNeedKeyframe: { session.requestKeyframe() }
+            // The session keeps the video, so the video must not keep the session.
+            onNeedKeyframe: { [weak session] in session?.requestKeyframe() }
         )
         // A picture that came before this was ready may be lost.
-        session.requestKeyframe()
+        renewPicture()
+        followClipboard()
     }
 
     var canControl: Bool { rights.control }
@@ -64,9 +70,21 @@ final class LiveSession: ObservableObject {
 
     func change(_ rights: Rights) {
         self.rights = rights
+        followClipboard()
         guard !rights.control else { return }
         isTyping = false
-        showsKeys = false
+        if showsKeys { flipKeys() }
+    }
+
+    /// Asks for the whole picture. As long as nothing changes there, the other device sends none.
+    func renewPicture() {
+        session.requestKeyframe()
+    }
+
+    /// Nobody sees any more which keys are held, so they let go.
+    func flipKeys() {
+        showsKeys.toggle()
+        keys.letGo()
     }
 
     func swapMode() {
@@ -100,6 +118,11 @@ final class LiveSession: ObservableObject {
     func shareClipboard(_ isShared: Bool) {
         sharesClipboard = isShared
         session.setClipboardSync(on: isShared)
+        followClipboard()
+    }
+
+    private func followClipboard() {
+        pasteboard.share(rights.clipboard && sharesClipboard)
     }
 
     /// The end comes as news, with how long the session was.

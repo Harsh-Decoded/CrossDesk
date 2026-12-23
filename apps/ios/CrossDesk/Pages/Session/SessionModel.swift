@@ -1,10 +1,10 @@
 import Foundation
 
-/// The device that is connected to: `id` is its ID or its address.
+/// The device that is connected to: `id` is its ID, or its address as long as that is all we know.
 struct SessionTarget: Equatable {
     let id: String
-    var name: String
-    var platform: String
+    let name: String
+    let platform: String
 }
 
 /// One connection from the first try to its end: a message, or the screen of the other device.
@@ -19,14 +19,16 @@ final class SessionModel: ObservableObject {
     @Published private(set) var target: SessionTarget
 
     private let core: CrossDeskCore
+    private let pasteboard: PasteboardBridge
     /// News and answers of an earlier try do not count any more.
     private var attempt = 0
     /// News can come before the answer that the session has started.
     private var earlyRights: Rights?
     private var hasEnded = false
 
-    init(core: CrossDeskCore, target: SessionTarget) {
+    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge) {
         self.core = core
+        self.pasteboard = pasteboard
         self.target = target
         stage = .note(core.connectingNote(target: target.id))
     }
@@ -37,6 +39,8 @@ final class SessionModel: ObservableObject {
         let mine = attempt
         earlyRights = nil
         hasEnded = false
+        // What was copied since the last session is not shared. It may be the password.
+        pasteboard.share(false)
         stage = .note(core.connectingNote(target: target.id))
 
         let video = VideoRenderer()
@@ -64,12 +68,18 @@ final class SessionModel: ObservableObject {
         if case .live(let live) = stage { live.show(file) }
     }
 
+    func renewPicture() {
+        if case .live(let live) = stage { live.renewPicture() }
+    }
+
     private func finish(_ answer: Result<Connection, Error>, _ video: VideoRenderer) {
         switch answer {
         case .success(.started(let session)):
-            let live = LiveSession(core: core, session: session, rights: earlyRights, video: video)
-            target.name = live.remote.name
-            target.platform = live.remote.platform
+            let live = LiveSession(
+                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard
+            )
+            let remote = live.remote
+            target = SessionTarget(id: remote.deviceId, name: remote.name, platform: remote.platform)
             stage = .live(live)
         case .success(.refused(let note)):
             stage = .note(note)

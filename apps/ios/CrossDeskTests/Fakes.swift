@@ -79,6 +79,7 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
     private(set) var sharesClipboard: Bool?
     private(set) var stoppedFiles: [String] = []
     private(set) var isEnded = false
+    private(set) var keyframes = 0
 
     init(_ screen: RemoteScreen) {
         self.screen = screen
@@ -92,7 +93,7 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
 
     override func remote() -> RemoteScreen { screen }
     override func code() -> String { "418 902" }
-    override func requestKeyframe() {}
+    override func requestKeyframe() { keyframes += 1 }
     override func end() { isEnded = true }
     override func pressKeys(codes: [UInt16]) throws { pressed.append(codes) }
     override func setQuality(quality: Quality) { self.quality = quality }

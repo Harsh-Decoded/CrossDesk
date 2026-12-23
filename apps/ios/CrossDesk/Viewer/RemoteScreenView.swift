@@ -7,7 +7,7 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     var canControl = false {
         didSet {
             guard canControl != oldValue else { return }
-            // The end of a drag is not heard any more once this is taken away.
+            // The end of a drag is not heard any more after this, so the drag ends here.
             if !canControl { controller.dragEnd() }
             redraw()
         }
@@ -174,7 +174,8 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         return isDone
     }
 
-    var hasText: Bool { false }
+    /// Only the other device knows, so the key Delete always works.
+    var hasText: Bool { true }
 
     // The remote computer handles spelling; iOS must not change what was typed.
     var autocorrectionType: UITextAutocorrectionType = .no

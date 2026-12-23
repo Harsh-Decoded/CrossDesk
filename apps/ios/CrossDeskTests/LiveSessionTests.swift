@@ -1,12 +1,14 @@
+import UIKit
 import XCTest
 @testable import CrossDesk
 
 @MainActor
 final class LiveSessionTests: XCTestCase {
     private let core = FakeCore()
+    private let pasteboard = PasteboardBridge()
 
-    private func live(_ session: FakeSession, rights: Rights? = nil) -> LiveSession {
-        LiveSession(core: core, session: session, rights: rights, video: VideoRenderer())
+    private func live(_ session: FakeSession, video: VideoRenderer = VideoRenderer()) -> LiveSession {
+        LiveSession(core: core, session: session, rights: nil, video: video, pasteboard: pasteboard)
     }
 
     func testAComputerHasEveryTool() {
@@ -30,11 +32,22 @@ final class LiveSessionTests: XCTestCase {
     func testLosingControlPutsTheKeysAway() {
         let live = live(FakeSession(.computer))
         live.isTyping = true
-        live.showsKeys = true
+        live.flipKeys()
+        live.keys.toggle(.ctrl)
         live.change(.watching)
         XCTAssertFalse(live.isTyping)
         XCTAssertFalse(live.showsKeys)
+        XCTAssertTrue(live.keys.held.isEmpty)
         XCTAssertFalse(live.canControl)
+    }
+
+    func testNoKeyIsHeldThatNobodySees() {
+        let live = live(FakeSession(.computer))
+        live.flipKeys()
+        live.keys.toggle(.ctrl)
+        live.flipKeys()
+        XCTAssertFalse(live.showsKeys)
+        XCTAssertTrue(live.keys.held.isEmpty)
     }
 
     func testMoreClosesTheKeyboard() {
@@ -71,6 +84,34 @@ final class LiveSessionTests: XCTestCase {
         XCTAssertEqual(session.screenId, 8)
         XCTAssertEqual(session.sharesClipboard, false)
         XCTAssertTrue(session.isEnded)
+    }
+
+    func testTheClipboardIsReadOnlyWhileItIsShared() {
+        let live = live(FakeSession(.computer))
+        XCTAssertEqual(read(after: "at the start"), "at the start")
+        live.shareClipboard(false)
+        XCTAssertNil(read(after: "while it is off"))
+        live.shareClipboard(true)
+        XCTAssertNil(pasteboard.readText())
+        XCTAssertEqual(read(after: "on again"), "on again")
+        live.change(.watching)
+        XCTAssertNil(read(after: "not allowed"))
+    }
+
+    func testTheVideoDoesNotKeepASessionThatIsOver() {
+        let video = VideoRenderer()
+        weak var over: FakeSession?
+        do {
+            let session = FakeSession(.computer)
+            over = session
+            XCTAssertTrue(live(session, video: video).canControl)
+        }
+        XCTAssertNil(over)
+    }
+
+    private func read(after text: String) -> String? {
+        UIPasteboard.general.string = text
+        return pasteboard.readText()
     }
 
     func testAFileKeepsItsLineUntilItIsClosed() {

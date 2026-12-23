@@ -21,9 +21,10 @@ struct SessionTools: View {
             ToolButton(name: "Keyboard", icon: .keys, isSlim: isSlim) { live.isTyping.toggle() }
                 .accessibilityAddTraits(live.isTyping ? .isSelected : [])
         case .keys:
-            ToolButton(name: "Keys", icon: .special, isSlim: isSlim, ground: live.showsKeys ? \.picked : nil) {
-                live.showsKeys.toggle()
-            }
+            ToolButton(
+                name: "Keys", icon: .special, isSlim: isSlim, ground: live.showsKeys ? \.picked : nil,
+                action: live.flipKeys
+            )
             .accessibilityAddTraits(live.showsKeys ? .isSelected : [])
         case .zoom:
             if input.isZoomed {
@@ -72,6 +73,8 @@ struct SideTools: View {
         .frame(width: 88)
         .foregroundColor(style.frameColor(\.ink))
         .background(style.frameColor(\.bg), ignoresSafeAreaEdges: .all)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Session tools")
     }
 
     private var column: some View {

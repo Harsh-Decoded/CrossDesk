@@ -51,6 +51,11 @@ final class SpecialKeys: ObservableObject {
         held.formSymmetricDifference([key])
     }
 
+    /// Ctrl and the others are not held any more.
+    func letGo() {
+        held = []
+    }
+
     func press(_ evdev: UInt32) {
         let keys = HoldKey.allCases.filter(held.contains).map(\.evdev) + [evdev]
         held = []

@@ -35,6 +35,8 @@ struct LivePage: View {
         .statusBarHidden(isSideways)
         .persistentSystemOverlays(.hidden)
         .onAppear { announce("\(live.remote.name). \(live.codeText)") }
+        // Says when the person there takes control away or gives it back.
+        .onChange(of: live.codeText) { announce($0) }
     }
 
     private var footer: some View {
@@ -48,6 +50,8 @@ struct LivePage: View {
             HStack(spacing: 4) { SessionTools(live: live, input: input, isSlim: false) }
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Session tools")
         }
         .padding(.bottom, max(0, 18 - window.systemBottom))
         .frame(maxWidth: .infinity)

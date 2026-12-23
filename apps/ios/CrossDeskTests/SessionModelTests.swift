@@ -7,7 +7,7 @@ final class SessionModelTests: XCTestCase {
 
     private func model() -> SessionModel {
         let target = SessionTarget(id: "192.168.1.24", name: "192.168.1.24", platform: "unknown")
-        return SessionModel(core: core, target: target)
+        return SessionModel(core: core, target: target, pasteboard: PasteboardBridge())
     }
 
     func testTheNoteFollowsTheTryUntilThereIsAnAnswer() async {
@@ -25,13 +25,13 @@ final class SessionModelTests: XCTestCase {
         await wait(until: { model.note?.kind == .declined })
     }
 
-    func testASessionShowsTheNameOfTheDevice() async {
+    /// So that the message after it can forget the device, also if an address was typed.
+    func testASessionShowsWhichDeviceItReached() async {
         core.onConnect = { _, _ in .started(session: FakeSession(.computer)) }
         let model = model()
         model.connect()
         await wait(until: { model.live != nil })
-        XCTAssertEqual(model.target.name, "Workshop")
-        XCTAssertEqual(model.target.platform, "windows")
+        XCTAssertEqual(model.target, SessionTarget(id: "K7QM-2XAD-4FTR", name: "Workshop", platform: "windows"))
     }
 
     func testRightsThatComeBeforeTheAnswerCount() async {

@@ -43,7 +43,7 @@ struct RootView: View {
         switch phase {
         case .active:
             browser.start()
-            model.renew()
+            model.comeBack()
         case .background:
             browser.stop()
         default:

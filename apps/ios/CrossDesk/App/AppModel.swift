@@ -45,9 +45,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Asks the core again. Also when the app comes back, because "Today" may be yesterday by then.
     func renew() {
         overview = core.overview(addresses: [])
+    }
+
+    /// The app is in front again. "Today" may be yesterday by now, and iOS may have thrown away the
+    /// picture of the session.
+    func comeBack() {
+        renew()
+        session?.renewPicture()
     }
 
     func open(_ device: Device) {
@@ -92,8 +98,9 @@ final class AppModel: ObservableObject {
     }
 
     private func connect(to target: SessionTarget) {
-        pasteboard.startSession()
-        let session = SessionModel(core: core, target: target)
+        // A second quick touch must not start a second connection.
+        guard session == nil else { return }
+        let session = SessionModel(core: core, target: target, pasteboard: pasteboard)
         self.session = session
         session.connect()
     }
