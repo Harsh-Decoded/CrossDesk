@@ -28,12 +28,21 @@ impl LocalClock for SystemClock {
 
 #[cfg(target_os = "linux")]
 fn local_time(unix_time: u64) -> Option<LocalTime> {
+    #[allow(unsafe_code)]
+    // SAFETY: the C library declares it like this.
+    unsafe extern "C" {
+        /// Looks up the time zone again. `localtime_r` alone keeps the one of its first call, and
+        /// this app can run for weeks.
+        fn tzset();
+    }
+
     let seconds = libc::time_t::try_from(unix_time).ok()?;
     let mut parts = std::mem::MaybeUninit::<libc::tm>::uninit();
     // SAFETY: both pointers are valid for the whole call. `parts` is only read when the call
-    // says that it has filled it.
+    // says that it has filled it. The C library locks the time zone in both calls.
     #[allow(unsafe_code)]
     let parts = unsafe {
+        tzset();
         if libc::localtime_r(&raw const seconds, parts.as_mut_ptr()).is_null() {
             return None;
         }
