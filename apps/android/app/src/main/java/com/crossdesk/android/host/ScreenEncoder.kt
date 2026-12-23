@@ -1,14 +1,13 @@
 package com.crossdesk.android.host
 
-import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.media.projection.MediaProjection
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.view.Surface
 import com.crossdesk.android.core.unlessStopped
 import uniffi.crossdesk_ffi.FfiFrame
 import uniffi.crossdesk_ffi.FfiMonitor
@@ -18,20 +17,12 @@ import java.nio.ByteBuffer
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** The phone screen, size already scaled for streaming. */
-data class ScreenSize(
-    val width: Int,
-    val height: Int,
-    val densityDpi: Int,
-)
-
 /**
- * Captures the screen with MediaProjection and encodes it with the hardware H.264
- * encoder. One VirtualDisplay per projection (an Android 14 rule): it stays when nobody
- * watches, and gets a new encoder when the next person does.
+ * Encodes the screen with the hardware H.264 encoder. The [display] mirrors it and stays as long as the screen
+ * is shared. While nobody watches it has no surface, so nothing is drawn. Whoever comes first starts an encoder.
  */
 class ScreenEncoder(
-    private val projection: MediaProjection,
+    private var display: VirtualDisplay?,
     private val size: ScreenSize,
 ) : FrameSource {
     private val frames = LinkedBlockingQueue<FfiFrame>(QUEUE_SIZE)
@@ -39,7 +30,7 @@ class ScreenEncoder(
     private val handler = Handler(thread.looper)
 
     @Volatile private var codec: MediaCodec? = null
-    private var display: VirtualDisplay? = null
+    private var input: Surface? = null
     private var config = ByteArray(0)
     private var frameIntervalMs = DEFAULT_INTERVAL_MS
 
@@ -68,23 +59,9 @@ class ScreenEncoder(
         encoder.setCallback(Callback(), handler)
         encoder.configure(videoFormat(fps, bitrateKbps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         val surface = encoder.createInputSurface()
+        input = surface
         encoder.start()
-        val existing = display
-        if (existing == null) {
-            display =
-                projection.createVirtualDisplay(
-                    "CrossDesk",
-                    size.width,
-                    size.height,
-                    size.densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                    surface,
-                    null,
-                    handler,
-                )
-        } else {
-            existing.surface = surface
-        }
+        checkNotNull(display) { "The screen is not shared any more." }.surface = surface
     }
 
     private fun videoFormat(
@@ -176,7 +153,6 @@ class ScreenEncoder(
 
     @Synchronized
     override fun stop() {
-        // Keep the VirtualDisplay: Android 14 allows only one per projection.
         unlessStopped { display?.surface = null }
         releaseCodec()
         frames.clear()
@@ -188,6 +164,8 @@ class ScreenEncoder(
             release()
         }
         codec = null
+        input?.release()
+        input = null
     }
 
     @Synchronized

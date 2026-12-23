@@ -1,0 +1,37 @@
+package com.crossdesk.android.host
+
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.util.DisplayMetrics
+import android.view.Display
+
+/** The screen of this phone, or a picture of it, in pixels. */
+data class ScreenSize(
+    val width: Int,
+    val height: Int,
+    val densityDpi: Int,
+)
+
+/** Hardware encoders of older phones cannot do more. */
+private const val LONGEST_EDGE = 1920
+
+/** The size of the pictures that others get. */
+fun ScreenSize.forStreaming(): ScreenSize {
+    val scale = (LONGEST_EDGE.toFloat() / maxOf(width, height)).coerceAtMost(1f)
+
+    // H.264 needs even numbers.
+    fun scaled(edge: Int) = (edge * scale).toInt() / 2 * 2
+    return copy(width = scaled(width), height = scaled(height))
+}
+
+/**
+ * All of the screen as it is held now, with the bars and the camera cutout: others see those too.
+ * What Android offers instead of getRealMetrics is about windows, and a service has none.
+ */
+@Suppress("DEPRECATION")
+fun realScreen(context: Context): ScreenSize {
+    val metrics = DisplayMetrics()
+    val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    display.getRealMetrics(metrics)
+    return ScreenSize(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
+}

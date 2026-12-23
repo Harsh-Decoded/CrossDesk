@@ -4,6 +4,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.IBinder
@@ -86,7 +88,26 @@ class ScreenShareService : Service() {
         // Android 14+: without a callback there is no picture.
         allowed.registerCallback(stoppedByAndroid, null)
         projection = allowed
-        return ScreenEncoder(allowed, streamingSize()).also { encoder = it }
+        val size = realScreen(this).forStreaming()
+        val display = mirror(allowed, size) ?: return null
+        return ScreenEncoder(display, size).also { encoder = it }
+    }
+
+    /**
+     * Android 14+ allows one display for each answer of the person, and only within five minutes. The first visitor
+     * can come much later, so the display is made now and gets a surface only while somebody watches.
+     */
+    private fun mirror(
+        allowed: MediaProjection,
+        size: ScreenSize,
+    ): VirtualDisplay? {
+        val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR
+        return try {
+            allowed.createVirtualDisplay("CrossDesk", size.width, size.height, size.densityDpi, flags, null, null, null)
+        } catch (_: SecurityException) {
+            // The person can stop it in Android's status bar at any moment.
+            null
+        }
     }
 
     /** Keeps the notices true. */
@@ -111,15 +132,6 @@ class ScreenShareService : Service() {
         }
     }
 
-    private fun streamingSize(): ScreenSize {
-        val metrics = resources.displayMetrics
-        val longest = maxOf(metrics.widthPixels, metrics.heightPixels)
-        val scale = if (longest > MAX_EDGE) MAX_EDGE.toFloat() / longest else 1f
-
-        fun even(value: Float) = (value.toInt() / 2) * 2
-        return ScreenSize(even(metrics.widthPixels * scale), even(metrics.heightPixels * scale), metrics.densityDpi)
-    }
-
     private fun stopProjection() {
         encoder?.close()
         encoder = null
@@ -142,7 +154,6 @@ class ScreenShareService : Service() {
         const val END_EVERYONE = "com.crossdesk.android.END_EVERYONE"
         private const val EXTRA_RESULT_CODE = "result_code"
         private const val EXTRA_DATA = "data"
-        private const val MAX_EDGE = 1920
 
         /** [resultCode] and [data] are Android's answer that the screen may be shared. */
         fun start(
