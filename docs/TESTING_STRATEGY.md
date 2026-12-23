@@ -87,6 +87,7 @@ Run on real machines with the release build.
 
 **Android 10 and 15**
 - [ ] Who can connect → "Anyone I allow": Android asks to share the screen; saying no goes back to "Nobody"; the lasting notice names the person who is connected
+- [ ] Android 13 or newer, refuse the notices when Android asks: "Who can connect" says "Notices are off". "Allow notices" asks once more, and after a second no it opens the settings of the app. Allowed there, the line is gone after coming back. The same after only "Screen sharing" was switched off in those settings
 - [ ] Two to four people at once: all see the screen, and when one leaves the others still do
 - [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
 - [ ] Restart the phone: it is back at "Nobody"

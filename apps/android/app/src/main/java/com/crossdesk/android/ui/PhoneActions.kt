@@ -23,6 +23,9 @@ interface PhoneActions {
 
     fun openAccessibilitySettings()
 
+    /** Lets the person switch the notices of this app on again. */
+    fun allowNotices()
+
     fun openWebPage(address: String)
 
     fun showBars(bars: SystemBars)

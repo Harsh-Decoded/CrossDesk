@@ -1,11 +1,13 @@
 package com.crossdesk.android
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -16,6 +18,7 @@ import com.crossdesk.android.ui.SystemBars
 /** Does for the pages what only Android can do. */
 class ThisActivity(
     private val activity: Activity,
+    private val askForNotices: () -> Unit,
 ) : PhoneActions {
     val questionGuard = QuestionGuard(activity.window)
     override val isQuestionCovered = questionGuard.isCovered
@@ -28,6 +31,18 @@ class ThisActivity(
     }
 
     override fun openAccessibilitySettings() = open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+
+    override fun allowNotices() {
+        if (canAskForNotices()) askForNotices() else openNoticeSettings()
+    }
+
+    /** Android asks a second time, but not a third. After that, only its settings help. */
+    private fun canAskForNotices() =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+
+    private fun openNoticeSettings() =
+        open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
 
     /** The brand file may leave out "https://". */
     override fun openWebPage(address: String) {

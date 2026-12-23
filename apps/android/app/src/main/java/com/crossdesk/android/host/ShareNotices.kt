@@ -100,5 +100,6 @@ class ShareNotices(
         private const val STOPPED_ID = 3
         private const val SHARING = "sharing"
         private const val REQUESTS = "requests"
+        val CHANNELS = listOf(SHARING, REQUESTS)
     }
 }

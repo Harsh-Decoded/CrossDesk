@@ -105,6 +105,7 @@ private fun AccessPageOf(
 ) {
     val progress by app.access.progress.collectAsState()
     val canBeControlled by app.canBeControlled.collectAsState()
+    val areNoticesOff by app.notices.areOff.collectAsState()
     val problem by app.tasks.problem.collectAsState()
     AccessPage(
         view =
@@ -113,6 +114,7 @@ private fun AccessPageOf(
                 isRefused = progress.isRefused,
                 problem = progress.problem,
                 canBeControlled = canBeControlled,
+                areNoticesOff = areNoticesOff,
             ),
         trusted = overview.devices.trusted,
         trustedProblem = problem.about(Subject.TRUSTED),

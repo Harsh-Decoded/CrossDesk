@@ -34,7 +34,7 @@ import com.crossdesk.android.ui.session.RemoteVideo
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
-    private val phone by lazy { ThisActivity(this) }
+    private val phone by lazy { ThisActivity(this) { askForNotices() } }
 
     private val askToShare =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -54,6 +54,11 @@ class MainActivity : ComponentActivity() {
         // The bars have the colours of the pages, so Android must not put a veil over them.
         window.isNavigationBarContrastEnforced = false
         setContent { MeasuredRoom { room -> Content(room) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.models?.notices?.lookAgain()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

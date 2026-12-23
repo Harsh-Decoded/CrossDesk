@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.crossdesk.android.core.Tasks
 import com.crossdesk.android.host.RemoteControlService
+import com.crossdesk.android.host.noticeCheck
 import com.crossdesk.android.ui.AppModels
 import com.crossdesk.android.viewer.SessionModel
 import com.crossdesk.android.viewer.savedInputMode
@@ -28,6 +29,7 @@ class MainViewModel(
         return AppModels(
             app = app,
             canBeControlled = RemoteControlService.isOn,
+            notices = noticeCheck(getApplication<Application>()),
             inputModes = inputModes,
             sessions = SessionModel(app.core, inputModes, viewModelScope, Dispatchers.IO),
             tasks = Tasks(viewModelScope, Dispatchers.IO),

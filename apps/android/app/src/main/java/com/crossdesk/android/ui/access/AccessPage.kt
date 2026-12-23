@@ -32,6 +32,8 @@ data class AccessView(
     val problem: String?,
     /** Others can tap and type here: the accessibility service is on. */
     val canBeControlled: Boolean,
+    /** Android does not show the notices of this app. */
+    val areNoticesOff: Boolean,
 )
 
 class AccessActions(
@@ -61,7 +63,7 @@ fun AccessPage(
         if (view.choice.needsPassword) {
             Rows { LinkRow("Change the password", actions.onChangePassword, brand.hints.afterRestart) }
         }
-        if (view.choice != Access.NOBODY && !view.canBeControlled) OnlyWatching(brand.hints.onlyWatching)
+        if (view.choice != Access.NOBODY) WhatAndroidHoldsBack(view)
         Section("Let in without asking") {
             Trusted(trusted, actions.onMakeAsk)
             if (trustedProblem != null) Problem(trustedProblem)
@@ -69,13 +71,23 @@ fun AccessPage(
     }
 }
 
-/** Android lets others tap here only while the accessibility service of the app is on. */
+/** Others can connect, but not all of it works as long as Android does not allow it. */
 @Composable
-private fun OnlyWatching(notice: Notice) {
+private fun WhatAndroidHoldsBack(view: AccessView) {
+    val hints = LocalLook.current.brand.hints
     val phone = LocalPhone.current
+    if (!view.canBeControlled) NoticeRows(hints.onlyWatching, phone::openAccessibilitySettings)
+    if (view.areNoticesOff) NoticeRows(hints.noticesOff, phone::allowNotices)
+}
+
+@Composable
+private fun NoticeRows(
+    notice: Notice,
+    onAction: () -> Unit,
+) {
     Rows {
         ListRow { RowWords(notice.title, notice.text) }
-        notice.action?.let { LinkRow(it, phone::openAccessibilitySettings) }
+        notice.action?.let { LinkRow(it, onAction) }
     }
 }
 
