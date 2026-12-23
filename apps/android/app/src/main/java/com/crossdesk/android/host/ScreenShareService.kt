@@ -119,6 +119,10 @@ class ScreenShareService : Service() {
         scope.launch {
             overview.map { it.ask }.distinctUntilChanged().collect { ask -> if (ask == null) notices.removeRequest() }
         }
+        scope.launch {
+            val canAnyoneType = overview.map { it.people.persons.any { person -> person.rights.control } }
+            canAnyoneType.distinctUntilChanged().collect { if (!it) RemoteControlService.instance?.forgetPassword() }
+        }
     }
 
     /** Whoever asks can give up at once. Then nothing would remove the notice, so it is not shown. */
@@ -144,6 +148,7 @@ class ScreenShareService : Service() {
     override fun onDestroy() {
         scope.cancel()
         runningApp?.core?.stopSharing()
+        RemoteControlService.instance?.forgetPassword()
         stopProjection()
         if (::notices.isInitialized) notices.removeRequest()
         super.onDestroy()

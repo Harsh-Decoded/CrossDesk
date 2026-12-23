@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class RemoteControlService :
     AccessibilityService(),
     PhoneHands {
+    private val password = TypedPassword<AccessibilityNodeInfo>()
+
     override fun onServiceConnected() {
         instance = this
         _isOn.value = true
@@ -25,12 +27,17 @@ class RemoteControlService :
     override fun onDestroy() {
         instance = null
         _isOn.value = false
+        password.forget()
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** Only the focus of fields is asked for, see remote_control_service.xml. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = password.keepOnlyFor(event?.source)
 
     override fun onInterrupt() = Unit
+
+    /** Nobody can type here any more. */
+    fun forgetPassword() = password.forget()
 
     override fun screen() = realScreen(this)
 
@@ -55,25 +62,38 @@ class RemoteControlService :
 
     /** Edits the focused text field: appends text, or removes the last character. */
     override fun editFocusedText(change: (String) -> String) {
-        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
-        if (!node.isEditable) return
-        val current =
-            node.text
+        val field = focusedField()?.takeIf { it.isEditable } ?: return
+        val shown =
+            field.text
                 ?.toString()
                 .orEmpty()
-                .takeUnless { node.isShowingHintText }
+                .takeUnless { field.isShowingHintText }
                 .orEmpty()
-        val arguments =
-            Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, change(current))
-            }
-        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        val text = changedText(field, shown, change) ?: return
+        val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+    }
+
+    private fun changedText(
+        field: AccessibilityNodeInfo,
+        shown: String,
+        change: (String) -> String,
+    ): String? {
+        if (field.isPassword) return password.edit(field, shown, change)
+        // An app can also show the text of a password field. What was typed before that is out of date then.
+        password.forget()
+        return change(shown)
     }
 
     override fun pressEnter() {
-        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
-        node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        focusedField()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
+
+    private fun focusedField(): AccessibilityNodeInfo? =
+        rootInActiveWindow
+            ?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            // Android may answer from a cache that does not know the last letter yet.
+            ?.takeIf { it.refresh() }
 
     companion object {
         @Volatile
