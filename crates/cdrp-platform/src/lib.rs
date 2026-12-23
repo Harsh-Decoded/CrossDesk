@@ -6,6 +6,8 @@
 pub mod keymap;
 
 #[cfg(any(target_os = "windows", test))]
+mod agent_connection;
+#[cfg(any(target_os = "windows", test))]
 mod agent_protocol;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod clipboard;

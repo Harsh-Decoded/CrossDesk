@@ -1,7 +1,8 @@
 //! `crossdesk-service.exe`, installed by the Windows installer. One program, three jobs:
 //!
 //! - no argument: the `CrossDeskService` Windows service (LocalSystem);
-//! - `--agent`: shows and controls the lock screen and UAC prompts for the app (ADR-011);
+//! - `--agent`: shows the lock screen and UAC prompts to the app, and does its input (ADR-011,
+//!   ADR-016);
 //! - `--sign-in-host`: accepts viewers while nobody is signed in (ADR-013).
 //!
 //! It does nothing on other systems.

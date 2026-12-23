@@ -9,6 +9,7 @@
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
+| Windows service | A visitor clicks beside Task Manager and on it, on a screen scaled to 150 %, through the real service; without the service normal windows still work | `crates/crossdesk-service/tests/admin_windows`, as administrator: `cargo test -p crossdesk-service --test admin_windows -- --ignored --test-threads=1` | Yes (Windows job) |
 | Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
@@ -62,6 +63,7 @@ Run on real machines with the release build.
 - [ ] Revoke a trusted device during a session: session ends, next attempt refused
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
 - [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
+- [ ] Open Task Manager on the host: the visitor can use it, and every other window while it is in front. The same with the screen of the host scaled to 125 % or 150 %, and there also a UAC prompt and the lock screen: the picture is complete and clicks land where the pointer is
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
 - [ ] Keys → Lock: the host locks. After signing in again, typing E writes an e and does not open the Explorer. From a Linux computer, Win+Ctrl+L does not lock it
 - [ ] Who can connect → a choice with a password, in its window "Connect before anyone signs in to Windows" ticked, and Settings → "Start when I sign in" on: sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
