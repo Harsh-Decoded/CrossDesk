@@ -4,6 +4,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -13,54 +14,82 @@ use crate::listeners::Changes;
 const LOOK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const NOT_INSTALLED: &str = "The update could not be installed. Try again later.";
 
-/// The newer version, once one was found.
+/// What is known about a newer version.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum UpdateState {
+    /// Nobody has looked yet, or the update server did not answer the last time.
+    #[default]
+    Unknown,
+    UpToDate,
+    /// This version can be installed.
+    Ready(String),
+}
+
+/// What the looks at the update server have found.
 #[derive(Debug, Default)]
 pub struct Updates {
-    ready: Mutex<Option<String>>,
+    state: Mutex<UpdateState>,
 }
 
 impl Updates {
-    pub fn ready(&self) -> Option<String> {
-        self.ready
+    pub fn state(&self) -> UpdateState {
+        self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+
+    /// `newer` is the version that the server offers, if this one is not the newest.
+    fn found(&self, newer: Option<String>) {
+        self.set(newer.map_or(UpdateState::UpToDate, UpdateState::Ready));
+    }
+
+    /// A version that was found before is still there. Otherwise nothing is known any more.
+    fn no_answer(&self) {
+        if self.state() == UpdateState::UpToDate {
+            self.set(UpdateState::Unknown);
+        }
+    }
+
+    fn set(&self, state: UpdateState) {
+        *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
+    }
 }
 
 async fn look(app: &AppHandle) -> Result<Option<Update>, Error> {
-    let update = app.updater()?.check().await?;
     let updates = app.state::<Updates>();
-    *updates.ready.lock().unwrap_or_else(PoisonError::into_inner) =
-        update.as_ref().map(|update| update.version.clone());
-    Ok(update)
+    let answer = ask_server(app).await;
+    match &answer {
+        Ok(newer) => updates.found(newer.as_ref().map(|update| update.version.clone())),
+        Err(_) => updates.no_answer(),
+    }
+    answer
+}
+
+async fn ask_server(app: &AppHandle) -> Result<Option<Update>, Error> {
+    app.updater()?.check().await
 }
 
 /// Looks for a newer version now and once a day. Nothing is installed without a click.
 pub fn look_every_day(app: AppHandle, changes: Changes) {
     tauri::async_runtime::spawn(async move {
         loop {
-            match look(&app).await {
-                Ok(Some(_)) => {
-                    let _ = changes.send(());
-                }
-                Ok(None) => {}
-                Err(error) => tracing::info!(%error, "no answer about updates"),
+            if let Err(error) = look(&app).await {
+                tracing::info!(%error, "no answer about updates");
             }
+            let _ = changes.send(());
             tokio::time::sleep(LOOK_EVERY).await;
         }
     });
 }
 
-/// Returns the newer version, if there is one.
+/// Looks for a newer version now. The overview tells what was found.
 #[tauri::command]
-pub async fn check_for_update(app: AppHandle) -> CommandResult<Option<String>> {
-    look(&app)
-        .await
-        .map(|update| update.map(|update| update.version))
-        .map_err(|error| {
-            CommandError::failed("The update server did not answer. Try again later.", error)
-        })
+pub async fn check_for_update(app: AppHandle) -> CommandResult<()> {
+    look(&app).await.map(|_| ()).map_err(|error| {
+        CommandError::failed("The update server did not answer. Try again later.", error)
+    })
 }
 
 /// Downloads the newest version, checks its signature, installs it and starts the app again.
@@ -75,4 +104,42 @@ pub async fn install_update(app: AppHandle) -> CommandResult<()> {
         .await
         .map_err(failed)?;
     app.restart()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn up_to_date_only_after_an_answer() {
+        let updates = Updates::default();
+        assert_eq!(updates.state(), UpdateState::Unknown);
+        updates.no_answer();
+        assert_eq!(updates.state(), UpdateState::Unknown);
+        updates.found(None);
+        assert_eq!(updates.state(), UpdateState::UpToDate);
+        updates.no_answer();
+        assert_eq!(updates.state(), UpdateState::Unknown);
+    }
+
+    #[test]
+    fn a_found_version_stays_ready_without_an_answer() {
+        let updates = Updates::default();
+        updates.found(Some("1.4.0".to_owned()));
+        updates.no_answer();
+        assert_eq!(updates.state(), UpdateState::Ready("1.4.0".to_owned()));
+    }
+
+    #[test]
+    fn the_page_reads_the_state_by_its_kind() {
+        let json = |state| serde_json::to_value(state).unwrap();
+        assert_eq!(
+            json(UpdateState::UpToDate),
+            serde_json::json!({ "kind": "upToDate" })
+        );
+        assert_eq!(
+            json(UpdateState::Ready("1.4.0".to_owned())),
+            serde_json::json!({ "kind": "ready", "value": "1.4.0" })
+        );
+    }
 }

@@ -5,7 +5,7 @@
 
 import type { Backend } from "./backend";
 import { createSampleCore } from "./sampleBackend";
-import type { Platform, Theme } from "./types";
+import type { Platform, Theme, UpdateState } from "./types";
 import { FRAME_HEADER_BYTES } from "../lib/frames";
 
 const PICTURE_EVERY_MS = 500;
@@ -17,7 +17,7 @@ export function browserBackend(address: URLSearchParams): Backend {
     overview: address.get("overview") ?? "alone",
     platform: (address.get("platform") as Platform | null) ?? "linux",
     theme: (address.get("theme") as Theme | null) ?? "system",
-    update: address.get("update"),
+    update: updateState(address.get("update")),
     problem: address.get("problem"),
     remote,
     note: address.get("note"),
@@ -28,6 +28,12 @@ export function browserBackend(address: URLSearchParams): Backend {
     },
   });
   return backend;
+}
+
+/** `update=1.4.0` is ready, `update=unknown` has no answer yet, and without it all is up to date. */
+function updateState(name: string | null): UpdateState {
+  if (!name) return { kind: "upToDate" };
+  return name === "unknown" ? { kind: "unknown" } : { kind: "ready", value: name };
 }
 
 /** A desktop with one window, or a phone, as the core would send it. */

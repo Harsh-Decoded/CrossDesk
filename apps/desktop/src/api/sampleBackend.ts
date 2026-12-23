@@ -14,6 +14,7 @@ import type {
   RemoteScreen,
   SessionNews,
   Theme,
+  UpdateState,
   Words,
 } from "./types";
 
@@ -44,7 +45,7 @@ export interface SampleOptions {
   overview?: string;
   platform?: Platform;
   theme?: Theme;
-  update?: string | null;
+  update?: UpdateState;
   problem?: string | null;
   /** The other device of a session window. */
   remote?: string;
@@ -83,7 +84,7 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
   const platform = options.platform ?? "linux";
   const overview: Overview = {
     ...sample(SAMPLES.overviews, options.overview ?? "alone"),
-    update: options.update ?? null,
+    update: options.update ?? { kind: "upToDate" },
   };
   const overviewChanged = new Listeners<void>();
   const fileChanged = new Listeners<FileRow>();
@@ -187,7 +188,10 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
       });
     },
     openPrivacy: done,
-    checkForUpdate: async () => null,
+    checkForUpdate: () =>
+      change((now) => {
+        if (now.update.kind === "unknown") now.update = { kind: "upToDate" };
+      }),
     installUpdate: done,
 
     sessionTarget: async () => ({

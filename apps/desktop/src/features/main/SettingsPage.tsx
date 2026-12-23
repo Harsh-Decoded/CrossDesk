@@ -109,7 +109,7 @@ export function SettingsPage({ overview, renew }: PageProps) {
       )}
       <Section title="Updates">
         <Group>
-          <UpdateRow ready={overview.update} />
+          <UpdateRow update={overview.update} renew={renew} />
         </Group>
       </Section>
       <Section title="About">

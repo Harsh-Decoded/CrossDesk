@@ -1,30 +1,36 @@
 import { useState } from "react";
 
 import { useBackend } from "../../api";
+import type { UpdateState } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Row } from "../../components/Rows";
 import { useStart } from "../../look";
 import { useAction } from "../../lib/useAction";
 
-/** `ready` is the number of a newer version that can be installed. */
-export function UpdateRow({ ready }: { ready: string | null }) {
+interface UpdateRowProps {
+  update: UpdateState;
+  /** Asks the core again, and waits for the answer. */
+  renew: () => Promise<void>;
+}
+
+export function UpdateRow({ update, renew }: UpdateRowProps) {
   const backend = useBackend();
   const { look, version } = useStart();
   const { problem, run } = useAction();
-  const [found, setFound] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const newer = ready ?? found;
+  const app = `${look.company} ${version}`;
 
   const act = async (action: () => Promise<void>) => {
     setIsBusy(true);
     await run(action);
+    await renew().catch(() => undefined);
     setIsBusy(false);
   };
 
-  if (newer) {
+  if (update.kind === "ready") {
     return (
       <Row
-        title={`Version ${newer} is ready`}
+        title={`Version ${update.value} is ready`}
         hint="Its signature is checked before it is installed"
         problem={problem}
       >
@@ -40,14 +46,12 @@ export function UpdateRow({ ready }: { ready: string | null }) {
   }
   return (
     <Row
-      title={`${look.company} ${version} is up to date`}
+      // Without an answer of the update server the app cannot know that it is up to date.
+      title={update.kind === "upToDate" ? `${app} is up to date` : app}
       hint="Only updates with a valid signature are installed"
       problem={problem}
     >
-      <Button
-        disabled={isBusy}
-        onClick={() => void act(async () => setFound(await backend.checkForUpdate()))}
-      >
+      <Button disabled={isBusy} onClick={() => void act(() => backend.checkForUpdate())}>
         {isBusy ? "Checking…" : "Check now"}
       </Button>
     </Row>

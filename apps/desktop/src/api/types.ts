@@ -242,6 +242,14 @@ export interface SettingsState {
   startAtSignIn: boolean;
 }
 
+/** What is known about a newer version. */
+export type UpdateState =
+  /** Nobody has looked yet, or the update server did not answer the last time. */
+  | { kind: "unknown" }
+  | { kind: "upToDate" }
+  /** The number of the version that can be installed. */
+  | { kind: "ready"; value: string };
+
 export interface Overview {
   here: { id: string; name: string; platform: Platform; about: string; addresses: string[] };
   access: AccessState;
@@ -251,8 +259,7 @@ export interface Overview {
   files: FileRow[];
   activity: Activity;
   settings: SettingsState;
-  /** A newer version that can be installed. */
-  update: string | null;
+  update: UpdateState;
 }
 
 /** One setting and its new value. */

@@ -50,8 +50,8 @@ export interface Backend {
   setAccess(access: Access, password?: NewPassword): Promise<void>;
   changeSetting(change: Change): Promise<void>;
   openPrivacy(): Promise<void>;
-  /** The number of a newer version, or nothing. */
-  checkForUpdate(): Promise<string | null>;
+  /** Looks for a newer version now. The overview tells what was found. */
+  checkForUpdate(): Promise<void>;
   installUpdate(): Promise<void>;
 
   // A session window. The core knows which session belongs to which window.

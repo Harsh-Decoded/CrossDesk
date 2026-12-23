@@ -106,7 +106,7 @@ export function DeviceList({ overview, shown, onOpen, search, onSearch }: Device
         )}
       </div>
       <div>
-        {overview.update && (
+        {overview.update.kind === "ready" && (
           <button type="button" className="foot-row" onClick={() => onOpen({ page: "settings" })}>
             <Icon name="update" /> Update ready
           </button>

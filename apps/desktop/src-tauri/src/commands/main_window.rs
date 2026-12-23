@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 use crate::error::{CommandError, CommandResult};
 use crate::network::reachable_addresses;
 use crate::state::AppState;
-use crate::updates::Updates;
+use crate::updates::{UpdateState, Updates};
 
 /// Every window follows the chosen theme.
 const EVENT_THEME: &str = "theme-changed";
@@ -23,8 +23,7 @@ const CANNOT_OPEN: &str = "This could not be opened.";
 pub struct MainOverview {
     #[serde(flatten)]
     overview: Overview,
-    /// A newer version that can be installed.
-    update: Option<String>,
+    update: UpdateState,
 }
 
 #[tauri::command]
@@ -40,7 +39,7 @@ pub async fn get_overview(
     }
     Ok(MainOverview {
         overview,
-        update: updates.ready(),
+        update: updates.state(),
     })
 }
 

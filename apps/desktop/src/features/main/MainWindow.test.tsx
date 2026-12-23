@@ -353,7 +353,7 @@ describe("settings", () => {
   });
 
   it("installs an update only when asked to", async () => {
-    const { backend, user } = await open({ update: "1.4.0" });
+    const { backend, user } = await open({ update: { kind: "ready", value: "1.4.0" } });
     await user.click(button("Update ready"));
     expect(screen.getByText("Version 1.4.0 is ready")).toBeVisible();
     expect(backend.installUpdate).not.toHaveBeenCalled();
@@ -361,14 +361,36 @@ describe("settings", () => {
     expect(backend.installUpdate).toHaveBeenCalledOnce();
   });
 
-  it("finds an update, or says that there is none", async () => {
+  const updates = () => within(screen.getByRole("region", { name: "Updates" }));
+
+  it("says that the app is up to date only after the update server said so", async () => {
+    const { user } = await open({ update: { kind: "unknown" } });
+    await user.click(button("Settings"));
+    expect(updates().getByText("CrossDesk 1.3.2")).toBeVisible();
+    await user.click(button("Check now"));
+    expect(updates().getByText("CrossDesk 1.3.2 is up to date")).toBeVisible();
+  });
+
+  it("does not say that the app is up to date when the update server does not answer", async () => {
+    const { backend, user } = await open({ update: { kind: "unknown" } });
+    await user.click(button("Settings"));
+    backend.checkForUpdate.mockRejectedValueOnce("The update server did not answer.");
+    await user.click(button("Check now"));
+    expect(updates().getByRole("alert")).toHaveTextContent("The update server did not answer.");
+    expect(updates().getByText("CrossDesk 1.3.2")).toBeVisible();
+    expect(updates().queryByText(/up to date/)).not.toBeInTheDocument();
+  });
+
+  it("offers an update that was found, and shows it in the list at once", async () => {
     const { backend, user } = await open();
+    const now = await backend.getOverview();
+    backend.checkForUpdate.mockImplementationOnce(async () => {
+      backend.getOverview.mockResolvedValue({ ...now, update: { kind: "ready", value: "1.4.0" } });
+    });
     await user.click(button("Settings"));
     await user.click(button("Check now"));
-    expect(screen.getByText("CrossDesk 1.3.2 is up to date")).toBeVisible();
-    backend.checkForUpdate.mockResolvedValueOnce("1.4.0");
-    await user.click(button("Check now"));
     expect(button("Install and restart")).toBeVisible();
+    expect(button("Update ready")).toBeVisible();
   });
 
   it("always names the maker of the video codec", async () => {
@@ -406,7 +428,6 @@ describe("a company’s own app", () => {
     expect(write).toHaveBeenCalledWith(expect.stringMatching(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/));
     expect(button(/^Copied ?your ID$/)).toBeVisible();
   });
-});
 
   it("says so when the ID could not be copied, until it worked", async () => {
     const { user } = await open();
@@ -418,3 +439,4 @@ describe("a company’s own app", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(button(/^Copied ?your ID$/)).toBeVisible();
   });
+});
