@@ -386,6 +386,19 @@ describe("who can connect", () => {
     expect(screen.getByText("Everyone needs the password")).toBeVisible();
   });
 
+  it("does not say that trusted devices connect while nobody can", async () => {
+    const { change, user } = await open();
+    await user.click(button("Show"));
+    const promise = "These devices connect also when nobody is here";
+    expect(screen.getByText(promise)).toBeVisible();
+    await change(({ access, devices }) => {
+      access.choice = "nobody";
+      devices.noneTrusted = "Nobody can connect";
+    });
+    expect(screen.queryByText(promise)).toBeNull();
+    expect(screen.getByText("Nobody can connect")).toBeVisible();
+  });
+
   it("a trusted device can be made to ask again", async () => {
     const { backend, user } = await open();
     await user.click(button("Show"));

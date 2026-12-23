@@ -11,11 +11,15 @@ export function TrustedPage({ overview, onOpen }: PageProps) {
   const backend = useBackend();
   const { problem, run } = useAction();
   const { trusted, noneTrusted } = overview.devices;
+  const about =
+    overview.access.choice === "nobody"
+      ? noneTrusted
+      : "These devices connect also when nobody is here";
   return (
     <>
       <PageHeading
         title="Let in without asking"
-        about="These devices connect also when nobody is here"
+        about={about}
         picture={<BackButton onClick={() => onOpen({ page: "self" })} />}
       />
       <Group>
