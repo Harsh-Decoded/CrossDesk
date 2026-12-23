@@ -282,8 +282,10 @@ def computer_screen():
             </table>
             <div style="padding: 8px 14px; color: #555555">8 visitors, 5 still in the building</div>
           </div>
-          <svg width="18" height="26" viewBox="0 0 18 26" aria-hidden="true"
-            style="position: absolute; left: 47%; top: 53%">$pointer</svg>
+          <sc-if value="{{ pointer }}" hint-placeholder-val="{{ true }}">
+            <svg width="18" height="26" viewBox="0 0 18 26" aria-hidden="true"
+              style="position: absolute; left: 47%; top: 53%">$pointer</svg>
+          </sc-if>
           <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 40px;
             display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
             background: #e9eef1">

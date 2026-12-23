@@ -5,6 +5,20 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-019
+DONE: Brief and drawings for hiding the other computer's mouse pointer. All design checks pass.
+  Tried in a headless GNOME (throwaway code, not committed): with CursorMode::METADATA the picture has
+  no pointer, and its position and shape come as PipeWire metadata.
+IN PROGRESS: nothing half done. docs/design/src has the new choice, the canvas and DESIGN.md do not yet.
+NEXT STEP: After the owner's yes (Q-013): DESIGN.md and the canvas, then the core, then the apps.
+BLOCKERS / WAITING ON: Q-013
+DECISIONS MADE: none
+NOTES: For the build on Wayland: an update of the pointer alone is a buffer with size 0 and the flag
+  CORRUPTED, not a picture. GNOME 46 sends an empty shape (0 x 0) over the empty desktop when there is
+  no real monitor, and the right one over a window. To move the pointer in a test, the switch "Allow
+  Remote Interaction" in GNOME's dialog must be on; scripts/portal-dialog.py cannot do that yet.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004
 DONE: The owner started the Release workflow for 1.4.0 (run 51374467468, from 84764db). The draft has
   the same 12 files as 1.3.2. Checked in the container: version, update signatures, the Android key

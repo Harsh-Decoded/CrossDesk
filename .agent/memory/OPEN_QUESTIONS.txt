@@ -15,7 +15,7 @@ Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps c
 Q-011 | 2026-12-23 | Merge the new design into main now (PR 31)? | merge, then prepare 1.4.0 / only merge / not yet | answered | Merge, then prepare 1.4.0. | 2026-12-23 | CD-004
 
 WAITING FOR AN ANSWER
-nothing
+Q-013 | 2026-12-23 | Build "hide the other computer's mouse pointer" as in briefs/CD-019_HIDE_OTHER_POINTER.txt? | build it and remember the choice / build it, every session starts with the pointer shown / change something first | open | - | - | -
 
 NOT ASKED YET
 Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.

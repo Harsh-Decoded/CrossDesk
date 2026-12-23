@@ -1,0 +1,138 @@
+FEATURE BRIEF: CD-019, HIDE THE OTHER COMPUTER'S MOUSE POINTER
+
+Status: waiting for the owner's approval (Q-013, asked 2026-12-23). Nothing is built yet.
+
+WHY
+  The owner asked for a "Hide Remote Cursor" feature (2026-12-23). In a session two arrows are on
+  the screen: your own, and the one in the picture of the other computer, which follows a moment
+  later. The one that follows is distracting.
+  We read the request this way: the person who controls hides the other computer's pointer on their
+  own screen. Nothing changes for the person at the other computer.
+  Others have it too: TeamViewer calls it "Show remote cursor", and UltraViewer hides the pointer
+  unless it is switched on.
+
+WHO USES IT
+  The person who controls a Windows or Linux computer, from a computer, an Android device or an
+  iPhone.
+
+USER FLOW
+  On a computer
+  1. In the session, open View. The last group is "Other mouse pointer" with Show and Hide.
+  2. Choose Hide. The pointer disappears from the picture, and only your own arrow is left.
+  3. Choose Show to get it back.
+  On a phone or tablet
+  1. In the session, tap More.
+  2. Switch "Show the other mouse pointer" off or on.
+
+SCREENS
+  Two changed, none new: the View menu of the session window, and the sheet "More" on phones.
+  Pictures: 1-on-a-computer.png and 2-on-a-phone.png in the project files, folder
+  CD-019-hide-other-pointer. Source: docs/design/src (session, phone).
+
+BUSINESS RULES
+  1. The pointer is shown until you hide it, as today.
+  2. The choice is remembered on your device and used for every computer you control later
+     (Q-013; the other way is to start every session with the pointer shown).
+  3. It is your view only. If several people look at the same computer, each one chooses alone.
+  4. Who only watches always sees the pointer and does not get the choice, because without it they
+     cannot follow what the other person points at. If the right to control is taken away during a
+     session, the pointer comes back.
+  5. No permission is needed, and the other side is not asked: it only leaves something out of the
+     picture.
+  6. The choice appears only when the other computer can do it (see the next part).
+
+WHERE IT WORKS
+  Controlled computer                    Choice   Why
+  Windows 10 version 2004 and newer      yes      Windows can leave the pointer out
+  Windows 10 versions 1903 and 1909      no       Windows cannot leave it out
+  Windows lock screen and UAC prompts    -        the pointer is never in that picture, as today
+  Ubuntu with Wayland (the default)      yes      GNOME sends the pointer apart from the picture
+  Linux with X11                         no       the pointer is not in the picture today (a gap)
+  Android                                no       has no mouse pointer
+  CrossDesk 1.4.0 or older               no       does not know the request
+
+EDGE CASES AND ERRORS
+  - The other computer has an older CrossDesk: everything works as today, without the choice. An
+    older version ends a session when it gets a message it does not know, so the new message is sent
+    only to a computer that said it knows it.
+  - Another screen is chosen, the picture restarts, or the lock screen comes and goes: the choice
+    stays.
+  - The other computer cannot hide it although it said so: the pointer stays, the reason goes into
+    its log, and the session goes on.
+  - The choice is changed several times quickly: the last one counts.
+  - The file with the remembered choice is missing or broken: the pointer is shown.
+
+WHAT YOU SHOULD KNOW BEFORE YOU SAY YES
+  - Your own arrow stays an arrow. When the pointer is hidden, you no longer see it turn into a text
+    cursor or a resize arrow over there. Sending the shape to your own arrow is possible later as a
+    separate feature.
+  - On Ubuntu the app then draws the pointer into the picture itself, also when it is shown. It has
+    to be looked at on a real Ubuntu computer: in our test GNOME gave the right shape over a window
+    but none over the empty desktop. By its source code this comes from the test having no real
+    monitor.
+
+IN SCOPE
+  The choice on Windows, Linux, Android and iOS as the controlling side; Windows and Wayland as the
+  controlled side; remembering it; tests and documents.
+OUT OF SCOPE
+  The shape of your own arrow; showing the pointer on X11; hiding your own arrow; a key shortcut; an
+  entry on the Settings page.
+
+TECHNICAL IMPACT
+  - Protocol: one new optional field in SessionStarted ("can hide the pointer") and one new control
+    message ("show the pointer: yes or no"). The protocol version stays 1. The numbers are agreed
+    with the other work that is going on now (sound, copying files).
+  - cdrp-application: the ports for the screen picture get "can hide" and "show or hide"; the session
+    passes the choice on, one per viewer. Host: the message changes only that viewer's picture.
+  - cdrp-platform, Windows: the capture restarts with the other pointer setting. Linux: the portal
+    is asked for the pointer apart from the picture, and falls back to today's way if it refuses.
+  - cdrp-presentation: when the choice is there, and its words. cdrp-app: remembering it. cdrp-ffi:
+    the same for phones.
+  - Screens: View menu (React), More (Kotlin, Swift).
+  - Stored data: one new optional field in the settings; old files still load.
+  - Dependencies: none new. Permissions: none new.
+  - Log: one line on the host when the choice changes ("pointer.visibility_changed", with the session
+    id, no names). No audit entry: nothing is accessed or allowed.
+
+RISK LEVEL
+  R2: it changes the protocol, a stored setting and the screens on every platform.
+
+ACCEPTANCE CRITERIA
+  - Given a session with Windows 11 or Ubuntu on Wayland, when I choose Hide, then the next pictures
+    have no pointer, and when I choose Show, it is back.
+  - Given I chose Hide and closed the session, when I control a computer again, then its pointer is
+    hidden from the start.
+  - Given two people look at the same computer, when one hides the pointer, then the other still
+    sees it.
+  - Given I only watch, then the pointer is shown and the choice is not there.
+  - Given the other side has 1.4.0, then the choice is not there and the session works as before.
+  - Given I hid the pointer, when I choose another screen, then it stays hidden there.
+
+TEST PLAN
+  - Unit tests: every business rule; old and new versions with each other, both ways; the settings
+    file; drawing the pointer at the edges of the picture.
+  - In the cloud: a headless GNOME with a moving pointer, pictures compared with and without it;
+    screen tests of the desktop app; tests of the phone interface; Windows code compiled and checked
+    with clippy, and its tests in CI.
+  - By hand, because the cloud cannot do it: Windows 10 and 11, a real Ubuntu desktop, Android,
+    iPhone. The steps go into docs/TESTING_STRATEGY.md.
+
+SIZE ESTIMATE
+  Medium. The main uncertainty is drawing the pointer on Ubuntu.
+
+ROLLBACK
+  Revert the pull request. An old and a new version work together, so no order is needed, and an
+  unknown setting in the file is ignored.
+
+QUESTION FOR THE OWNER
+  Q-013: Build it like this, and remember the choice for the next session? Recommended: yes. People
+  who use other products complain when they have to hide it again every time.
+
+SOURCES
+  Windows, from version 2004:
+    https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.iscursorcaptureenabled
+  UltraViewer:
+    https://www.ultraviewer.net/EN/200000227-how-to-enable-remote-cursor-by-default-in-ultraviewer.html
+  Complaints about TeamViewer:
+    https://community.teamviewer.com/English/discussion/14306/double-cursor
+    https://community.teamviewer.com/English/discussion/102803/how-do-i-show-the-remote-cursor-by-default

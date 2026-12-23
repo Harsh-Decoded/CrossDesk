@@ -2,6 +2,7 @@ const VIEWS = {
   Size: ["Fit to window", "Original size"],
   Quality: QUALITIES,
   Screen: SCREENS,
+  [THEIR_POINTER]: ["Show", "Hide"],
 };
 
 class Component extends DCLogic {
@@ -17,6 +18,7 @@ class Component extends DCLogic {
       Size: "Fit to window",
       Quality: "Balanced",
       Screen: SCREENS[0],
+      [THEIR_POINTER]: props.pointer ?? "Show",
     };
   }
 
@@ -48,6 +50,7 @@ class Component extends DCLogic {
       isPhone,
       there: picture(host.os, "lit", c.f, 22),
       big: picture(host.os, note.unseen ? "dark" : "lit", c, 64),
+      pointer: state[THEIR_POINTER] === "Show",
       fitWidth: state.full ? "calc(100vh * 16 / 9)" : "calc((100vh - 44px) * 16 / 9)",
 
       viewOnly: onlyWatches,
@@ -64,6 +67,7 @@ class Component extends DCLogic {
       phoneKeys: list(PHONE_KEYS),
       views: Object.entries(VIEWS)
         .filter(([title]) => !(isPhone && title === "Screen"))
+        .filter(([title]) => title !== THEIR_POINTER || !(isPhone || onlyWatches))
         .map(([title, labels]) => ({
           title,
           items: labels.map((label) => ({
