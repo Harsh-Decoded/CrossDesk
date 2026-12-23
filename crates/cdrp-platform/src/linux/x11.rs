@@ -23,16 +23,16 @@ fn media_error(error: impl std::fmt::Display) -> MediaError {
     MediaError::CaptureUnavailable(error.to_string())
 }
 
-fn system_error(error: impl std::fmt::Display) -> SystemError {
+pub(super) fn system_error(error: impl std::fmt::Display) -> SystemError {
     SystemError::Other(error.to_string())
 }
 
-struct Display {
-    connection: RustConnection,
-    root: Window,
+pub(super) struct Display {
+    pub connection: RustConnection,
+    pub root: Window,
 }
 
-fn connect() -> Result<Display, String> {
+pub(super) fn connect() -> Result<Display, String> {
     let (connection, screen) = x11rb::connect(None).map_err(|e| e.to_string())?;
     let root = connection
         .setup()

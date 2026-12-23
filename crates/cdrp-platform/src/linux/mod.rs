@@ -1,5 +1,6 @@
 //! Linux adapters. Wayland uses the XDG portal + PipeWire; X11 uses GetImage + XTEST.
 
+mod copied_files;
 mod live_screen;
 mod pipewire_capture;
 mod pointer;
@@ -10,6 +11,7 @@ use std::sync::Arc;
 
 use cdrp_application::ports::{InputInjector, MediaError, ScreenCapture};
 
+pub(crate) use self::copied_files::{file_clipboard, look_at_text};
 use self::pipewire_capture::PortalCapture;
 use self::portal::{PortalHub, PortalInput};
 use crate::{CaptureFactory, PlatformConfig, UnsupportedInput};
