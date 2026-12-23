@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::admission::{Admission, admit, unix_now};
 use super::registry::{ActiveSessionInfo, SessionHandle};
-use super::session::{HostSession, close_with_goodbye, open_screen};
+use super::session::{HostSession, open_screen};
 use super::{HostContext, MAX_SESSIONS};
 use crate::control::{ControlReader, ControlWriter};
 use crate::ports::{AuditEvent, HostEvent, IncomingStream, PeerConnection};
@@ -73,18 +73,23 @@ impl Visit {
             Ok(screen) => screen,
             Err(reason) => {
                 self.record_screen_not_shared(&admission, reason);
-                return close_with_goodbye(writer, reason).await;
+                writer.say_goodbye(reason).await;
+                return reason;
             }
         };
         // Viewers still waiting for the screen count as signing in, so they cannot pile up.
         drop(admission_slot);
         // Much can happen while a screen is chosen: others came in, or nobody may any more.
         if self.closing.is_cancelled() {
-            return close_with_goodbye(writer, CloseReason::HostDisconnected).await;
+            writer.say_goodbye(CloseReason::HostDisconnected).await;
+            return CloseReason::HostDisconnected;
         }
         match self.start_session(admission) {
             Ok(session) => session.run(reader, writer, screen).await,
-            Err(reason) => close_with_goodbye(writer, reason).await,
+            Err(reason) => {
+                writer.say_goodbye(reason).await;
+                reason
+            }
         }
     }
 

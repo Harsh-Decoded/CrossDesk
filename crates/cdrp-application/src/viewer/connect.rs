@@ -166,7 +166,10 @@ async fn sign_in(
         }
     }
 
-    let (send, recv) = connection.open_bidirectional(StreamKind::Control).await?;
+    let opening = connection.open_bidirectional(StreamKind::Control);
+    let (send, recv) = tokio::time::timeout(HELLO_TIMEOUT, opening)
+        .await
+        .map_err(|_| SessionError::Timeout("control stream"))??;
     let mut reader = ControlReader::new(recv);
     let mut writer = ControlWriter::new(send);
 

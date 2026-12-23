@@ -9,7 +9,6 @@ mod visit;
 
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
@@ -25,6 +24,7 @@ pub use registry::ActiveSessionInfo;
 
 use self::registry::SessionRegistry;
 use self::visit::Visit;
+use crate::control::GOODBYE_TIME;
 use crate::error::SessionError;
 use crate::ports::{
     AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent, HostObserver,
@@ -33,8 +33,6 @@ use crate::ports::{
 };
 use crate::transfer::{RunningTransfers, TransferContext, send_file};
 
-/// How long a door that closes waits for those who are told that it is over.
-const GOODBYE_TIME: Duration = Duration::from_secs(1);
 const MAX_SESSIONS: usize = 4;
 const MAX_PENDING_ADMISSIONS: usize = 8;
 

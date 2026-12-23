@@ -1,0 +1,289 @@
+//! A side that does not read must not keep the other one from ending the session.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use std::sync::Arc;
+use std::sync::mpsc as std_mpsc;
+use std::time::Duration;
+
+use cdrp_application::CancellationToken;
+use cdrp_application::ports::{
+    ClipboardPort, ConsentDecision, HostEvent, IncomingStream, PeerConnection, SystemError,
+};
+use cdrp_application::viewer::{
+    ViewerCredentials, ViewerDependencies, ViewerService, ViewerSession,
+};
+use cdrp_domain::{
+    CloseReason, DeviceFingerprint, DeviceName, InputEvent, PermissionSet, SessionId,
+};
+use cdrp_protocol::pb::control_message::Body;
+use cdrp_protocol::{StreamKind, pb};
+use cdrp_storage::FolderDownloadStore;
+use support::pipes::{OneHost, OneVisitor, PipeEnd, Talk, hello, pipe};
+use support::*;
+use tokio::sync::Semaphore;
+use tokio::time::Instant;
+
+const VIEWER: [u8; 32] = [3; 32];
+/// More than the host keeps for a viewer that does not read.
+const MANY: u64 = 200;
+/// Longer than a side waits for the other one to take a message.
+const TOO_LONG: Duration = Duration::from_secs(31);
+
+// ---------- a viewer that does not read ----------
+
+/// A viewer that somebody let in.
+struct Visitor {
+    connection: Arc<PipeEnd>,
+    talk: Talk,
+}
+
+impl Visitor {
+    /// Comes to a host whose person says yes, and reads the first two answers.
+    async fn come(host: &Host) -> Self {
+        let (connection, host_end) = pipe(DeviceFingerprint::from_bytes(VIEWER));
+        let service = host.service.clone();
+        tokio::spawn(async move { service.serve(Arc::new(OneVisitor::new(host_end))).await });
+        let control = connection.open_bidirectional(StreamKind::Control).await;
+        let (send, recv) = control.unwrap();
+        let mut talk = Talk { send, recv };
+        talk.say(hello(pb::AuthMethod::Attended)).await;
+        assert!(matches!(talk.hear().await, Body::HelloAck(_)));
+        assert!(matches!(talk.hear().await, Body::AuthResult(result) if result.granted));
+        Self { connection, talk }
+    }
+
+    /// Asks for many answers and takes none of them.
+    async fn ask_without_listening(&mut self) {
+        let asking = async {
+            for nonce in 0..MANY {
+                self.talk.say(Body::Ping(pb::Ping { nonce })).await;
+            }
+        };
+        let asked = tokio::time::timeout(WAIT, asking).await;
+        asked.expect("the host must go on listening");
+    }
+
+    /// Why the host closed the connection.
+    async fn thrown_out(&self) -> Option<CloseReason> {
+        let closed = tokio::time::timeout(WAIT, self.connection.closed()).await;
+        closed.expect("the host must close the connection");
+        self.connection.closed_by_peer()
+    }
+}
+
+fn friendly_host() -> Host {
+    let yes = ConsentDecision::Accept {
+        permissions: PermissionSet::all(),
+        trust_device: true,
+    };
+    start_host(|_| {}, yes)
+}
+
+async fn session_started(host: &mut Host) -> SessionId {
+    let started = |event: &HostEvent| matches!(event, HostEvent::SessionStarted(_));
+    let HostEvent::SessionStarted(info) = wait_for(&mut host.events, started).await else {
+        unreachable!()
+    };
+    info.session_id
+}
+
+/// Why the session ended, as the person at the host was told.
+async fn end_at(host: &mut Host) -> CloseReason {
+    let ended = |event: &HostEvent| matches!(event, HostEvent::SessionEnded { .. });
+    let HostEvent::SessionEnded { reason, .. } = wait_for(&mut host.events, ended).await else {
+        unreachable!()
+    };
+    reason
+}
+
+/// A person at the host does something to get rid of a viewer that does not read.
+async fn get_rid_of_it(how: impl FnOnce(&Host, SessionId), expected: CloseReason) {
+    let mut host = friendly_host();
+    let mut visitor = Visitor::come(&host).await;
+    let session = session_started(&mut host).await;
+    visitor.ask_without_listening().await;
+
+    how(&host, session);
+
+    assert_eq!(end_at(&mut host).await, expected);
+    assert!(host.service.sessions().is_empty());
+    assert_eq!(visitor.thrown_out().await, Some(expected));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_can_be_ended_when_the_viewer_does_not_read() {
+    let end = |host: &Host, session: SessionId| assert!(host.service.end_session(&session));
+    get_rid_of_it(end, CloseReason::HostDisconnected).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn all_sessions_can_be_ended_when_a_viewer_does_not_read() {
+    let end_all = |host: &Host, _| host.service.end_all_sessions();
+    get_rid_of_it(end_all, CloseReason::HostDisconnected).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_can_be_removed_when_it_does_not_read() {
+    let remove = |host: &Host, _| {
+        let device = DeviceFingerprint::from_bytes(VIEWER);
+        assert!(host.service.revoke_device(&device).unwrap());
+    };
+    get_rid_of_it(remove, CloseReason::DeviceRevoked).await;
+}
+
+/// This one stops reading before it even knows that the session started.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_can_be_ended_before_the_viewer_knows_that_it_started() {
+    let mut host = friendly_host();
+    let visitor = Visitor::come(&host).await;
+    let session = session_started(&mut host).await;
+    assert!(host.service.end_session(&session));
+    assert_eq!(end_at(&mut host).await, CloseReason::HostDisconnected);
+    let reason = visitor.thrown_out().await;
+    assert_eq!(reason, Some(CloseReason::HostDisconnected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_viewer_that_never_reads_does_not_stay() {
+    let mut host = friendly_host();
+    let mut visitor = Visitor::come(&host).await;
+    session_started(&mut host).await;
+    visitor.ask_without_listening().await;
+    tokio::time::advance(TOO_LONG).await;
+    assert_eq!(end_at(&mut host).await, CloseReason::NetworkLost);
+}
+
+// ---------- a host that does not read ----------
+
+/// The host's side of a session that started. It does nothing any more by itself.
+struct DeafHost {
+    connection: Arc<PipeEnd>,
+    talk: Talk,
+}
+
+async fn let_in(connection: Arc<PipeEnd>) -> DeafHost {
+    let control = connection.accept_stream().await.unwrap();
+    let IncomingStream::Bidirectional { send, recv, .. } = control else {
+        panic!("the control stream comes first");
+    };
+    let mut talk = Talk { send, recv };
+    assert!(matches!(talk.hear().await, Body::Hello(_)));
+    let ack = pb::HelloAck {
+        viewer_trusted: true,
+        ..pb::HelloAck::default()
+    };
+    talk.say(Body::HelloAck(ack)).await;
+    let everything = PermissionSet::all().bits();
+    let granted = pb::AuthResult {
+        granted: true,
+        permissions: everything,
+        ..pb::AuthResult::default()
+    };
+    talk.say(Body::AuthResult(granted)).await;
+    let started = pb::SessionStarted {
+        session_id: vec![1; 16],
+        permissions: everything,
+        ..pb::SessionStarted::default()
+    };
+    talk.say(Body::SessionStarted(started)).await;
+    DeafHost { connection, talk }
+}
+
+async fn visit_a_deaf_host(
+    clipboard: Option<Arc<dyn ClipboardPort>>,
+) -> (ViewerSession, Outputs, DeafHost) {
+    let (viewer_end, host_end) = pipe(DeviceFingerprint::from_bytes(VIEWER));
+    let viewer = ViewerService::new(ViewerDependencies {
+        dialer: Arc::new(OneHost(viewer_end)),
+        device_name: DeviceName::new("Test Viewer").unwrap(),
+        clipboard,
+        downloads: Arc::new(FolderDownloadStore::new(std::env::temp_dir())),
+    });
+    let out = outputs();
+    let address = "127.0.0.1:1".parse().unwrap();
+    let never = CancellationToken::new();
+    let request = request(address, ViewerCredentials::Attended);
+    let connecting = viewer.connect(request, out.outputs.clone(), &never);
+    let (session, host) = tokio::join!(connecting, let_in(host_end));
+    (session.unwrap(), out, host)
+}
+
+/// Fills everything that waits for the host.
+async fn talk_to_the_wall(session: &ViewerSession) {
+    for _ in 0..MANY {
+        session.request_keyframe();
+        session.send_input(InputEvent::Text("a".to_owned()));
+    }
+    tokio::task::yield_now().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_viewer_sees_the_end_at_once_when_it_leaves_a_host_that_does_not_answer() {
+    let (session, mut out, host) = visit_a_deaf_host(None).await;
+    talk_to_the_wall(&session).await;
+
+    let left = Instant::now();
+    session.disconnect();
+    assert_eq!(end_of(&mut out).await, CloseReason::ViewerDisconnected);
+    assert_eq!(left.elapsed(), Duration::ZERO);
+
+    host.connection.closed().await;
+    let reason = host.connection.closed_by_peer();
+    assert_eq!(reason, Some(CloseReason::ViewerDisconnected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_viewer_sees_the_end_at_once_when_the_network_is_gone() {
+    let (session, mut out, host) = visit_a_deaf_host(None).await;
+    talk_to_the_wall(&session).await;
+    let gone = Instant::now();
+    host.connection.lose();
+    assert_eq!(end_of(&mut out).await, CloseReason::NetworkLost);
+    assert_eq!(gone.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_host_that_only_closes_the_connection_is_understood() {
+    let (_session, mut out, host) = visit_a_deaf_host(None).await;
+    host.connection.close(CloseReason::DeviceRevoked);
+    assert_eq!(end_of(&mut out).await, CloseReason::DeviceRevoked);
+}
+
+/// Writing never comes back, as when another program holds the clipboard.
+struct StuckClipboard {
+    writing: Arc<Semaphore>,
+    release: std::sync::Mutex<std_mpsc::Receiver<()>>,
+}
+
+impl ClipboardPort for StuckClipboard {
+    fn read_text(&self) -> Result<Option<String>, SystemError> {
+        Ok(None)
+    }
+    fn write_text(&self, _: &str) -> Result<(), SystemError> {
+        self.writing.add_permits(1);
+        let _ = self.release.lock().unwrap().recv();
+        Ok(())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stuck_clipboard_does_not_hold_up_the_end() {
+    let writing = Arc::new(Semaphore::new(0));
+    let (release, released) = std_mpsc::channel();
+    let clipboard = StuckClipboard {
+        writing: Arc::clone(&writing),
+        release: released.into(),
+    };
+    let (session, mut out, mut host) = visit_a_deaf_host(Some(Arc::new(clipboard))).await;
+    let text = "copied there".to_owned();
+    host.talk
+        .say(Body::Clipboard(pb::ClipboardUpdate { text }))
+        .await;
+    let _started = writing.acquire().await.unwrap();
+
+    session.disconnect();
+    assert_eq!(end_of(&mut out).await, CloseReason::ViewerDisconnected);
+    drop(release);
+}

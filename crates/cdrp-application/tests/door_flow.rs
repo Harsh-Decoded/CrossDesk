@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use cdrp_application::CancellationToken;
 use cdrp_application::host::HostPolicy;
-use cdrp_application::ports::{ConsentDecision, Dialer, HostEvent, Listener, ViewerEvent};
+use cdrp_application::ports::{ConsentDecision, Dialer, HostEvent, Listener};
 use cdrp_application::viewer::{ConnectError, ViewerCredentials};
 use cdrp_domain::{CloseReason, PROTOCOL_VERSION, Permission, PermissionSet};
 use cdrp_protocol::pb::control_message::Body;
@@ -185,15 +185,6 @@ async fn a_door_that_closes_stops_the_choice_of_a_screen() {
     assert_eq!(refusal(result), CloseReason::HostDisconnected);
     eventually(|| opening.cancelled.load(Ordering::SeqCst)).await;
     assert!(host.events.try_recv().is_err(), "no session was announced");
-}
-
-/// Why the session ended, as the viewer was told.
-async fn end_of(out: &mut Outputs) -> CloseReason {
-    let ended = |event: &ViewerEvent| matches!(event, ViewerEvent::Disconnected { .. });
-    let ViewerEvent::Disconnected { reason } = wait_for(&mut out.events, ended).await else {
-        unreachable!()
-    };
-    reason
 }
 
 #[tokio::test(flavor = "multi_thread")]

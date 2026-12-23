@@ -31,7 +31,7 @@ const MAX_BYTES: usize = StreamKind::File.max_message_bytes();
 const CHUNK_BYTES: usize = 256 * 1024;
 const REPORT_EVERY_BYTES: u64 = 1024 * 1024;
 const REPLY_TIMEOUT: Duration = Duration::from_secs(120);
-/// How long to look for the reason when the other side no longer takes data.
+/// How long to tell the other side why a file is over, and to look for its reason.
 const REASON_TIMEOUT: Duration = Duration::from_secs(2);
 /// `FileResult::reason` of a receiver that stopped.
 const STOPPED: &str = "stopped";
@@ -322,8 +322,7 @@ pub(crate) async fn receive_file(
             Err(error) => error.to_string(),
         },
     };
-    let _ = write_message(&mut send, &file_result, MAX_BYTES).await;
-    let _ = send.shutdown().await;
+    tell_last(&mut send, &file_result).await;
 
     match result {
         Ok(path) => {
@@ -356,8 +355,16 @@ async fn reject(send: &mut ByteSender, reason: &str) {
         accepted: false,
         reason: reason.to_owned(),
     };
-    let _ = write_message(send, &reply, MAX_BYTES).await;
-    let _ = send.shutdown().await;
+    tell_last(send, &reply).await;
+}
+
+/// The last message of a receiver. The file is over here, also when the sender does not listen.
+async fn tell_last(send: &mut ByteSender, message: &impl prost::Message) {
+    let telling = async {
+        let _ = write_message(send, message, MAX_BYTES).await;
+        let _ = send.shutdown().await;
+    };
+    let _ = tokio::time::timeout(REASON_TIMEOUT, telling).await;
 }
 
 async fn receive_body(

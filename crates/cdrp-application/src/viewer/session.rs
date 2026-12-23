@@ -7,19 +7,17 @@ use cdrp_domain::{
     CloseReason, DeviceInfo, InputEvent, MonitorInfo, Permission, PermissionSet, SessionId,
     TransferId, VideoSettings,
 };
-use cdrp_protocol::convert::{
-    close_reason_from_wire, close_reason_to_wire, frame_from_wire, input_to_wire,
-};
+use cdrp_protocol::convert::{close_reason_from_wire, frame_from_wire, input_to_wire};
 use cdrp_protocol::pb::control_message::Body;
 use cdrp_protocol::{StreamKind, pb, read_message, write_message};
-use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
+use tokio::task::coop::consume_budget;
 use tokio_util::sync::CancellationToken;
 
 use super::connect::Established;
 use crate::clipboard_sync::ClipboardSync;
-use crate::control::{ControlReader, ControlWriter, run_writer};
+use crate::control::{ControlReader, ControlWriter, GOODBYE_TIME, WriterTask};
 use crate::error::SessionError;
 use crate::ports::{
     ByteReceiver, ClipboardPort, DownloadStore, IncomingStream, OutgoingFile, PeerConnection,
@@ -28,7 +26,6 @@ use crate::ports::{
 use crate::transfer::{RunningTransfers, TransferContext, UpdateFn, receive_file, send_file};
 
 const INPUT_QUEUE: usize = 1024;
-const GOODBYE_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// What the session reports to and gets from the UI.
 #[derive(Clone)]
@@ -221,11 +218,8 @@ impl ViewerSession {
         self.shared.transfers.stop(transfer_id)
     }
 
+    /// Ends the session. The screen hears so at once, the host with a goodbye.
     pub fn disconnect(&self) {
-        let goodbye = pb::Goodbye {
-            reason: close_reason_to_wire(CloseReason::ViewerDisconnected).into(),
-        };
-        self.send_control(Body::Goodbye(goodbye));
         self.shared.cancel.cancel();
     }
 
@@ -262,32 +256,55 @@ impl Runtime {
         control_tx: mpsc::Sender<Body>,
         input_rx: mpsc::Receiver<InputEvent>,
     ) {
-        let task_cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        tasks.spawn(run_writer(writer, outgoing, task_cancel.clone()));
+        let writing = WriterTask::start(writer, outgoing);
         tasks.spawn(send_input(
             Arc::clone(&self.connection),
             input_rx,
-            task_cancel.clone(),
+            self.cancel.clone(),
         ));
-        tasks.spawn(self.accept_streams(task_cancel.clone()));
+        tasks.spawn(self.accept_streams());
         if let Some(sync) = self.clipboard.clone() {
-            tasks.spawn(sync.watch_local(control_tx.clone(), task_cancel.clone()));
+            tasks.spawn(sync.watch_local(control_tx.clone(), self.cancel.clone()));
         }
-        drop(control_tx);
 
-        let reason = self.read_control(reader, &permissions_tx).await;
+        let reason = self.wait_for_end(reader, &permissions_tx, control_tx).await;
         self.cancel.cancel();
-        task_cancel.cancel();
-        while tasks.join_next().await.is_some() {}
-        if reason == CloseReason::ViewerDisconnected {
-            // Give the host time to read our Goodbye: closing at once can drop it.
-            let _ = tokio::time::timeout(GOODBYE_GRACE, self.connection.closed()).await;
-        }
-        self.connection.close(reason);
+        // The person sees it now. What follows takes a while when the host does not answer.
         self.outputs
             .events
             .on_viewer_event(ViewerEvent::Disconnected { reason });
+        if reason == CloseReason::ViewerDisconnected {
+            writing.say_goodbye(reason).await;
+            // Give the host time to read it: closing at once can drop it.
+            let _ = tokio::time::timeout(GOODBYE_TIME, self.connection.closed()).await;
+        }
+        self.connection.close(reason);
+        while tasks.join_next().await.is_some() {}
+    }
+
+    /// Whatever ends a session is awaited beside the work for the host, so that nothing in that
+    /// work can hold it up.
+    async fn wait_for_end(
+        &self,
+        reader: ControlReader,
+        permissions_tx: &watch::Sender<PermissionSet>,
+        outgoing: mpsc::Sender<Body>,
+    ) -> CloseReason {
+        let reason = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => CloseReason::ViewerDisconnected,
+            // The last message says why, and can arrive together with the end.
+            reason = self.read_control(reader, permissions_tx) => reason,
+            // The host takes no messages any more.
+            () = outgoing.closed() => CloseReason::NetworkLost,
+            () = self.connection.closed() => CloseReason::NetworkLost,
+        };
+        match reason {
+            // A host that could not say goodbye gives the reason with the end of the connection.
+            CloseReason::NetworkLost => self.connection.closed_by_peer().unwrap_or(reason),
+            _ => reason,
+        }
     }
 
     async fn read_control(
@@ -296,14 +313,9 @@ impl Runtime {
         permissions_tx: &watch::Sender<PermissionSet>,
     ) -> CloseReason {
         loop {
-            let message = tokio::select! {
-                // The last message says why, and can arrive together with the end.
-                biased;
-                () = self.cancel.cancelled() => return CloseReason::ViewerDisconnected,
-                message = reader.next() => message,
-                () = self.connection.closed() => return CloseReason::NetworkLost,
-            };
-            let body = match message {
+            // A host that never stops talking must not keep the others from getting a word in.
+            consume_budget().await;
+            let body = match reader.next().await {
                 Ok(Some(body)) => body,
                 Ok(None) => return CloseReason::HostDisconnected,
                 Err(error) => return error.close_reason(),
@@ -334,10 +346,8 @@ impl Runtime {
         }
     }
 
-    fn accept_streams(
-        &self,
-        cancel: CancellationToken,
-    ) -> impl Future<Output = ()> + Send + 'static {
+    fn accept_streams(&self) -> impl Future<Output = ()> + Send + 'static {
+        let cancel = self.cancel.clone();
         let connection = Arc::clone(&self.connection);
         let video = Arc::clone(&self.outputs.video);
         let context = TransferContext {
@@ -389,31 +399,21 @@ async fn receive_video(mut recv: ByteReceiver, sink: Arc<dyn VideoSink>) {
     }
 }
 
+/// Ends with the session, also when the host does not take the event that is on its way.
 async fn send_input(
     connection: Arc<dyn PeerConnection>,
     mut events: mpsc::Receiver<InputEvent>,
     cancel: CancellationToken,
 ) {
-    let mut send = match connection.open_unidirectional(StreamKind::Input).await {
-        Ok(send) => send,
-        Err(error) => {
-            tracing::warn!(%error, "cannot open input stream");
-            return;
+    let sending = async {
+        let mut send = connection.open_unidirectional(StreamKind::Input).await?;
+        let max = StreamKind::Input.max_message_bytes();
+        while let Some(event) = events.recv().await {
+            write_message(&mut send, &input_to_wire(&event), max).await?;
         }
+        Ok::<(), SessionError>(())
     };
-    let max = StreamKind::Input.max_message_bytes();
-    loop {
-        let event = tokio::select! {
-            () = cancel.cancelled() => break,
-            event = events.recv() => event,
-        };
-        let Some(event) = event else { break };
-        if write_message(&mut send, &input_to_wire(&event), max)
-            .await
-            .is_err()
-        {
-            break;
-        }
+    if let Some(Err(error)) = cancel.run_until_cancelled(sending).await {
+        tracing::warn!(%error, "cannot send input any more");
     }
-    let _ = send.shutdown().await;
 }

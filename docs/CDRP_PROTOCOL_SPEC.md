@@ -47,7 +47,7 @@ Viewer                                         Host
   │ ◀─────────────────────────────────────────────
 ```
 
-Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s), `SessionStarted` 30 s.
+Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s), `SessionStarted` 30 s. A side that takes no control message for 30 s counts as gone.
 
 Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. Then the host looks again at why it let the viewer in: if the device was removed or the password changed meanwhile, it says `Goodbye` with `DEVICE_REVOKED` or `AUTHENTICATION_FAILED`. A session is announced on the host only after that.
 
@@ -114,7 +114,7 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so |
 | `PermissionsUpdate` | Host | New permission set |
 | `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
-| `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening |
+| `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening. Nobody waits longer than 1 s to get it out: then the close code tells the reason |
 
 ## Input
 

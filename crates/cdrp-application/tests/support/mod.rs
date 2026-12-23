@@ -2,6 +2,8 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod pipes;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -459,6 +461,15 @@ pub fn refusal(result: Result<ViewerSession, ConnectError>) -> CloseReason {
         Err(ConnectError::Rejected { reason, .. }) => reason,
         other => panic!("let in, or not told why: {other:?}"),
     }
+}
+
+/// Why the session ended, as the viewer was told.
+pub async fn end_of(out: &mut Outputs) -> CloseReason {
+    let ended = |event: &ViewerEvent| matches!(event, ViewerEvent::Disconnected { .. });
+    let ViewerEvent::Disconnected { reason } = wait_for(&mut out.events, ended).await else {
+        unreachable!()
+    };
+    reason
 }
 
 /// Waits until an event matching `predicate` arrives.

@@ -7,17 +7,16 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use cdrp_application::host::HostPolicy;
-use cdrp_application::ports::{
-    ByteReceiver, ByteSender, ConsentDecision, Dialer, HostEvent, PeerConnection,
-};
+use cdrp_application::ports::{ConsentDecision, Dialer, HostEvent, PeerConnection};
 use cdrp_application::viewer::{ConnectError, ViewerCredentials, ViewerSession};
-use cdrp_domain::{CloseReason, PROTOCOL_VERSION};
+use cdrp_domain::CloseReason;
 use cdrp_protocol::pb::control_message::Body;
-use cdrp_protocol::{StreamKind, pb, read_message, write_message};
+use cdrp_protocol::{StreamKind, pb};
 use cdrp_security::{
     Argon2Settings, DeviceIdentity, PakeRole, PakeSession, PasswordVerifier, derive_pake_secret,
 };
 use cdrp_transport::QuicDialer;
+use support::pipes::{Talk, hello};
 use support::*;
 
 /// A host whose person chooses the screen for every viewer, as on Wayland.
@@ -137,8 +136,7 @@ async fn the_last_place_is_given_only_once() {
 /// A viewer that signs in step by step, so that something can happen between two steps.
 struct SlowViewer {
     connection: Arc<dyn PeerConnection>,
-    send: ByteSender,
-    recv: ByteReceiver,
+    talk: Talk,
 }
 
 impl SlowViewer {
@@ -148,34 +146,14 @@ impl SlowViewer {
         let connection = dialer.dial(host.address).await.unwrap();
         let control = connection.open_bidirectional(StreamKind::Control).await;
         let (send, recv) = control.unwrap();
-        Self {
-            connection,
-            send,
-            recv,
-        }
-    }
-
-    async fn say(&mut self, body: Body) {
-        let message = pb::ControlMessage { body: Some(body) };
-        let max = StreamKind::Control.max_message_bytes();
-        write_message(&mut self.send, &message, max).await.unwrap();
-    }
-
-    async fn hear(&mut self) -> Body {
-        let max = StreamKind::Control.max_message_bytes();
-        let message: Option<pb::ControlMessage> = read_message(&mut self.recv, max).await.unwrap();
-        message.unwrap().body.unwrap()
+        let talk = Talk { send, recv };
+        Self { connection, talk }
     }
 
     /// Returns what the host needs to check a password.
     async fn say_hello(&mut self) -> Argon2Settings {
-        self.say(Body::Hello(pb::Hello {
-            protocol_version: PROTOCOL_VERSION,
-            auth_method: pb::AuthMethod::Password.into(),
-            ..pb::Hello::default()
-        }))
-        .await;
-        let Body::HelloAck(ack) = self.hear().await else {
+        self.talk.say(hello(pb::AuthMethod::Password)).await;
+        let Body::HelloAck(ack) = self.talk.hear().await else {
             panic!("no answer to the hello");
         };
         let params = ack.password_params.unwrap();
@@ -191,17 +169,19 @@ impl SlowViewer {
     async fn prove_the_password(&mut self, settings: &Argon2Settings) -> pb::AuthResult {
         let secret = derive_pake_secret(PASSWORD, settings).unwrap();
         let (session, payload) = PakeSession::start(PakeRole::Viewer, secret.as_ref());
-        self.say(Body::Pake(pb::PakeMessage { payload })).await;
-        let Body::Pake(answer) = self.hear().await else {
+        self.talk.say(Body::Pake(pb::PakeMessage { payload })).await;
+        let Body::Pake(answer) = self.talk.hear().await else {
             panic!("no answer to the first proof");
         };
         let key = session.finish(&answer.payload).unwrap();
         let mac = key.confirmation(&self.connection.channel_binding().unwrap());
-        self.say(Body::PakeConfirm(pb::PakeConfirm { mac })).await;
-        let Body::PakeConfirm(_) = self.hear().await else {
+        self.talk
+            .say(Body::PakeConfirm(pb::PakeConfirm { mac }))
+            .await;
+        let Body::PakeConfirm(_) = self.talk.hear().await else {
             panic!("the password was right");
         };
-        let Body::AuthResult(result) = self.hear().await else {
+        let Body::AuthResult(result) = self.talk.hear().await else {
             panic!("no decision");
         };
         result
