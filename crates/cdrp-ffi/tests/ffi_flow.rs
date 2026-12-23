@@ -10,7 +10,7 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use cdrp_app::{Answer, App, AppConfig, CancellationToken, ConnectFailure, SessionNews};
-use cdrp_domain::Platform;
+use cdrp_domain::{DeviceFingerprint, Platform};
 use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Presenter, Quality, Rights, Theme};
 use crossdesk_ffi::*;
 use support::{
@@ -389,7 +389,8 @@ fn the_brand_comes_from_the_phone() {
 fn a_device_that_the_phone_saw_itself_is_listed_and_found() {
     let phone = Phone::new("iPhone");
     let fingerprint = "ab".repeat(32);
-    let id = device_id_for_fingerprint(fingerprint.clone()).unwrap();
+    let known = fingerprint.parse::<DeviceFingerprint>().unwrap();
+    let id = known.device_id().to_string();
     phone.core.found(Announcement {
         instance: "studio".to_owned(),
         name: "Studio".to_owned(),

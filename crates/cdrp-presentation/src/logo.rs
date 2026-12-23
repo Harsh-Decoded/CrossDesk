@@ -138,6 +138,15 @@ impl Logo {
 }
 
 impl LogoShape {
+    /// Reads the `d` of an SVG path.
+    pub fn from_path_data(data: &str) -> Result<Self, LogoError> {
+        let corner = Point { x: 0.0, y: 0.0 };
+        Ok(Self {
+            even_odd: false,
+            steps: PathReader::new(data, corner).read()?,
+        })
+    }
+
     /// The shape as the `d` of an SVG path.
     pub fn path_data(&self) -> String {
         let mut data = String::new();
@@ -632,6 +641,13 @@ mod tests {
         assert!(logo.is_wide());
         assert!(logo.shapes[0].even_odd);
         assert_eq!(logo.shapes[0].path_data(), "M0 0L5 0");
+    }
+
+    #[test]
+    fn a_path_without_a_file_reads_the_same() {
+        let shape = LogoShape::from_path_data("M12 5l-5 5l5 5").unwrap();
+        assert_eq!(shape.path_data(), "M12 5L7 10L12 15");
+        assert_eq!(LogoShape::from_path_data("5 5"), Err(LogoError::Path));
     }
 
     #[test]
