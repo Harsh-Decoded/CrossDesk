@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSampleCore, sampleNote, type SampleOptions } from "../../api/sampleBackend";
@@ -106,6 +106,99 @@ describe("connecting", () => {
   });
 });
 
+describe("a session that starts while a password is typed", () => {
+  const field = () => screen.getByLabelText("Password of Front desk PC");
+  const hint = () => screen.queryByRole("button", { name: "Click the picture to type there" });
+
+  /** Someone is asked there, and says yes when the test calls `allow`. */
+  async function openWaiting() {
+    const page = await open({ note: "noAnswer" });
+    const { backend: other } = createSampleCore();
+    let allow: () => void = () => undefined;
+    page.backend.connect.mockImplementationOnce(async (...request) => {
+      request[2]({ kind: "waiting", value: sampleNote("waiting") });
+      await new Promise<void>((resolve) => (allow = resolve));
+      return other.connect(...request);
+    });
+    await page.user.click(button("Ask again"));
+    return { ...page, allow: () => act(async () => allow()) };
+  }
+
+  it("the rest of the password does not go to the other device", async () => {
+    const { allow, backend, user } = await openWaiting();
+    await user.type(field(), "corr");
+    await allow();
+    await user.keyboard("ect{Enter}");
+    expect(remoteScreen()).not.toHaveFocus();
+    expect(backend.sendInput).not.toHaveBeenCalled();
+    expect(hint()).toBeVisible();
+    await user.click(remoteScreen());
+    expect(remoteScreen()).toHaveFocus();
+    expect(hint()).not.toBeInTheDocument();
+    await user.keyboard("a");
+    expect(backend.sendInput).toHaveBeenCalledTimes(2);
+  });
+
+  it("nor when the field has text but not the focus, or the focus but no text", async () => {
+    const first = await openWaiting();
+    await first.user.type(field(), "corr");
+    field().blur();
+    await first.allow();
+    expect(remoteScreen()).not.toHaveFocus();
+    cleanup();
+
+    const second = await openWaiting();
+    await second.user.click(field());
+    await second.allow();
+    expect(remoteScreen()).not.toHaveFocus();
+  });
+
+  it("nor when Tab and Enter send the password", async () => {
+    const { allow, backend, user } = await openWaiting();
+    await user.type(field(), "correct");
+    await allow();
+    await user.keyboard("{Tab}{Enter}");
+    expect(backend.sendInput).not.toHaveBeenCalled();
+    expect(remoteScreen()).not.toHaveFocus();
+  });
+
+  it("what comes and goes meanwhile does not give the keyboard to the other device", async () => {
+    const { allow, fileMoved, tell, user } = await openWaiting();
+    await user.type(field(), "corr");
+    await allow();
+    await fileMoved(FILE);
+    await tell({ kind: "rights", value: { control: true, clipboard: false, files: true } });
+    await user.click(button("Full screen"));
+    expect(remoteScreen()).not.toHaveFocus();
+  });
+
+  it("the picture can be reached with the keyboard alone", async () => {
+    const { allow, user } = await openWaiting();
+    await user.type(field(), "corr");
+    await allow();
+    hint()?.focus();
+    await user.keyboard("{Enter}");
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("a password that was sent leaves the keyboard to the other device", async () => {
+    const { backend, user } = await openWaiting();
+    const { backend: other } = createSampleCore();
+    backend.connect.mockImplementationOnce((...request) => other.connect(...request));
+    await user.type(field(), "correct horse{Enter>}");
+    expect(remoteScreen()).toHaveFocus();
+    await user.keyboard("{/Enter}");
+    expect(backend.sendInput).not.toHaveBeenCalled();
+  });
+
+  it("nobody who only waits has to click first", async () => {
+    const { allow } = await openWaiting();
+    await allow();
+    expect(remoteScreen()).toHaveFocus();
+    expect(hint()).not.toBeInTheDocument();
+  });
+});
+
 describe("during a session", () => {
   it("shows the name and the code of the other device", async () => {
     await open();
@@ -144,6 +237,41 @@ describe("during a session", () => {
       code: "ControlLeft",
       pressed: false,
     });
+  });
+
+  it.each(["Minimise", "Maximise"])(
+    "“%s” leaves the keyboard with the other device",
+    async (name) => {
+      const { user } = await open();
+      await user.click(button(name));
+      expect(remoteScreen()).toHaveFocus();
+    },
+  );
+
+  it("a click between the tools leaves the keyboard with the other device", async () => {
+    const { user } = await open();
+    await user.click(screen.getByText("Code 418 902"));
+    await user.click(screen.getByRole("toolbar", { name: "Session tools" }));
+    expect(remoteScreen()).toHaveFocus();
+    await user.click(button("Full screen"));
+    await user.click(screen.getByText("Code 418 902"));
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("a click beside a small picture leaves the keyboard with the other device", async () => {
+    const { user } = await open();
+    await user.click(button("View"));
+    await user.click(screen.getByRole("menuitemradio", { name: "Original size" }));
+    await user.click(remoteScreen().parentElement as HTMLElement);
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("the keyboard goes back when control is taken away while the menu of keys is open", async () => {
+    const { tell, user } = await open();
+    await user.click(button("Keys"));
+    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(remoteScreen()).toHaveFocus();
   });
 
   it("the menu of keys works with the keyboard and gives the focus back", async () => {

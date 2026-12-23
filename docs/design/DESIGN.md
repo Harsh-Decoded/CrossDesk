@@ -180,6 +180,7 @@ Some messages have no screen on the canvas:
 | Four people are connected there, or somebody else is asking | "Studio is busy" and "Someone else is asking there, or too many people are connected. Try again in a moment.", with "Try again" |
 | Waiting for someone at a device that has no password | As on the canvas, without "Or type its password" |
 | Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." On a phone: "Another app uses port 46464. Close it and try again." |
+| The session starts while a password is being typed | "Click the picture to type there", a button on the picture. The keyboard stays here until then, so that the password does not go to the other computer |
 
 ## 5. The screens and their data
 

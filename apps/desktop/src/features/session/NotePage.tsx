@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 
 import { currentWindow } from "../../api/appWindow";
 import type { Note, SessionTarget } from "../../api/types";
@@ -11,11 +11,12 @@ const BUTTON_WIDTH = 112;
 interface NotePageProps {
   target: SessionTarget | null;
   note: Note;
+  passwordField: RefObject<HTMLInputElement | null>;
   onConnect: (password: string | null) => void;
 }
 
 /** One calm message in the middle: what happens, and what to do next. */
-export function NotePage({ target, note, onConnect }: NotePageProps) {
+export function NotePage({ target, note, passwordField, onConnect }: NotePageProps) {
   const [isForgetting, setIsForgetting] = useState(false);
   const close = () => void currentWindow().close();
 
@@ -40,6 +41,7 @@ export function NotePage({ target, note, onConnect }: NotePageProps) {
         )}
         {note.password && (
           <PasswordForm
+            field={passwordField}
             label={note.password}
             device={target?.name ?? ""}
             // Asking again is the first thing to do then, so it has the strong button.
@@ -71,13 +73,14 @@ export function NotePage({ target, note, onConnect }: NotePageProps) {
 }
 
 interface PasswordFormProps {
+  field: RefObject<HTMLInputElement | null>;
   label: string;
   device: string;
   isMain: boolean;
   onConnect: (password: string) => void;
 }
 
-function PasswordForm({ label, device, isMain, onConnect }: PasswordFormProps) {
+function PasswordForm({ field, label, device, isMain, onConnect }: PasswordFormProps) {
   const [password, setPassword] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -90,6 +93,7 @@ function PasswordForm({ label, device, isMain, onConnect }: PasswordFormProps) {
       <label>
         <span className="muted">{label}</span>
         <input
+          ref={field}
           type="password"
           aria-label={`Password of ${device}`}
           autoComplete="off"

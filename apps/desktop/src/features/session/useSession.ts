@@ -14,8 +14,19 @@ import { canDecodeH264 } from "../../lib/renderer";
 type PictureSink = (picture: ArrayBuffer) => void;
 
 /** The window shows one message, or the screen of the other device. */
-export type SessionView =
-  { kind: "note"; note: Note } | { kind: "live"; session: StartedSession; rights: Rights };
+export type SessionView = { kind: "note"; note: Note } | LiveView;
+
+interface LiveView {
+  kind: "live";
+  session: StartedSession;
+  rights: Rights;
+  /** A password was being typed when the session started: the rest of it must not go there. */
+  startsWithoutKeys: boolean;
+}
+
+function isBeingTyped(field: HTMLInputElement | null): boolean {
+  return field !== null && (field.value !== "" || field === document.activeElement);
+}
 
 /** Shown when the window cannot even ask the core. */
 function brokenNote(error: unknown): Note {
@@ -41,6 +52,8 @@ export function useSession() {
   const [view, setView] = useState<SessionView | null>(null);
   const [files, setFiles] = useState<FileRow[]>([]);
   const pictureSink = useRef<PictureSink | null>(null);
+  /** The field for a password, while a message has one. */
+  const passwordField = useRef<HTMLInputElement>(null);
   /** News and answers of an earlier attempt do not count any more. */
   const attempt = useRef(0);
   const hasStarted = useRef(false);
@@ -87,7 +100,12 @@ export function useSession() {
         if (!isCurrent() || hasEnded) return;
         if (answer.kind === "started") {
           const session = answer.value;
-          setView({ kind: "live", session, rights: rights ?? session.rights });
+          setView({
+            kind: "live",
+            session,
+            rights: rights ?? session.rights,
+            startsWithoutKeys: isBeingTyped(passwordField.current),
+          });
         }
         if (answer.kind === "refused") setView({ kind: "note", note: answer.value });
       } catch (error) {
@@ -137,6 +155,7 @@ export function useSession() {
   return {
     target,
     view,
+    passwordField,
     files,
     closeFile,
     showPictures,

@@ -10,7 +10,14 @@ function WindowButton({
   onClick: () => void;
 }) {
   return (
-    <button type="button" className="window-button" aria-label={name} onClick={onClick}>
+    <button
+      type="button"
+      className="window-button"
+      aria-label={name}
+      // As in every title bar, a click does not take the focus from where someone types.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
       <svg
         width="12"
         height="12"

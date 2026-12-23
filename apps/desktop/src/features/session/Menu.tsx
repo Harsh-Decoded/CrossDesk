@@ -11,7 +11,6 @@ import {
 } from "react";
 
 import { Icon, type IconName } from "../../components/Icon";
-import { keepFocus } from "./keepFocus";
 
 const CloseMenu = createContext<() => void>(() => undefined);
 
@@ -26,18 +25,21 @@ interface MenuProps {
 export function Menu({ icon, name, width, children }: MenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   /** Where the focus was before: usually on the remote screen. */
-  const focusBefore = useRef<Element | null>(null);
+  const focusBefore = useRef<HTMLElement | null>(null);
   const listId = useId();
 
   const open = () => {
-    focusBefore.current = document.activeElement;
+    const { activeElement } = document;
+    const isSomewhere = activeElement instanceof HTMLElement && activeElement !== document.body;
+    focusBefore.current = isSomewhere ? activeElement : buttonRef.current;
     setIsOpen(true);
   };
   const close = useCallback(() => {
     setIsOpen(false);
-    if (focusBefore.current instanceof HTMLElement) focusBefore.current.focus();
+    focusBefore.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -74,12 +76,12 @@ export function Menu({ icon, name, width, children }: MenuProps) {
   return (
     <div className="menu" ref={rootRef}>
       <button
+        ref={buttonRef}
         type="button"
         className="tool"
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listId : undefined}
-        onMouseDown={keepFocus}
         onClick={isOpen ? close : open}
       >
         <Icon name={icon} />

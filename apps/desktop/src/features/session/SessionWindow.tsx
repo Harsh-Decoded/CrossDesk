@@ -11,7 +11,8 @@ import { useSession } from "./useSession";
 /** The window of one session: connecting, the screen of the other device, and the end. */
 export function SessionWindow() {
   const { look } = useStart();
-  const { target, view, files, closeFile, showPictures, disconnect, connect } = useSession();
+  const session = useSession();
+  const { target, view, passwordField, files, closeFile, showPictures, disconnect } = session;
   // A typed address turns into a device with a name once it has answered.
   const device = view?.kind === "live" ? view.session : target;
   const name = device?.name;
@@ -25,6 +26,7 @@ export function SessionWindow() {
       <LiveSession
         session={view.session}
         rights={view.rights}
+        startsWithoutKeys={view.startsWithoutKeys}
         files={files}
         onCloseFile={closeFile}
         showPictures={showPictures}
@@ -40,8 +42,14 @@ export function SessionWindow() {
         </div>
         <WindowButtons />
       </header>
-      {target && view && <NotePage target={target} note={view.note} onConnect={connect} />}
-      {!target && view && <NotePage target={null} note={view.note} onConnect={connect} />}
+      {view && (
+        <NotePage
+          target={target}
+          note={view.note}
+          passwordField={passwordField}
+          onConnect={session.connect}
+        />
+      )}
     </div>
   );
 }

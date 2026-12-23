@@ -1,5 +1,4 @@
 import { Icon, type IconName } from "../../components/Icon";
-import { keepFocus } from "./keepFocus";
 
 interface ToolProps {
   icon: IconName;
@@ -12,14 +11,7 @@ interface ToolProps {
 
 export function Tool({ icon, name, hint, isOn, onClick }: ToolProps) {
   return (
-    <button
-      type="button"
-      className="tool"
-      title={hint}
-      aria-pressed={isOn}
-      onMouseDown={keepFocus}
-      onClick={onClick}
-    >
+    <button type="button" className="tool" title={hint} aria-pressed={isOn} onClick={onClick}>
       <Icon name={icon} />
       {name}
     </button>

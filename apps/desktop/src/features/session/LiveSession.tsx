@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBackend } from "../../api";
 import { currentWindow } from "../../api/appWindow";
 import type { FileRow, Rights, StartedSession } from "../../api/types";
+import { Button } from "../../components/Button";
 import { WindowButtons } from "../../components/WindowButtons";
 import { FrameRenderer } from "../../lib/renderer";
 import { FloatingBar } from "./FloatingBar";
@@ -10,11 +11,14 @@ import { OtherDevice } from "./OtherDevice";
 import { SessionFiles } from "./SessionFiles";
 import { Toolbar } from "./Toolbar";
 import { useRemoteInput } from "./useRemoteInput";
+import { useScreenFocus } from "./useScreenFocus";
 import { useTools } from "./useTools";
 
 interface LiveSessionProps {
   session: StartedSession;
   rights: Rights;
+  /** See `useScreenFocus`. */
+  startsWithoutKeys: boolean;
   files: FileRow[];
   onCloseFile: (id: string) => void;
   showPictures: (sink: ((picture: ArrayBuffer) => void) | null) => void;
@@ -27,7 +31,8 @@ interface Size {
 }
 
 export function LiveSession(props: LiveSessionProps) {
-  const { session, rights, files, onCloseFile, showPictures, onDisconnect } = props;
+  const { session, rights, startsWithoutKeys, files, onCloseFile, showPictures, onDisconnect } =
+    props;
   const backend = useBackend();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<Size | null>(null);
@@ -56,14 +61,7 @@ export function LiveSession(props: LiveSessionProps) {
   useEffect(() => () => void currentWindow().setFullscreen(false), []);
 
   useRemoteInput(canvasRef, rights.control);
-
-  const focusScreen = () => canvasRef.current?.focus();
-  // At the start, and when full screen moves the tools: the one with the focus is gone then.
-  useEffect(focusScreen, [isFull]);
-  const closeFile = (id: string) => {
-    onCloseFile(id);
-    focusScreen();
-  };
+  const focus = useScreenFocus(canvasRef, startsWithoutKeys);
 
   const name = <OtherDevice name={session.name} platform={session.platform} code={session.code} />;
   const toolbar = (
@@ -93,7 +91,9 @@ export function LiveSession(props: LiveSessionProps) {
             ref={canvasRef}
             className="remote-screen"
             style={tools.size === "original" ? originalSize(size) : undefined}
-            tabIndex={0}
+            // The Tab key can still belong to the password.
+            tabIndex={focus.waitsForClick ? -1 : 0}
+            onFocus={focus.onScreenFocused}
             aria-label={`The screen of ${session.name}. Keys go there while it has the focus.`}
           />
         </div>
@@ -102,7 +102,14 @@ export function LiveSession(props: LiveSessionProps) {
             Waiting for the first picture
           </p>
         )}
-        <SessionFiles files={files} problem={tools.fileProblem} onClose={closeFile} />
+        {focus.waitsForClick && rights.control && (
+          <div role="status" className="stage__hint">
+            <Button kind="frame" onClick={focus.focusScreen}>
+              Click the picture to type there
+            </Button>
+          </div>
+        )}
+        <SessionFiles files={files} problem={tools.fileProblem} onClose={onCloseFile} />
       </main>
     </div>
   );

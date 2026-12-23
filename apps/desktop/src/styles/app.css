@@ -1087,6 +1087,20 @@ button:disabled {
   pointer-events: none;
 }
 
+.stage__hint {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  border-radius: var(--corner);
+  background: var(--f-bg);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+  color: var(--f-ink);
+  transform: translateX(-50%);
+}
+
 .floating-bar {
   position: absolute;
   z-index: 2;
