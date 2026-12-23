@@ -184,6 +184,10 @@ Some messages have no screen on the canvas:
 | Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." On a phone: "Another app uses port 46464. Close it and try again." |
 | Switching the clipboard or files on for a connected person while the settings switch it off | The switch goes back, and below it "This is switched off in the settings, for everyone." |
 | The session starts while a password is being typed | "Click the picture to type there", a button on the picture. The keyboard stays here until then, so that the password does not go to the other computer |
+| Android does not show the notices of the app, but others can connect | On "Who can connect": "Notices are off" and "Outside this app, nothing shows who is connected or who asks.", with "Allow notices" |
+| Android: another app lies over the question of a visitor | In the question: "Another app covers this question" and "Close it first, then answer." The buttons do nothing until then |
+| iPhone: iOS does not let the app look for devices | On the first page: "This iPhone may not look for others" and "Allow the local network for *Company* in the settings of the iPhone.", with "Open settings". On an iPad it says "iPad" |
+| iPhone: a file has arrived | "48 MB, saved in Files": the app Files shows it |
 
 ## 5. The screens and their data
 
