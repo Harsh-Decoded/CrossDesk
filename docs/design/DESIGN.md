@@ -128,7 +128,8 @@ No other sizes, and two weights only: 400 and 600. The text font is the one each
 - A forgotten device stays in the list only while it is on the network, and then it is like new.
 - An answer appears where the action was: "Copy" turns into "Copied". No messages that fly in and vanish.
 - Someone who **asks** brings the window to the front. Someone who **is connected** does not: a notice and the tray icon are enough.
-- Escape closes a menu or dialog. The system's own focus ring is never hidden.
+- Escape closes a menu or dialog.
+- What has the keyboard always has a ring, 2 wide, and its colour is ours: `c.ink` on a page, `f.ink` on the frame, `f.fieldInk` on the field to connect. Left to the system it can be black in dark mode. It is inside the edge of rows, fields and tools, and around buttons, tick boxes and switches, which have a colour of their own.
 - Nothing moves by itself, except the bar while connecting.
 
 ## 4. Words

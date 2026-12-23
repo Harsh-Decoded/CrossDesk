@@ -63,9 +63,32 @@ button[aria-disabled="true"] {
   cursor: default;
 }
 
-/* Boxes fill their row, so that a ring around them would be cut off. */
+/* The ring around what has the keyboard. It always has a colour of the ground it is on: every web
+   view would pick another one, and black cannot be seen on a dark ground. */
+:root {
+  --ring: var(--f-ink);
+}
+
+.page,
+.start-problem,
+.dialog,
+.menu__list,
+.session-files,
+.note-page {
+  --ring: var(--ink);
+}
+
+/* It is inside, because rows and lists fill their block, which would cut it off. */
 :focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
+}
+
+/* These have a colour of their own, so it goes around them. */
+.button:focus-visible,
+.checkbox input:focus-visible,
+.switch__control input:focus-visible {
+  outline-offset: 2px;
 }
 
 /* ---------------------------------------------------------------- text */
@@ -387,10 +410,6 @@ button[aria-disabled="true"] {
   background: var(--lit);
 }
 
-.switch__control input:focus-visible {
-  outline-offset: 2px;
-}
-
 .switch__knob {
   position: absolute;
   top: 2px;
@@ -636,6 +655,8 @@ button[aria-disabled="true"] {
   border-radius: var(--corner);
   background: var(--f-field);
   color: var(--f-field-ink);
+
+  --ring: var(--f-field-ink);
 }
 
 .connect-field .icon {
@@ -654,7 +675,7 @@ button[aria-disabled="true"] {
 
 /* The ring goes around the whole field, not around the part you type in. */
 .connect-field:has(input:focus-visible) {
-  outline: 2px solid var(--f-field-ink);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -670,6 +691,11 @@ button[aria-disabled="true"] {
 .connect-field .button {
   min-height: 28px;
   padding: 2px 12px;
+}
+
+/* The field is only 3px larger than its button. */
+.connect-field .button:focus-visible {
+  outline-offset: 1px;
 }
 
 /* ---------------------------------------------------------------- the page */

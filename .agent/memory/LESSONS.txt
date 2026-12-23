@@ -140,3 +140,5 @@
 - A host name often has an IPv6 address first and an IPv4 one after it (localhost on GitHub's computers, not in this container). Compare a saved device with all of them. To try it here: a name with 127.0.0.1 and 127.0.0.2 in /etc/hosts.
 - Git for Windows changes the line ends of text files, and a test that compares a file byte by byte fails only there. `.gitattributes` gives every system the same files. To try it here: delete the file, then `git -c core.autocrlf=true checkout -- <file>`.
 - While the desktop app starts, parts of its accessibility tree go away, and Atspi says "The application no longer exists" although the app runs. A check of the screen must look again then (3 of 60 starts on a busy computer).
+- A web view picks the colour of the focus ring by itself, and each one differently: near-white, black or blue (WebKitGTK). A style that sets only `outline-offset` leaves the colour to it. Set the whole `outline` with a colour of the ground it is on (`--ring` in app.css).
+- vitest gives an empty text for an imported style sheet, also with `?raw`, unless its config has `css: true`. A test of the styles then checks nothing.
