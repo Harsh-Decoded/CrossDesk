@@ -150,11 +150,10 @@ impl App {
     /// A typed address or host name can lead to where a saved device was. Then it must be that
     /// device, or the person has to know.
     fn recognise(&self, destination: &mut Destination, address: SocketAddr) {
-        let address = address.to_string();
-        let saved = self.saved.list();
-        if let Some(host) = saved.into_iter().find(|host| host.address == address) {
-            destination.name = host.name;
-            destination.fingerprint = Some(host.fingerprint);
+        let book = self.device_book();
+        if let Some(device) = book.saved_at(&address.to_string()) {
+            destination.name = device.name.clone();
+            destination.fingerprint = Some(device.fingerprint);
         }
     }
 

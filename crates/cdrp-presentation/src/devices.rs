@@ -99,7 +99,8 @@ pub enum Target {
     /// This name does not say for sure which device is meant: the person has to choose one of
     /// these IDs.
     Several(Vec<String>),
-    /// Not a known device, so it must be an address.
+    /// Not a known device, so it must be an address. A device may have been there before: see
+    /// [`DeviceBook::saved_at`].
     Address(String),
 }
 
@@ -259,10 +260,11 @@ impl DeviceBook {
         let not_known = || Target::Address(text.to_owned());
 
         if is_address(text) {
+            let expected = self.saved_at(text).map(|device| device.fingerprint);
             let is_there = |entry: &&Entry<'_>| {
-                entry
-                    .address()
-                    .is_some_and(|address| self.same_address(&address, text))
+                let address = entry.address();
+                address.is_some_and(|address| self.same_address(&address, text))
+                    && (expected.is_none() || entry.fingerprint == expected)
             };
             return reachable().find(is_there).map_or_else(not_known, known);
         }
@@ -285,6 +287,15 @@ impl DeviceBook {
         }
     }
 
+    /// The device that was the last one to prove that it is at this address. It decides who must
+    /// answer there, because any other device can announce itself with the same address.
+    pub fn saved_at(&self, address: &str) -> Option<&SavedDevice> {
+        self.saved
+            .iter()
+            .filter(|device| self.same_address(&device.address, address))
+            .max_by_key(|device| device.last_connected_unix)
+    }
+
     /// The name of the device with this ID, if it is known.
     pub(crate) fn name_of(&self, device_id: &str) -> Option<String> {
         self.entries()
@@ -293,8 +304,22 @@ impl DeviceBook {
             .map(Entry::name)
     }
 
-    fn same_address(&self, known: &str, typed: &str) -> bool {
-        known == typed || address_text(known, Some(self.usual_port)) == typed
+    /// The same place can be written in several ways: "192.168.1.5", "192.168.1.5:46464" and
+    /// "[::ffff:192.168.1.5]:46464".
+    fn same_address(&self, one: &str, other: &str) -> bool {
+        match (self.place(one), self.place(other)) {
+            (Some(one), Some(other)) => one == other,
+            _ => one == other,
+        }
+    }
+
+    fn place(&self, address: &str) -> Option<(IpAddr, u16)> {
+        let with_port = address.parse::<SocketAddr>();
+        let (ip, port) = match with_port {
+            Ok(socket) => (socket.ip(), socket.port()),
+            Err(_) => (address.parse().ok()?, self.usual_port),
+        };
+        Some((ip.to_canonical(), port))
     }
 }
 
@@ -474,6 +499,55 @@ pub(crate) mod tests {
         assert_eq!(known_name(book.find("  front DESK pc ")), "Front desk PC");
         assert_eq!(known_name(book.find("192.168.1.2")), "Studio");
         assert_eq!(known_name(book.find("10.0.0.3:46464")), "Home office");
+        assert_eq!(known_name(book.find("::ffff:10.0.0.3")), "Home office");
+        assert_eq!(
+            book.find("10.0.0.3:5000"),
+            Target::Address("10.0.0.3:5000".to_owned())
+        );
+    }
+
+    fn nearby_at(number: u8, name: &str, address: &str) -> NearbyDevice {
+        NearbyDevice {
+            addresses: vec![address.parse().unwrap()],
+            ..nearby(number, name)
+        }
+    }
+
+    #[test]
+    fn a_saved_device_must_answer_at_its_address_whoever_else_says_to_be_there() {
+        let mut book = book();
+        book.nearby
+            .push(nearby_at(6, "Home office", "10.0.0.3:46464"));
+        let Target::Known { id: found, .. } = book.find("10.0.0.3") else {
+            panic!("not found");
+        };
+        assert_eq!(found, id(3));
+
+        // Once the other one has proven to be there, it is the one to expect.
+        book.saved.push(SavedDevice {
+            address: "10.0.0.3:46464".to_owned(),
+            last_connected_unix: NOW,
+            ..saved(6, "Home office")
+        });
+        let Target::Known { id: found, .. } = book.find("10.0.0.3") else {
+            panic!("not found");
+        };
+        assert_eq!(found, id(6));
+    }
+
+    #[test]
+    fn the_old_address_of_a_device_that_moved_still_belongs_to_it() {
+        // "Front desk PC" is at 192.168.1.1 now, and another device has its old address.
+        let mut book = book();
+        book.nearby.push(nearby_at(6, "Till", "10.0.0.1:46464"));
+        assert_eq!(
+            book.find("10.0.0.1"),
+            Target::Address("10.0.0.1".to_owned())
+        );
+        let before = book.saved_at("[::ffff:10.0.0.1]:46464").unwrap();
+        assert_eq!(before.fingerprint, fingerprint(1));
+        assert_eq!(known_name(book.find(&id(1))), "Front desk PC");
+        assert_eq!(known_name(book.find("Front desk PC")), "Front desk PC");
     }
 
     #[test]
