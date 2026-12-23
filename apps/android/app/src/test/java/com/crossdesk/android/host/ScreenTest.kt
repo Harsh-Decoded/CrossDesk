@@ -1,6 +1,8 @@
 package com.crossdesk.android.host
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The phone of these tests has 1080 x 2400 pixels, so others get pictures of 864 x 1920. */
@@ -52,6 +54,20 @@ class ScreenTest {
         assertLands(100f, 100f, sideways.clickOn(100f, 100f, upright.forStreaming()))
         assertLands(2300f, 1000f, sideways.clickOn(2300f, 1000f, upright.forStreaming()))
         assertLands(100f, 2300f, upright.clickOn(100f, 2300f, sideways.forStreaming()))
+    }
+
+    /** The picture of this phone is 910 x 1920, so 1 and a half pixels stay empty on both sides. */
+    @Test
+    fun theOutermostPixelsBelongToTheScreen() {
+        val phone = ScreenSize(1080, 2280, densityDpi = 420)
+        val picture = phone.forStreaming()
+
+        for ((x, y) in listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f)) {
+            assertTrue(phone.isAt(x, y, picture.width, picture.height))
+        }
+        assertTrue(sideways.isAt(0f, 0.5f, 864, 1920))
+        assertFalse(sideways.isAt(0.5f, 0.39f, 864, 1920))
+        assertFalse(sideways.isAt(0.5f, 0.61f, 864, 1920))
     }
 
     @Test

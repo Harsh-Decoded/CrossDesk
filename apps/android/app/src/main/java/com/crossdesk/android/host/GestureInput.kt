@@ -35,16 +35,19 @@ class GestureInput(
 
         fun touched() = screen.pointAt(pointer.first, pointer.second, screenWidth.toInt(), screenHeight.toInt())
 
+        fun isOnScreen() = screen.isAt(pointer.first, pointer.second, screenWidth.toInt(), screenHeight.toInt())
+
         when (event) {
             is FfiInputEvent.Pointer -> {
                 pointer = event.x to event.y
                 if (pressedAt != null) stroke += touched()
             }
-            is FfiInputEvent.Button -> handleButton(hands, event, touched())
+            is FfiInputEvent.Button -> handleButton(hands, event, touched(), isOnScreen())
             is FfiInputEvent.Wheel -> {
                 val start = touched()
-                val end = (start.y - event.dy * SCROLL_STEP_PX).coerceIn(0f, screen.height - 1f)
-                hands.stroke(listOf(start, start.copy(y = end)), SCROLL_MS)
+                val end = start.copy(y = (start.y - event.dy * SCROLL_STEP_PX).coerceIn(0f, screen.height - 1f))
+                // Android takes a swipe without a way for a tap.
+                if (isOnScreen() && end != start) hands.stroke(listOf(start, end), SCROLL_MS)
             }
             is FfiInputEvent.Key -> if (event.pressed) handleKey(hands, event.evdev.toInt())
             is FfiInputEvent.Text -> hands.editFocusedText { it + event.text }
@@ -66,10 +69,15 @@ class GestureInput(
         hands: PhoneHands,
         event: FfiInputEvent.Button,
         at: ScreenPoint,
+        isOnScreen: Boolean,
     ) {
         when (event.button) {
-            FfiMouseButton.LEFT -> if (event.pressed) startTouch(at) else finishTouch(hands, at)
-            FfiMouseButton.RIGHT -> if (event.pressed) hands.stroke(listOf(at), LONG_PRESS_MS)
+            FfiMouseButton.LEFT ->
+                when {
+                    !event.pressed -> finishTouch(hands, at)
+                    isOnScreen -> startTouch(at)
+                }
+            FfiMouseButton.RIGHT -> if (event.pressed && isOnScreen) hands.stroke(listOf(at), LONG_PRESS_MS)
             FfiMouseButton.BACK -> if (event.pressed) hands.press(AccessibilityService.GLOBAL_ACTION_BACK)
             FfiMouseButton.MIDDLE, FfiMouseButton.FORWARD -> Unit
         }

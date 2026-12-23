@@ -62,6 +62,34 @@ class GestureInputTest {
     }
 
     @Test
+    fun aWheelThatTurnsOnlySidewaysTapsNowhere() {
+        send(FfiInputEvent.Pointer(0.5f, 0.5f), FfiInputEvent.Wheel(1, 0))
+        send(FfiInputEvent.Pointer(0.5f, 0f), FfiInputEvent.Wheel(0, 1))
+        send(FfiInputEvent.Pointer(0.5f, 1f), FfiInputEvent.Wheel(0, -1))
+
+        assertTrue(hands.done.isEmpty())
+    }
+
+    @Test
+    fun theBorderBesideAPhoneThatWasTurnedDoesNothing() {
+        hands.screen = ScreenSize(2000, 1000, densityDpi = 420)
+        for (y in listOf(0.1f, 0.9f)) {
+            send(FfiInputEvent.Pointer(0.5f, y), FfiInputEvent.Wheel(0, 1), FfiInputEvent.Wheel(0, -1))
+            send(press, release, FfiInputEvent.Button(FfiMouseButton.RIGHT, true))
+        }
+
+        assertTrue(hands.done.isEmpty())
+    }
+
+    @Test
+    fun aDragCanEndOnTheBorder() {
+        hands.screen = ScreenSize(2000, 1000, densityDpi = 420)
+        send(FfiInputEvent.Pointer(0.5f, 0.5f), press, FfiInputEvent.Pointer(0.5f, 0.9f), release)
+
+        assertEquals(listOf("finger 1000,500 1000,999 1000,999 for 0 ms"), hands.done)
+    }
+
+    @Test
     fun backspaceRemovesOneCharacterOrOneEmoji() {
         assertEquals("caf", withoutLastCharacter("café"))
         assertEquals("a", withoutLastCharacter("a😀"))

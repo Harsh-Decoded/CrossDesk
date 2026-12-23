@@ -30,6 +30,38 @@ fun ScreenSize.forStreaming(): ScreenSize {
     return copy(width = scaled(width), height = scaled(height))
 }
 
+/** Even edges of a picture leave a border of a few pixels, also while the phone is held as at the start. */
+private const val THIN_BORDER = 3f
+
+/** How much smaller this screen is in the picture that a visitor sees. */
+private fun ScreenSize.scaleIn(
+    pictureWidth: Int,
+    pictureHeight: Int,
+) = minOf(pictureWidth.toFloat() / width, pictureHeight.toFloat() / height)
+
+/**
+ * Whether a visitor points to this screen, and not to an empty border beside it. [x] and [y] are those of
+ * [pointAt].
+ */
+fun ScreenSize.isAt(
+    x: Float,
+    y: Float,
+    pictureWidth: Int,
+    pictureHeight: Int,
+): Boolean {
+    val scale = scaleIn(pictureWidth, pictureHeight)
+
+    fun isShown(
+        part: Float,
+        shown: Int,
+        real: Int,
+    ): Boolean {
+        val border = (shown - real * scale) / 2 - THIN_BORDER
+        return part * shown in border..(shown - border)
+    }
+    return isShown(x, pictureWidth, width) && isShown(y, pictureHeight, height)
+}
+
 /**
  * Where a visitor points to on this screen. [x] and [y] go from 0 to 1 over the picture that the visitor sees.
  * Android keeps the whole screen in the middle of that picture, so there are empty borders once the phone is
@@ -41,7 +73,7 @@ fun ScreenSize.pointAt(
     pictureWidth: Int,
     pictureHeight: Int,
 ): ScreenPoint {
-    val scale = minOf(pictureWidth.toFloat() / width, pictureHeight.toFloat() / height)
+    val scale = scaleIn(pictureWidth, pictureHeight)
 
     fun onScreen(
         part: Float,
