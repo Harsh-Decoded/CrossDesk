@@ -15,9 +15,9 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 | 5 | File transfers have independent permissions | `FileTransfer` is its own permission bit, plus a host-wide switch. Received files land only in the download folder with sanitized names and SHA-256 checks. |
 | 6 | Clipboard access is configurable | `Clipboard` permission bit, a host-wide switch and a per-session switch in the viewer. Text only, max 1 MiB. |
 | 7 | Device revocation invalidates future sessions | Revoking removes the device from the trust store and closes its live sessions with `DEVICE_REVOKED`. |
-| 8 | Remote sessions are visible to the host user | Amber live banner, tray icon and notification on desktop; foreground notification and banner on Android. Every session can be ended from there. |
+| 8 | Remote sessions are visible to the host user | Desktop: "Connected now" at the top of the list, an amber tray icon with the number of people, and a notification. Android: a line at the bottom of every page and a lasting notification. Every session can be ended from there in one step. A brand cannot change this (docs/design/DESIGN.md, section 2). |
 | 9 | Updates are cryptographically signed | Tauri updater verifies a minisign signature against the public key compiled into the app; Android builds are signed with the release key; release artifacts carry build provenance once the repository is public. The downloaded Cisco codec is loaded only if its SHA-256 matches a known Cisco release. |
-| 10 | No sensitive information in logs | Passwords, keys, PAKE material, clipboard text and file contents are never logged. Secret types use `Zeroizing` and redact `Debug`. The audit log records only events, device IDs and addresses. |
+| 10 | No sensitive information in logs | Passwords, keys, PAKE material, clipboard text and file contents are never logged. Secret types use `Zeroizing` and redact `Debug`. The audit log records only events, with the name, ID and address of the other device, how it got in, what it was allowed to do, and sizes, never the names, of files. |
 
 ## Other controls
 

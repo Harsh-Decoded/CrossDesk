@@ -7,7 +7,9 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
           │  Tauri commands            │  UniFFI (Kotlin)      │  UniFFI (Swift)
           ▼                            ▼                       ▼
  ┌──────────────────────────────────────────────────────────────────────┐
- │ cdrp-ffi (mobile facade)                                             │
+ │ cdrp-ffi (phones only: the same App, spoken through UniFFI)          │
+ │ cdrp-app          ── App: settings, devices, connecting, sharing     │
+ │ cdrp-presentation ── pure: brand, colours, words, what a screen says │
  │ cdrp-application  ── use cases: HostService, ViewerService          │
  │        │ talks only through port traits (ports/*.rs)                │
  │ cdrp-domain       ── pure rules: ids, permissions, session, input    │
@@ -26,8 +28,10 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | Domain | `cdrp-domain` | No I/O, no async, no external services. Validates every value it creates. |
 | Application | `cdrp-application` | Orchestrates sessions. Depends on the domain and on port traits only. |
 | Adapters | `cdrp-transport`, `cdrp-security`, `cdrp-storage`, `cdrp-discovery`, `cdrp-media`, `cdrp-platform` | Implement ports. Know about libraries and the OS. |
-| Composition roots | `apps/desktop/src-tauri`, `cdrp-ffi` | Build adapters and hand them to the services. |
-| UI | React, Compose, SwiftUI | Show state and forward user actions. No business rules. |
+| Presentation | `cdrp-presentation` | Pure. Turns facts into what a screen shows: words, times, colours, lists, notices (ADR-015). |
+| App | `cdrp-app` | What every app needs above the use cases: one `App` that gives the screens one `Overview`. |
+| Composition roots | `apps/desktop/src-tauri`, `cdrp-ffi`, `crossdesk-service` | Build the adapters of one system and hand them over. |
+| UI | React, Compose, SwiftUI | Draw the `Overview` and forward what the person does. No business rules, no sentences of their own. |
 
 ## Ports
 
@@ -41,7 +45,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | `DownloadStore` | Where received files are written | `FolderDownloadStore` |
 | `AuditLog` | Security events | `JsonlAuditLog` |
 | `ConsentPrompt` | Ask the person at the host; `dismiss` closes the question when the core stops waiting | Desktop dialog, Android dialog |
-| `HostObserver`, `ViewerObserver`, `VideoSink` | Push events and frames to the UI | Tauri channels, UniFFI callbacks |
+| `HostObserver`, `ViewerObserver`, `VideoSink` | Push events and frames | `cdrp-app`, which tells the apps through `AppListener`, `HostScreen` and `SessionScreen` |
 
 ## Session flow
 
@@ -51,7 +55,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
    A viewer that gives up closes the connection. The core then dismisses the consent question and cancels the screen opening, and the platform withdraws its own dialog (on Wayland the portal request). Nothing is left for the person at the host to answer.
 4. The host opens the video stream. The viewer opens the input stream. Either side opens file streams.
 5. Every host handler checks the session's live `PermissionSet` before it acts. Permissions can change mid-session.
-6. The host UI shows every live session (amber banner, tray, Android notification) and can end any of them.
+6. The host shows every connected person all the time (list, amber tray icon with the number, Android notice) and can end any session in one step.
 
 ## Platform matrix
 
@@ -67,5 +71,6 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 
 - One Tokio runtime per process. Blocking OS calls (capture start, portal dialogs, consent on mobile) run in `spawn_blocking`.
 - Exception: the Wayland portal adapter keeps its own runtime for the life of the process. ashpd shares one D-Bus connection across the process, and that connection works only while the runtime that opened it runs.
-- Phones keep one connection at a time. The rule lives in `cdrp-ffi` (`Viewing`): a new connection or `disconnect` ends the one before, and its listener hears nothing more. Android and iOS only show state. On the desktop each session window owns its connection and cancels it when closed.
+- Phones keep one connection at a time. The rule lives in `cdrp-ffi` (`viewer.rs`): a new connection or `disconnect` ends the one before, and its screen hears nothing more. On the desktop each session window owns its connection and cancels it when closed.
+- Up to four people see one Android phone. The phone captures and encodes its screen once, and `cdrp-ffi` (`shared_screen.rs`) hands every frame to each of them.
 - Capture and encoding run on a dedicated thread per session that keeps only the newest frame, so slow networks drop frames instead of adding delay.

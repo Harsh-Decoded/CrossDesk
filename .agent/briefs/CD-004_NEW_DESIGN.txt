@@ -68,6 +68,9 @@ OUT OF SCOPE
 TECHNICAL IMPACT
   - New crate crates/cdrp-presentation (pure, no I/O): brand, colours, logo, words, times, activity,
     looking up devices (ADR-015).
+  - New crate crates/cdrp-app: what the desktop and the phones do in the same way above the use
+    cases (settings, known devices, connecting, being asked, files). Added while building, so that
+    the phone apps and the desktop app cannot drift apart (ADR-015).
   - cdrp-application: start time of a session, cancelling a transfer. cdrp-storage: structured
     activity, brand folder, theme setting. cdrp-ffi: the same for phones, one screen source shared by
     several viewers.

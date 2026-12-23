@@ -4,7 +4,7 @@ This file tells you how to keep, change and extend the CrossDesk design without 
 
 - **The design** is a clickable canvas with every screen: <https://claude.ai/artifact/A7Cy9K2wfadQcSEtgsmV6y> (private to the owner).
 - **Its source** is this folder. The canvas is built from it, so a change starts here.
-- **The apps** do not have this design yet. The owner approved it on 2026-12-22 and wants it built later, not now. Do not change app code (`apps/`, `crates/`) for the design until the owner asks for it; then follow section 9.
+- **The apps** are built from this design. The owner approved it on 2026-12-22 and asked for it in the apps on 2026-12-23. A change is finished only when the canvas and the apps show the same: section 9 says where each thing lives in the apps.
 
 | Folder | What is in it |
 | --- | --- |
@@ -168,7 +168,14 @@ Notices drawn by the system:
 | Phone: someone is connected (stays) | Ana's laptop is connected *or* 3 connected | It can tap and type. *or* It can only watch. *or* 1 controls, 2 watch | End session *or* End all |
 | Phone: Android stopped it | Nobody can connect any more | Android stopped sharing this screen. Open *company* to turn it on again. | |
 
-Two messages have no screen on the canvas: without a network the row of the own address says "No network", and an app that cannot start says "*Company* could not start. Open it again. If this keeps happening, install it again."
+Some messages have no screen on the canvas:
+
+| When | What it says |
+| --- | --- |
+| No network | The row of the own address: "No network" |
+| The app cannot start | "*Company* could not start. Open it again. If this keeps happening, install it again." |
+| Connecting to a device that asks nobody, without a password | "Studio needs its password" and "Nobody is asked there. Only the password lets you in.", with the field for the password |
+| Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." |
 
 ## 5. The screens and their data
 
@@ -184,18 +191,18 @@ Two messages have no screen on the canvas: without a network the row of the own 
 
 Not every state has its own board. The switches in the canvas's panel show the rest: "state" (session window) and "screen" (phone) go through all messages, "people" from 0 to 4 visitors, and every screen has "brand" and "dark".
 
-Where the shown facts come from in today's app:
+Where the shown facts come from: the core makes one `Overview` (`crates/cdrp-app/src/overview.rs`), and every page draws a part of it.
 
-| On the screen | From |
+| On the screen | In the `Overview` |
 | --- | --- |
-| Own ID, name, system, address | `Overview`. With several addresses, one row each. On a phone the address is in Settings |
-| On your network | `NearbyDevice` |
-| Saved, last time you connected | `SavedHost` that is not in `NearbyDevice`; `lastConnectedUnix` |
-| Let in without asking | `TrustedDevice`: permissions, last seen |
-| Connected now (4 at most) | `HostSession` |
-| Visits, chart, activity | The last 200 `AuditRecord`s. A visit is a "Session started" and the next "Session ended" of the same device. The log only covers visits **to** this device |
-| Files | `Transfer` |
-| During a session | `ViewerSessionInfo` |
+| Own ID, name, system, address | `here`. With several addresses, one row each. On a phone the address is in Settings |
+| On your network | `devices.near` |
+| Saved, last time you connected | `devices.saved`: saved devices that are not on the network now |
+| Let in without asking | `devices.trusted`, with what each may do and when it was last here |
+| Connected now (4 at most) | `people` |
+| Visits, chart, activity | `activity`, from the last 200 entries of the log. A visit is a "Session started" and the next "Session ended" of the same device. The log only covers visits **to** this device |
+| Files | `files` |
+| During a session | Not in the `Overview`: `RemoteScreen` and `SessionNews` |
 
 "Who can connect" is one choice made of three settings:
 
@@ -249,6 +256,9 @@ What every brand shares: section 2, the layout and the words.
 - **To try a company:** use the brand page on the canvas. To keep it, add it to `COMPANIES` in `src/brand.js`, its name to `BRANDS` and a new font to `FONTS` in `src/parts.py`. If the check then says that `Brand` is too high for its frame, raise the last number in `src/brand_page.py`.
 - **The five example companies are invented** and extreme on purpose: a dark frame, a serif font, square corners, a very light colour, a very long name. Keep them for the checks. Do not put a real company's logo there without its permission.
 - **To add a new brand value:** give it a default that keeps every brand as it is, add it to `brandOf`, to the brand page and its file, to the table above, and to one example company.
+- **Where the apps read it:** a folder with `brand.json`, the logo and the fonts. On Windows the folder `brand` beside the program, on Linux `/etc/crossdesk/brand`; both need administrator rights, so no other program can give the app a false name. In a phone app it is put in when the app is built. To try one on a computer, start the app with the environment variable `CROSSDESK_BRAND` set to the folder, for example `docs/brands/fennick`.
+- **Fonts in that folder** are called like the font: `Barlow.ttf` if one file has every weight, otherwise `Barlow-400.ttf` and `Barlow-600.ttf` (`.otf` works too). Without files the font must be installed on the computer.
+- **A mistake in the brand file** never stops the app: it starts with CrossDesk's own brand and writes the reason to its log.
 - **What a brand file cannot change:** what the system shows outside the app. The app's name, icon, installer, app ID, signing and update address need one build per company.
 - The symbol on the screens is a one-colour version of the current CrossDesk icon. The icon files of the apps are unchanged.
 
@@ -296,7 +306,7 @@ What every brand shares: section 2, the layout and the words.
 
 **A new screen:** first ask whether a row or a state of an existing page is enough. If not: add the state to the app (`.py` for how it looks, `.js` for its values), one line to `BOARDS` and its name to `PAGES` in `src/boards.py`, and its steps to `check/clicks.js`. Do computer, Android and iPhone together. If one is left out, say why in a comment beside the line in `BOARDS`.
 
-**A new kind of data:** first find where the app gets it, and add it to the table in section 5. If the app does not have it, draw it only when the owner asked for it, add it to "cannot do yet" in section 9, and tell the owner that the app has to learn it first.
+**A new kind of data:** first find where the app gets it, and add it to the table in section 5. If the app does not have it, draw it only when the owner asked for it, and tell the owner that the app has to learn it first.
 
 **Updating the canvas with Claude's artifact tools:** the slug is `49c0160a-48ec-4d2c-a56a-bda5c37a42ea`. Never create a second canvas. **On it now: version `1797944486-f4b5`, built from the sources in this commit.** Write the new version here each time and commit the sources in the same piece of work, so that the canvas and the last commit always show the same. To update it, get the current version with `get_artifact`, then call `publish_files` once with `mode: "patch"`, that `base_version`, and every changed file of `build/` as `project/<file name>`, `canvas.json` included. Files of removed screens go into `remove`. If it is refused because it "would undo recent changes": when the live version is still the one you sent last, those lines are your own, so send it again with `!` after the version. Otherwise somebody else changed the files: read them again and go back to step 2. To see the canvas as the owner does, use the `artifact-emulator` skill. The canvas stays private; only the owner shares it.
 
@@ -333,33 +343,30 @@ Signs of AI-made design. If you see one, redo it:
 - giant numbers without a reason, texts that praise the product, invented statistics
 - the same weight for everything, so nothing leads the eye
 
-## 9. Taking it into the apps
+## 9. The design in the apps
 
-Only when the owner asks for it. ADR-012 already decided how: the apps keep their native screens, and everything that is not layout lives in the core.
+ADR-012 and ADR-015 say how: every system keeps its native screens, and everything that is not layout lives once in the core. Look for the thing you want to change here:
 
-1. **Brand and colours first.** Move the rules of `src/brand.js` into the core: read the brand file, apply the defaults, work out the roles for light and dark. Test it with the same brands as `check/contrast.js`; both must give the same colours. The apps then only read roles. Today the colours are written in `apps/desktop/src/styles/app.css`, `ui/Theme.kt` and `UI/Theme.swift`, and the name "CrossDesk" is typed in more than 80 files.
-2. **Words** come from the core, as in section 4.
-3. **Screens**, one at a time, each finished on every platform: the list with Connected now, the pages, asking for permission, the session window, settings and activity, tray and notices, phones.
-4. Keep the rules of `.agent/instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt`: domain without I/O, permission checks on the host, no secrets in logs.
+| What | Design | Core | Desktop | Android, iOS |
+| --- | --- | --- | --- | --- |
+| Brand file and its defaults | `brandOf` in `src/brand.js` | `cdrp-presentation/src/brand.rs`, `logo.rs` | `src/look/` | the folder `look` or `Look` of the app |
+| Colour roles | `colorsOf` in `src/brand.js` | `roles.rs`, `color.rs` | CSS variables, set by `applyLook.ts` | the same folder |
+| Words, messages, notices, times | `src/words.js`, `src/parts.py`, `src/tray.js` | `words.rs`, `notes.rs`, `notices.rs`, `time.rs` | headings and buttons of one page only | the same |
+| Lists of people, devices, activity and files | `src/data.js` | `people.rs`, `devices.rs`, `activity.rs`, `transfers.rs` | `src/features/main` | one folder for each page |
+| Who can connect, settings, connecting | the `.js` file of the app | `crates/cdrp-app` | | |
+| Pages and sizes | `src/desktop.py`, `src/session.py`, `src/phone.py` | | `apps/desktop/src` | `apps/android`, `apps/ios` |
+| Tray and system notices | `src/tray.py` | `notices.rs` | `src-tauri/src/tray.rs`, `listeners.rs` | the lasting notice on Android |
 
-A component library may be used, but its look must come from the roles.
+To change something in the apps:
 
-What the screens show and the app cannot do yet:
+1. Change the design first (section 7), so that the owner can see it before it is built.
+2. **A colour rule:** change `src/brand.js` and `roles.rs` in the same way, then run `node docs/design/check/core_colors.js --write` and `cargo test -p cdrp-presentation`. The test compares both for the 1,206 brands of `check/contrast.js`.
+3. **Words, times, lists, rules:** change the core with a test. Then every app has it.
+4. **Layout:** change it on every system in the same piece of work, or say why one is left out.
+5. The desktop pages can be looked at without the app: `pnpm dev` in `apps/desktop` shows them in a browser with sample data that the real backend wrote. Compare them with the pictures of `check/render.js`. `docs/TESTING_STRATEGY.md` lists the other tests.
+6. Keep the rules of `.agent/instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt`: domain without I/O, permission checks on the host, no secrets in logs.
 
-| On the screen | Missing in the app |
-| --- | --- |
-| Everything in section 6 | There is no brand file |
-| Connecting to a **name** | `resolve_target` finds IDs and addresses only. If two devices have the same name, show both and let the person choose |
-| "since 09:14" | `HostSession` has no start time |
-| Columns of the activity page | A log entry is one sentence. The name, what was allowed, how and from where are needed as separate values |
-| "Cancel" while a file is sent | The core cannot stop a transfer |
-| "Update ready" in the list | The app looks for updates only when someone presses the button in Settings |
-| Tray: end one person's session, amber screen with a number | Today there is only "End all remote sessions" and one icon |
-| Calm start of a visit | Today the main window comes to the front each time someone connects |
-| Several people on one Android phone | It can show its screen to one at a time (`ScreenShareService`: `inUse`). The next one is told that it cannot share its screen |
-| "End session" in the phone's lasting notice | Today it has "Stop sharing", which also stops others from connecting |
-
-Already possible, needs only new screens: connected people on every page of the phone and during its session (today it even hides the phone's status bar then), typing the password while waiting (a new attempt with the password replaces the waiting one), minutes per day, visits of one device, quality on phones.
+One difference between the canvas and the apps, on purpose: asking for permission and the page of a connected person have a third entry, "Send and receive files", because the app has always had that right. It is not ticked by default.
 
 Not drawn, because the app cannot do it: a phone that sends a file to a visitor, being connected to an iPhone, a button inside a notice on a computer. "Connect before anyone signs in" exists only on Windows, so only Windows shows it.
 

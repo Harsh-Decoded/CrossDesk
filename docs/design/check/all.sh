@@ -14,7 +14,7 @@ together() {
   for pid in "${pids[@]}"; do wait "$pid" || problems=1; done
 }
 
-together "python3 check/rules.py" "node check/contrast.js" "node check/clicks.js" "node check/render.js"
+together "python3 check/rules.py" "node check/contrast.js" "node check/core_colors.js" "node check/clicks.js" "node check/render.js"
 together "node check/render.js --small" "node check/render.js --long"
 together "node check/render.js --brands"
 [ "$problems" -eq 0 ] && echo "All checks passed." || echo "There are problems, see above."

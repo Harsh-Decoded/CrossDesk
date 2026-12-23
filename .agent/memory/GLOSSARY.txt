@@ -1,7 +1,6 @@
 GLOSSARY
 
-Words used in code, documents and today's apps. The new design uses other words on its screens
-(docs/design/DESIGN.md section 4). Do not change today's apps for that until the owner asks.
+Words used in code and documents. The screens use other words: docs/design/DESIGN.md section 4.
 
 CDRP              CrossDesk Remote Protocol: our protobuf messages over QUIC. First called RXP.
 Host              The device that is seen and controlled.
@@ -19,6 +18,12 @@ Portal            The XDG desktop portal: how Wayland apps ask for screen and in
 Secure desktop    The Windows lock screen and UAC prompts, reached through the SYSTEM agent.
 SYSTEM agent      Helper of crossdesk-service that works on the secure desktop (ADR-011).
 Sign-in host      The host that runs on Windows while nobody is signed in (ADR-013).
-Viewing           The part of cdrp-ffi that keeps one connection at a time on phones.
+App, Overview     cdrp-app: one App per program. It gives the screens one Overview with everything
+                  they show.
+Brand             Name, logo, colours, corners, fonts and purpose of the company that gives out the
+                  app. Read from a folder (docs/design/DESIGN.md section 6).
+Colour role       What a colour is for ("lit", "live"), worked out from the brand.
+Note              The one message before or after a session ("Karim's PC did not answer").
+Notice            A message drawn by the system: a notification, or a line below a control.
 Rig               scripts/headless-gnome.sh: a real GNOME without a screen, for tests.
 Draft             A GitHub release that is built but not published.

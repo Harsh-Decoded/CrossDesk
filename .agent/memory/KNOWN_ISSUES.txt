@@ -12,6 +12,8 @@ KI-05 | Connecting before sign-in exists only on Windows. Signing in ends that s
 KI-06 | The Wayland portal is tested on GNOME only (headless GNOME 46 in CI, Ubuntu 24.04). | KDE Plasma may not work. | none | nobody
 KI-07 | A viewer that disappears without closing (app killed, network lost) keeps the host's prompt or GNOME dialog open until the 30 s QUIC idle timeout. | A stale question for up to 30 s. Expected behaviour. | Wait, or decline. | nobody
 KI-08 | X11 capture uses GetImage, without MIT-SHM. | Slower capture on X11. | Use Wayland. | nobody
+KI-12 | Phones write no log: neither phone app sets up a tracing subscriber, so "the reason is in the log" is true only on computers. | Problems on a phone cannot be looked up. | Repeat it with a computer on one side and read its log. | needs a logging design from the owner (standard 8.0)
+KI-13 | Two changes of the settings within a few milliseconds can overwrite each other (cdrp-app). | One of the two is lost; the screen then shows the old value. | Change it again. | nobody
 
 RELEASE AND CI
 KI-09 | Auto-update and build attestations do not work while the repository is private, and auto-update finds nothing until a release is published. Installers are not signed for Windows. | No updates; SmartScreen warns. | Publish, and keep the repository or another server public. | Q-003, CD-012
