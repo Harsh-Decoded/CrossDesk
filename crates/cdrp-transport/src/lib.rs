@@ -50,6 +50,8 @@ fn other(error: impl std::fmt::Display) -> TransportError {
 /// A UDP socket on all interfaces that accepts both IPv4 and IPv6. Windows makes IPv6
 /// sockets IPv6-only by default, so dual-stack is switched on explicitly. Falls back to
 /// IPv4 only on machines without IPv6.
+///
+/// Not when the port is taken: Windows would give the IPv4 half of it away a second time.
 fn all_interfaces_socket(port: u16) -> std::io::Result<UdpSocket> {
     let dual_stack = || -> std::io::Result<UdpSocket> {
         let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
@@ -57,7 +59,17 @@ fn all_interfaces_socket(port: u16) -> std::io::Result<UdpSocket> {
         socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
         Ok(socket.into())
     };
-    dual_stack().or_else(|_| UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], port))))
+    match dual_stack() {
+        Err(error) if is_taken(&error) => Err(error),
+        Err(_) => UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], port))),
+        socket => socket,
+    }
+}
+
+fn is_taken(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{AddrInUse, PermissionDenied};
+    // Windows says the second one when the other program wants the port for itself alone.
+    matches!(error.kind(), AddrInUse | PermissionDenied)
 }
 
 fn endpoint_on_all_interfaces(
