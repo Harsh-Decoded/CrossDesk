@@ -3,7 +3,7 @@
 use cdrp_domain::{DeviceInfo, MonitorInfo, Permission, PermissionSet, Platform};
 use serde::{Deserialize, Serialize};
 
-use crate::words::{KeyAction, key_actions, kind_of};
+use crate::words::{KeyAction, key_actions, kind_of, phone_buttons};
 
 /// What a connected person may do. Seeing the screen is always part of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -60,6 +60,8 @@ pub struct RemoteScreen {
     pub rights: Rights,
     /// For the menu "Keys", or "Phone".
     pub keys: Vec<KeyAction>,
+    /// Back, Home and Recent of a phone. Empty for a computer.
+    pub buttons: Vec<KeyAction>,
 }
 
 impl RemoteScreen {
@@ -84,6 +86,7 @@ impl RemoteScreen {
                 .collect(),
             rights: permissions.into(),
             keys: key_actions(host.platform, here),
+            buttons: phone_buttons(host.platform),
         }
     }
 }

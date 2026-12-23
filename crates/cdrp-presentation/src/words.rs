@@ -204,7 +204,7 @@ fn sentence(start: &str, words: &[&str]) -> String {
 
 // ---------------------------------------------------------------- during a session
 
-/// A key combination a person can send, or an action on a phone. `id` stays the same when the
+/// A key combination a person can send, or a button of a phone. `id` stays the same when the
 /// words change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct KeyAction {
@@ -212,41 +212,83 @@ pub struct KeyAction {
     pub label: String,
     /// "Ctrl Alt Del", or empty on a phone.
     pub keys: String,
+    /// The keys as evdev codes: pressed in this order, released the other way round.
+    pub codes: Vec<u16>,
 }
 
-const COPY_AND_PASTE: [[&str; 3]; 2] = [["copy", "Copy", "Ctrl C"], ["paste", "Paste", "Ctrl V"]];
-const COMPUTER_KEYS: [[&str; 3]; 8] = [
-    ["securityScreen", "Security screen", "Ctrl Alt Del"],
-    ["taskManager", "Task Manager", "Ctrl Shift Esc"],
-    ["switchWindows", "Switch windows", "Alt Tab"],
-    ["closeWindow", "Close window", "Alt F4"],
-    ["startMenu", "Start menu", "Win"],
-    ["showDesktop", "Show desktop", "Win D"],
-    ["lock", "Lock", "Win L"],
-    ["printScreen", "Print Screen", "PrtSc"],
+type KeyRow = (&'static str, &'static str, &'static str, &'static [u16]);
+
+const CTRL: u16 = 29;
+const SHIFT: u16 = 42;
+const ALT: u16 = 56;
+const WIN: u16 = 125;
+const PRINT_SCREEN: u16 = 99;
+
+const COPY_AND_PASTE: [KeyRow; 2] = [
+    ("copy", "Copy", "Ctrl C", &[CTRL, 46]),
+    ("paste", "Paste", "Ctrl V", &[CTRL, 47]),
 ];
-const PHONE_KEYS: [[&str; 3]; 4] = [
-    ["notifications", "Notifications", ""],
-    ["lockScreen", "Lock screen", ""],
-    ["screenshot", "Take a screenshot", ""],
-    ["powerMenu", "Power menu", ""],
+const COMPUTER_KEYS: [KeyRow; 8] = [
+    (
+        "securityScreen",
+        "Security screen",
+        "Ctrl Alt Del",
+        &[CTRL, ALT, 111],
+    ),
+    (
+        "taskManager",
+        "Task Manager",
+        "Ctrl Shift Esc",
+        &[CTRL, SHIFT, 1],
+    ),
+    ("switchWindows", "Switch windows", "Alt Tab", &[ALT, 15]),
+    ("closeWindow", "Close window", "Alt F4", &[ALT, 62]),
+    ("startMenu", "Start menu", "Win", &[WIN]),
+    ("showDesktop", "Show desktop", "Win D", &[WIN, 32]),
+    ("lock", "Lock", "Win L", &[WIN, 38]),
+    ("printScreen", "Print Screen", "PrtSc", &[PRINT_SCREEN]),
+];
+/// A phone turns these keys into actions of its system.
+const PHONE_KEYS: [KeyRow; 4] = [
+    ("notifications", "Notifications", "", &[444]),
+    ("lockScreen", "Lock screen", "", &[152]),
+    ("screenshot", "Take a screenshot", "", &[PRINT_SCREEN]),
+    ("powerMenu", "Power menu", "", &[116]),
+];
+const PHONE_BUTTONS: [KeyRow; 3] = [
+    ("back", "Back", "", &[158]),
+    ("home", "Home", "", &[172]),
+    ("recent", "Recent", "", &[580]),
 ];
 
 /// The keys to offer for a device of system `there`, on a device of system `here`.
 pub fn key_actions(there: Platform, here: Platform) -> Vec<KeyAction> {
-    let keys: Vec<[&str; 3]> = if kind_of(there) == "phone" {
-        PHONE_KEYS.to_vec()
+    if kind_of(there) == "phone" {
+        key_list(&PHONE_KEYS)
     } else if kind_of(here) == "phone" {
         // A phone has no keyboard to press these with.
-        COPY_AND_PASTE.into_iter().chain(COMPUTER_KEYS).collect()
+        [key_list(&COPY_AND_PASTE), key_list(&COMPUTER_KEYS)].concat()
     } else {
-        COMPUTER_KEYS.to_vec()
-    };
-    keys.into_iter()
-        .map(|[id, label, keys]| KeyAction {
-            id: id.to_owned(),
-            label: label.to_owned(),
-            keys: keys.to_owned(),
+        key_list(&COMPUTER_KEYS)
+    }
+}
+
+/// The buttons that are always there for a device of system `there`. A computer has none.
+pub fn phone_buttons(there: Platform) -> Vec<KeyAction> {
+    if kind_of(there) == "phone" {
+        key_list(&PHONE_BUTTONS)
+    } else {
+        Vec::new()
+    }
+}
+
+fn key_list(rows: &[KeyRow]) -> Vec<KeyAction> {
+    rows.iter()
+        .map(|(id, label, keys, codes)| KeyAction {
+            id: (*id).to_owned(),
+            label: (*label).to_owned(),
+            keys: (*keys).to_owned(),
+            codes: codes.to_vec(),
         })
         .collect()
 }
@@ -450,5 +492,7 @@ mod tests {
         assert_eq!(first(Platform::Windows, Platform::Android), "Copy");
         assert_eq!(first(Platform::Windows, Platform::Linux), "Security screen");
         assert_eq!(first(Platform::Android, Platform::Linux), "Notifications");
+        assert_eq!(phone_buttons(Platform::Android).len(), 3);
+        assert!(phone_buttons(Platform::Windows).is_empty());
     }
 }

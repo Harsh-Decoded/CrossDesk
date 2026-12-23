@@ -59,7 +59,7 @@ fn default_device_name() -> String {
         .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
         .map(|name| name.trim().to_owned())
         .filter(|name| DeviceName::new(name).is_ok())
-        .unwrap_or_else(|| "CrossDesk device".to_owned())
+        .unwrap_or_else(|| "Unnamed device".to_owned())
 }
 
 impl AppSettings {

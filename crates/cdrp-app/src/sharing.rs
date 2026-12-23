@@ -10,7 +10,7 @@ use cdrp_application::ports::{
 };
 use cdrp_discovery::Advertisement;
 use cdrp_domain::{DeviceName, PermissionSet, Platform, SessionId};
-use cdrp_presentation::{Ask, Notice, Person, Presenter, Rights, Side};
+use cdrp_presentation::{Ask, Notice, People, Person, Presenter, Rights, Side};
 use cdrp_transport::QuicListener;
 use serde::Deserialize;
 use tokio::sync::oneshot;
@@ -215,6 +215,10 @@ impl App {
 
     pub(crate) fn sessions(&self) -> Vec<ActiveSessionInfo> {
         self.host().map(|host| host.sessions()).unwrap_or_default()
+    }
+
+    pub fn people(&self) -> People {
+        self.presenter.people(&self.sessions())
     }
 
     /// The question that waits for an answer.

@@ -1,4 +1,5 @@
-//! Asks the desktop (Explorer, GNOME, …) to open something in another program.
+//! The desktop around the app (Explorer, GNOME, …): opening something in another program, and how
+//! the bar with the tray icons looks.
 
 use std::io;
 use std::path::Path;
@@ -72,6 +73,53 @@ fn start(mut command: Command) -> io::Result<()> {
     // Without waiting for it, the program would stay in the process list after it ended.
     std::thread::spawn(move || program.wait());
     Ok(())
+}
+
+/// The bar that the tray icons stand on. An icon in one colour must stand out from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taskbar {
+    Light,
+    Dark,
+    Unknown,
+}
+
+/// Can change at any time, so ask again now and then.
+#[cfg(target_os = "windows")]
+pub fn taskbar() -> Taskbar {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+
+    let mut is_light: u32 = 0;
+    let mut bytes = u32::BITS / 8;
+    // SAFETY: both pointers are valid for the whole call, and `bytes` is the size of `is_light`.
+    #[allow(unsafe_code)]
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("SystemUsesLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut is_light).cast()),
+            Some(&raw mut bytes),
+        )
+    };
+    match (read.is_ok(), is_light) {
+        (false, _) => Taskbar::Unknown,
+        (true, 0) => Taskbar::Dark,
+        (true, _) => Taskbar::Light,
+    }
+}
+
+/// The top bar of GNOME is always dark. Other desktops do not say.
+#[cfg(not(target_os = "windows"))]
+pub fn taskbar() -> Taskbar {
+    let is_gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| name.contains("GNOME"));
+    if is_gnome {
+        Taskbar::Dark
+    } else {
+        Taskbar::Unknown
+    }
 }
 
 #[cfg(test)]

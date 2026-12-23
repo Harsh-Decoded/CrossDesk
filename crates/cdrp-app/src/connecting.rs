@@ -8,7 +8,7 @@ use cdrp_application::ports::{VideoSink, ViewerEvent, ViewerObserver};
 use cdrp_application::viewer::{
     ConnectError, ConnectRequest, ViewerCredentials, ViewerOutputs, ViewerSession,
 };
-use cdrp_domain::{CloseReason, DeviceFingerprint, PermissionSet};
+use cdrp_domain::{CloseReason, DeviceFingerprint, PermissionSet, SessionId};
 use cdrp_presentation::{Note, NoteKind, Presenter, RemoteScreen, Rights, Side, Target};
 use cdrp_storage::SavedHost;
 use cdrp_transport::resolve_address;
@@ -191,8 +191,8 @@ struct Reporter {
     cancel: CancellationToken,
     /// What the other device is called: first by this one, then by itself.
     device: Mutex<String>,
-    /// When the session started.
-    started: Mutex<Option<Instant>>,
+    /// Which session it became, and when.
+    started: Mutex<Option<(SessionId, Instant)>>,
 }
 
 impl Reporter {
@@ -203,12 +203,15 @@ impl Reporter {
         }
     }
 
-    fn end_note(&self, reason: CloseReason) -> Note {
+    fn end(&self, reason: CloseReason) -> Note {
         let started = self.started.lock().ok().and_then(|started| *started);
+        if let Some((session, _)) = started {
+            self.files.forget_session(session);
+        }
         self.presenter.note(
             NoteKind::of_end(reason),
             &self.device(),
-            started.map(|started| started.elapsed().as_secs()),
+            started.map(|(_, since)| since.elapsed().as_secs()),
         )
     }
 }
@@ -224,11 +227,13 @@ impl VideoSink for Reporter {
 impl ViewerObserver for Reporter {
     fn on_viewer_event(&self, event: ViewerEvent) {
         let news = match event {
-            ViewerEvent::Connected { host, .. } => {
+            ViewerEvent::Connected {
+                session_id, host, ..
+            } => {
                 if let (Ok(mut device), Ok(mut started)) = (self.device.lock(), self.started.lock())
                 {
                     *device = host.name.to_string();
-                    *started = Some(Instant::now());
+                    *started = Some((session_id, Instant::now()));
                 }
                 return;
             }
@@ -240,7 +245,7 @@ impl ViewerObserver for Reporter {
                 SessionNews::Rights(permissions.into())
             }
             ViewerEvent::ClipboardReceived => SessionNews::ClipboardReceived,
-            ViewerEvent::Disconnected { reason } => SessionNews::Ended(self.end_note(reason)),
+            ViewerEvent::Disconnected { reason } => SessionNews::Ended(self.end(reason)),
         };
         if !self.cancel.is_cancelled() {
             self.screen.on_news(news);

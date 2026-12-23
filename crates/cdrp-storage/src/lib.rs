@@ -33,12 +33,12 @@ impl AppPaths {
     /// Standard per-user folders for the current OS. Received files go into a folder with the
     /// name of the app.
     pub fn for_current_user(app_name: &str) -> Option<Self> {
-        let project = directories::ProjectDirs::from("com", "CrossDesk", "CrossDesk")?;
+        let data_dir = data_folder()?;
         let downloads = directories::UserDirs::new()
             .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
-            .unwrap_or_else(|| project.data_dir().join("Downloads"));
+            .unwrap_or_else(|| data_dir.join("Downloads"));
         Some(Self {
-            data_dir: project.data_dir().to_path_buf(),
+            data_dir,
             default_downloads: downloads.join(folder_name(app_name)),
         })
     }
@@ -70,6 +70,13 @@ impl AppPaths {
     pub fn audit_log_file(&self) -> PathBuf {
         self.data_dir.join("audit.log")
     }
+}
+
+/// The data folder of the account this program runs as. It is the same for every brand, so
+/// a new brand finds the devices and settings that are already there.
+pub fn data_folder() -> Option<PathBuf> {
+    let project = directories::ProjectDirs::from("com", "CrossDesk", "CrossDesk")?;
+    Some(project.data_dir().to_path_buf())
 }
 
 /// The name of a company as a folder name that every system accepts.

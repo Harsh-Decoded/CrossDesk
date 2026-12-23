@@ -24,7 +24,7 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub use agent_protocol::SignInFiles;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
-pub use desktop_shell::{open_web_page, show_in_folder};
+pub use desktop_shell::{Taskbar, open_web_page, show_in_folder, taskbar};
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub use system_clock::SystemClock;
 #[cfg(target_os = "windows")]
