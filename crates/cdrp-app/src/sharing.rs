@@ -107,6 +107,7 @@ impl App {
 
     /// Lets others connect again, if that was chosen before the app was closed.
     pub fn resume_sharing(&self) {
+        let changing = self.changing();
         let settings = self.settings();
         if !settings.hosting_enabled || self.host().is_none() || self.is_reachable() {
             return;
@@ -115,6 +116,7 @@ impl App {
             Ok(door) => self.open_door(door),
             Err(_) => self.show_problem(self.presenter.port_taken_notice(settings.port)),
         }
+        drop(changing);
         self.listener.changed();
     }
 

@@ -162,6 +162,7 @@ fn desktop_viewer_cancelling_closes_the_phones_question() {
         presenter: Arc::new(presenter),
         clipboard: None,
         device_name: Some("Desktop".to_owned()),
+        sign_in_service: None,
         listener: host.told.clone(),
         runtime: runtime.handle().clone(),
     })

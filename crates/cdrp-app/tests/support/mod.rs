@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use cdrp_app::{
     Answer, App, AppConfig, AppListener, CancellationToken, Change, ConnectFailure, Connected,
-    HostPorts, HostScreen, Overview, SessionNews, SessionScreen,
+    HostPorts, HostScreen, Overview, SessionNews, SessionScreen, SignInService,
 };
 use cdrp_application::ports::{
     InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
@@ -137,13 +137,23 @@ impl Device {
     }
 
     pub fn with_brand(name: &str, brand: Brand) -> Self {
-        let folder = tempfile::tempdir().unwrap();
+        Self::in_folder(tempfile::tempdir().unwrap(), name, brand, None)
+    }
+
+    /// `folder` can already hold files of an earlier version.
+    pub fn in_folder(
+        folder: TempDir,
+        name: &str,
+        brand: Brand,
+        sign_in_service: Option<Arc<dyn SignInService>>,
+    ) -> Self {
         let told = Arc::new(Told::default());
         let app = App::open(AppConfig {
             paths: AppPaths::in_folder(folder.path()),
             presenter: Arc::new(Presenter::new(brand, Platform::Linux, Arc::new(FixedClock))),
             clipboard: None,
             device_name: Some(name.to_owned()),
+            sign_in_service,
             listener: told.clone(),
             runtime: tokio::runtime::Handle::current(),
         })

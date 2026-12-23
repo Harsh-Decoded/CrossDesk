@@ -64,6 +64,7 @@ impl CrossDeskCore {
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
             device_name: Some(device_name),
+            sign_in_service: None,
             listener: Arc::new(ForeignListener {
                 listener,
                 core: runtime.handle().clone(),

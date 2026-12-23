@@ -35,9 +35,12 @@ A brand is a folder with `brand.json`, a logo and fonts. The apps read it only f
 | --- | --- |
 | Windows | `brand` beside the program |
 | Linux | `/etc/crossdesk/brand` |
-| Android, iOS | inside the app, put there when it is built |
+| Android | inside the app, from `apps/android/app/src/main/assets/brand` when it is built |
+| iOS | inside the app, from `apps/ios/Brand` when it is built |
 
 The environment variable `CROSSDESK_BRAND` names another folder, to try a brand on a computer. A brand file with a mistake is not used: the app starts with CrossDesk's own brand and writes the reason to the log.
+
+Connecting before anyone signs in to Windows (ADR-013) follows the same rule. Until now the desktop app had to remember to send its files to the service. Now `App` does it after every change that matters. It notes in the settings that the service has copies (`sign_in_copies`), has them deleted as soon as nobody may come in this way any more, and tries again after the next change and at the next start if the service did not answer. The switch now needs a password, as in the design: settings of 1.3.2 that have it without one are switched off.
 
 ## Consequences
 

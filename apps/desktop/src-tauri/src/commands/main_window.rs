@@ -11,7 +11,6 @@ use zeroize::Zeroizing;
 
 use crate::error::{CommandError, CommandResult};
 use crate::network::reachable_addresses;
-use crate::sign_in_access;
 use crate::state::AppState;
 use crate::updates::Updates;
 
@@ -82,9 +81,7 @@ pub fn forget_device(state: State<'_, AppState>, device_id: String) -> CommandRe
 /// The device is asked for again from now on.
 #[tauri::command]
 pub fn make_ask(state: State<'_, AppState>, device_id: String) -> CommandResult<()> {
-    state.app.make_ask(&device_id)?;
-    sign_in_access::refresh(&state.app);
-    Ok(())
+    Ok(state.app.make_ask(&device_id)?)
 }
 
 // ---------------------------------------------------------------- people who connect
@@ -145,15 +142,11 @@ pub async fn set_access(
     password: Option<NewPassword>,
 ) -> CommandResult<()> {
     // Making a password hard to guess takes a while.
-    let work = move || {
-        let state = app.state::<AppState>();
-        state.app.set_access(access, password)?;
-        sign_in_access::refresh(&state.app);
-        Ok(())
-    };
+    let work = move || app.state::<AppState>().app.set_access(access, password);
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|error| CommandError::failed("This could not be saved. Try again.", error))?
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -163,16 +156,13 @@ pub async fn change_setting(
     change: Change,
 ) -> CommandResult<()> {
     match &change {
-        Change::SignInAccess(on) => return sign_in_access::switch(&state.app, *on),
         Change::StartAtSignIn(on) => start_at_sign_in(&app, *on)?,
         Change::Theme(theme) => {
             let _ = app.emit(EVENT_THEME, theme);
         }
         _ => {}
     }
-    state.app.change(change)?;
-    sign_in_access::refresh(&state.app);
-    Ok(())
+    Ok(state.app.change(change)?)
 }
 
 fn start_at_sign_in(app: &AppHandle, on: bool) -> CommandResult<()> {

@@ -11,7 +11,7 @@ use cdrp_storage::AppPaths;
 use tauri::{AppHandle, Manager};
 
 use crate::listeners::{Changes, UiHostScreen, UiListener};
-use crate::sign_in_access;
+use crate::sign_in_service::sign_in_service;
 use crate::windows::SessionWindows;
 
 /// Set to `1` to share a synthetic test pattern instead of the real screen.
@@ -51,6 +51,7 @@ impl AppState {
             presenter,
             clipboard: platform.clipboard,
             device_name: None,
+            sign_in_service: sign_in_service(),
             listener: Arc::new(UiListener::new(handle.clone(), changes)),
             runtime: tauri::async_runtime::handle().inner().clone(),
         })
@@ -67,8 +68,6 @@ impl AppState {
             });
             app.resume_sharing();
         }
-        // Settings or devices may have changed while the service did not answer.
-        sign_in_access::refresh(&app);
         app.browse();
         Ok(Self {
             app,

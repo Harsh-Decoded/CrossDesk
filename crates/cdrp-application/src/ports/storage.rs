@@ -116,6 +116,8 @@ pub enum ChangedSetting {
     Clipboard,
     Files,
     DeviceName,
+    /// Windows: others can also connect before anyone signs in (ADR-013).
+    SignInAccess,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

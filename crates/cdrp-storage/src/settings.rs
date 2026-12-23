@@ -28,8 +28,11 @@ pub struct AppSettings {
     pub download_folder: Option<PathBuf>,
     pub launch_at_startup: bool,
     /// Windows: people with the password, and trusted devices, may also connect while
-    /// nobody is signed in (ADR-013).
+    /// nobody is signed in (ADR-013). Only together with a password.
     pub sign_in_access: bool,
+    /// The service that shares the sign-in screen has copies of this device's files. It lets
+    /// people in with them until it is told to delete them.
+    pub sign_in_copies: bool,
     pub theme: Theme,
 }
 
@@ -47,6 +50,7 @@ impl Default for AppSettings {
             download_folder: None,
             launch_at_startup: false,
             sign_in_access: false,
+            sign_in_copies: false,
             theme: Theme::default(),
         }
     }
@@ -108,7 +112,11 @@ impl SettingsStore {
     }
 
     pub fn load(&self) -> Result<AppSettings, StorageError> {
-        Ok(read_json(&self.path)?.unwrap_or_default())
+        let mut settings: AppSettings = read_json(&self.path)?.unwrap_or_default();
+        // Before 1.4.0 nobody noted the copies, and there did not have to be a password.
+        settings.sign_in_copies |= settings.sign_in_access;
+        settings.sign_in_access &= settings.unattended_password.is_some();
+        Ok(settings)
     }
 
     pub fn save(&self, settings: &AppSettings) -> Result<(), StorageError> {
@@ -158,6 +166,25 @@ mod tests {
         settings.set_access(Access::Ask);
         assert_eq!(settings.access(true), Access::Ask);
         assert!(settings.unattended_password.is_none() && !settings.sign_in_access);
+    }
+
+    #[test]
+    fn access_before_sign_in_needs_a_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path().join("settings.json"));
+        let mut settings = AppSettings {
+            sign_in_access: true,
+            ..AppSettings::default()
+        };
+        store.save(&settings).unwrap();
+        let loaded = store.load().unwrap();
+        assert!(!loaded.sign_in_access, "1.3.2 allowed this");
+        assert!(loaded.sign_in_copies, "the service still has to be told");
+
+        settings.unattended_password = Some(PasswordVerifier::create("long enough pw").unwrap());
+        store.save(&settings).unwrap();
+        let loaded = store.load().unwrap();
+        assert!(loaded.sign_in_access && loaded.sign_in_copies);
     }
 
     #[test]

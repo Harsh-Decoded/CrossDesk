@@ -13,6 +13,7 @@ mod known_devices;
 mod overview;
 mod settings;
 mod sharing;
+mod sign_in;
 
 use std::sync::{Arc, Mutex};
 
@@ -37,6 +38,7 @@ pub use keys::press_keys;
 pub use overview::{AccessState, Overview, SettingsState, ThisDevice};
 pub use settings::{Change, NewPassword};
 pub use sharing::{Answer, HostPorts, HostScreen};
+pub use sign_in::SignInService;
 
 use downloads::Downloads;
 use files::Files;
@@ -58,6 +60,8 @@ pub struct AppConfig {
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
     /// The name of this device where the system decides it, as on a phone. It wins every time.
     pub device_name: Option<String>,
+    /// Windows: the service that lets people in before anyone signs in.
+    pub sign_in_service: Option<Arc<dyn SignInService>>,
     pub listener: Arc<dyn AppListener>,
     /// The runtime that connections and transfers run on.
     pub runtime: Handle,
@@ -78,6 +82,9 @@ pub struct App {
     runtime: Handle,
     settings_store: SettingsStore,
     settings: Mutex<AppSettings>,
+    /// See [`Self::changing`].
+    changing: Mutex<()>,
+    sign_in_service: Option<Arc<dyn SignInService>>,
     identity: DeviceIdentity,
     clipboard: Option<Arc<dyn ClipboardPort>>,
     downloads: Arc<Downloads>,
@@ -108,6 +115,7 @@ impl App {
             presenter,
             clipboard,
             device_name,
+            sign_in_service,
             listener,
             runtime,
         } = config;
@@ -141,11 +149,13 @@ impl App {
         let discovery = LanDiscovery::new()
             .inspect_err(|error| tracing::warn!(%error, "devices on the network cannot be found"))
             .ok();
-        Ok(Self {
+        let app = Self {
             audit: Arc::new(JsonlAuditLog::new(paths.audit_log_file())),
             nearby: Arc::new(Nearby::new(identity.fingerprint())),
             trust: Arc::new(trust),
             settings: Mutex::new(settings),
+            changing: Mutex::default(),
+            sign_in_service,
             host: Mutex::new(None),
             door: Mutex::default(),
             files: Arc::new(Files::new(Arc::clone(&presenter), Arc::clone(&listener))),
@@ -160,7 +170,10 @@ impl App {
             saved,
             viewer,
             discovery,
-        })
+        };
+        // Something may have changed while the service did not answer.
+        app.refresh_sign_in_service();
+        Ok(app)
     }
 
     pub fn presenter(&self) -> &Presenter {

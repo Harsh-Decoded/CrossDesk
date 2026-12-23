@@ -8,7 +8,7 @@ mod network;
 #[cfg(test)]
 mod samples;
 mod session_view;
-mod sign_in_access;
+mod sign_in_service;
 mod start;
 mod state;
 mod tray;

@@ -301,6 +301,7 @@ fn setting_name(setting: ChangedSetting) -> String {
         ChangedSetting::Clipboard => "Share the clipboard",
         ChangedSetting::Files => "Send and receive files",
         ChangedSetting::DeviceName => "Name shown to others",
+        ChangedSetting::SignInAccess => "Connect before anyone signs in",
     }
     .to_owned()
 }

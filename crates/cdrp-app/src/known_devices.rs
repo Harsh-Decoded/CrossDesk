@@ -148,8 +148,11 @@ impl App {
                 });
             }
         }
+        let changing = self.changing();
+        let told = self.use_at_sign_in();
+        drop(changing);
         self.listener.changed();
-        Ok(())
+        told
     }
 }
 

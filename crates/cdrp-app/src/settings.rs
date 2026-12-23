@@ -1,6 +1,7 @@
 //! Changing a setting: check it, keep it, use it at once, and write it into the activity log.
 
 use std::path::PathBuf;
+use std::sync::{MutexGuard, PoisonError};
 
 use cdrp_application::ports::{AuditEvent, AuditLog, ChangedSetting};
 use cdrp_domain::{DeviceName, PermissionSet};
@@ -15,6 +16,7 @@ use crate::App;
 use crate::error::{AppError, AppResult};
 
 pub(crate) const NOT_SAVED: &str = "This could not be saved. Try again.";
+pub(crate) const CHOOSE_PASSWORD: &str = "Choose a password first.";
 const FIRST_PORT: u16 = 1024;
 
 /// One setting and its new value.
@@ -50,8 +52,22 @@ impl std::fmt::Debug for NewPassword {
 }
 
 impl App {
+    /// Hold this from reading the settings until the new ones are saved. Otherwise two changes at
+    /// the same time undo each other.
+    pub(crate) fn changing(&self) -> MutexGuard<'_, ()> {
+        self.changing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Changes one setting. It works at once.
     pub fn change(&self, change: Change) -> AppResult<()> {
+        let changing = self.changing();
+        self.change_one(change)?;
+        drop(changing);
+        self.listener.changed();
+        Ok(())
+    }
+
+    fn change_one(&self, change: Change) -> AppResult<()> {
         let mut settings = self.settings();
         match change {
             Change::DeviceName(name) => settings.device_name = checked_name(&name)?,
@@ -61,7 +77,7 @@ impl App {
             Change::Port(port) => settings.port = checked_port(&port)?,
             Change::Theme(theme) => settings.theme = theme,
             Change::StartAtSignIn(on) => settings.launch_at_startup = on,
-            Change::SignInAccess(on) => settings.sign_in_access = on,
+            Change::SignInAccess(on) => return self.change_sign_in_access(on),
         }
         let other_port = settings.port != self.settings().port;
         let new_door = if other_port && settings.hosting_enabled && self.host().is_some() {
@@ -69,7 +85,9 @@ impl App {
         } else {
             None
         };
-        self.keep(settings, new_door)
+        self.keep(settings, new_door)?;
+        self.refresh_sign_in_service();
+        Ok(())
     }
 
     /// Chooses who can connect. Slow with a new password, on purpose: making a password hard to
@@ -78,14 +96,26 @@ impl App {
     /// This screen must be ready to be shared first, see [`App::share_with`].
     pub fn set_access(&self, access: Access, new: Option<NewPassword>) -> AppResult<()> {
         let new = new.map(checked_password).transpose()?;
-        // Read after the slow part, or a setting that was changed meanwhile would go back.
+        // After the slow part, so that other settings can be changed meanwhile.
+        let changing = self.changing();
+        let kept = self.keep_access(access, new);
+        drop(changing);
+        self.listener.changed();
+        kept
+    }
+
+    fn keep_access(
+        &self,
+        access: Access,
+        new: Option<(PasswordVerifier, Rights)>,
+    ) -> AppResult<()> {
         let mut settings = self.settings();
         if let Some((password, rights)) = new {
             settings.unattended_password = Some(password);
             settings.unattended_permissions = PermissionSet::from(rights);
         }
         if access.needs_password() && settings.unattended_password.is_none() {
-            return Err(AppError::invalid("Choose a password first."));
+            return Err(AppError::invalid(CHOOSE_PASSWORD));
         }
         settings.set_access(access);
         let new_door = if access.hosting() && !self.is_reachable() {
@@ -93,19 +123,25 @@ impl App {
         } else {
             None
         };
-        self.keep(settings, new_door)
+        self.keep(settings, new_door)?;
+        self.use_at_sign_in()
     }
 
-    /// Saves new settings and uses them. If they cannot be saved, the old ones stay.
-    fn keep(&self, new: AppSettings, new_door: Option<QuicListener>) -> AppResult<()> {
-        let choice_before = self.access();
+    /// Saves new settings and returns the ones before. If they cannot be saved, the old ones stay.
+    pub(crate) fn save(&self, new: AppSettings) -> AppResult<AppSettings> {
         self.settings_store
             .save(&new)
             .map_err(|error| AppError::failed(NOT_SAVED, error))?;
-        let old = match self.settings.lock() {
-            Ok(mut settings) => std::mem::replace(&mut *settings, new.clone()),
-            Err(_) => return Err(AppError::invalid(NOT_SAVED)),
-        };
+        match self.settings.lock() {
+            Ok(mut settings) => Ok(std::mem::replace(&mut *settings, new)),
+            Err(_) => Err(AppError::invalid(NOT_SAVED)),
+        }
+    }
+
+    /// Saves new settings, uses them, and writes into the activity log what is different.
+    fn keep(&self, new: AppSettings, new_door: Option<QuicListener>) -> AppResult<()> {
+        let choice_before = self.access();
+        let old = self.save(new.clone())?;
 
         if let Some(host) = self.host() {
             host.update_policy(new.host_policy());
@@ -130,10 +166,12 @@ impl App {
         if choice_before != self.access() && !changes.contains(&ChangedSetting::Access) {
             changes.push(ChangedSetting::Access);
         }
+        if old.sign_in_access != new.sign_in_access {
+            changes.push(ChangedSetting::SignInAccess);
+        }
         for setting in changes {
             self.audit.record(AuditEvent::SettingsChanged { setting });
         }
-        self.listener.changed();
         Ok(())
     }
 
