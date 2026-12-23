@@ -129,7 +129,7 @@ impl VideoSource for FakeSource {
     }
     fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
         if let Some((pointers, viewer)) = &self.pointers {
-            pointers.shown.lock().unwrap()[*viewer] = shown;
+            *pointers.shown.lock().unwrap().get_mut(*viewer).unwrap() = shown;
             pointers.changes.fetch_add(1, Ordering::SeqCst);
         }
         Ok(())
