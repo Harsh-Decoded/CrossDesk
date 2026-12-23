@@ -51,7 +51,7 @@ pub trait ScreenCapture: Send {
         false
     }
     /// Draws the mouse pointer into the images, as at the start, or leaves it out. This stays so
-    /// when another monitor is chosen. An error means that there will be no more images.
+    /// when another monitor is chosen. After an error, the images go on as before.
     fn show_pointer(&mut self, _shown: bool) -> Result<(), MediaError> {
         Ok(())
     }

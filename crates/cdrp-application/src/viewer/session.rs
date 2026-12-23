@@ -216,6 +216,12 @@ impl ViewerSession {
         }
     }
 
+    /// What was chosen last with [`Self::show_pointer`].
+    pub fn shows_pointer(&self) -> bool {
+        let chosen = self.shared.pointer_tx.as_ref();
+        chosen.is_none_or(|pointer| *pointer.borrow())
+    }
+
     pub fn set_clipboard_sync(&self, enabled: bool) {
         if let Some(sync) = &self.shared.clipboard {
             sync.switch(enabled);

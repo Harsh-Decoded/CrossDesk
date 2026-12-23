@@ -78,7 +78,6 @@ class FakeCore(
         session: RemoteSession,
         shown: Boolean,
     ) {
-        problem?.let { throw FfiException.Failed(it) }
         calls += "pointer $shown"
     }
 

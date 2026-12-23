@@ -219,8 +219,9 @@ async fn a_hidden_mouse_pointer_stays_hidden_in_later_sessions() {
     let (first, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
     let first = first.unwrap();
     assert_eq!(first.remote.shows_pointer, Some(true));
-    laptop.app.show_pointer(&first.session, false).unwrap();
+    laptop.app.show_pointer(&first.session, false);
     eventually(|| !is_shown()).await;
+    eventually(|| !laptop.app.settings().show_other_pointer).await;
     first.session.disconnect();
 
     let laptop = Device::in_folder(laptop.folder, "Ana's laptop", Brand::default(), None);
@@ -228,8 +229,27 @@ async fn a_hidden_mouse_pointer_stays_hidden_in_later_sessions() {
     let second = second.unwrap();
     assert_eq!(second.remote.shows_pointer, Some(false));
     eventually(|| !is_shown()).await;
-    laptop.app.show_pointer(&second.session, true).unwrap();
+    laptop.app.show_pointer(&second.session, true);
     eventually(is_shown).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_of_several_quick_choices_about_the_pointer_is_remembered() {
+    let desk = Device::new("Front desk PC");
+    desk.app
+        .set_access(Access::OnlyPassword, password())
+        .unwrap();
+    let laptop = Device::new("Ana's laptop");
+    let (connected, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let session = connected.unwrap().session;
+    for round in 0..31 {
+        laptop.app.show_pointer(&session, round % 2 == 1);
+    }
+    laptop.app.change(Change::ShareClipboard(false)).unwrap();
+    // Longer than it takes to save them all.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let settings = laptop.app.settings();
+    assert!(!settings.show_other_pointer && !settings.clipboard_enabled);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -76,7 +76,7 @@ class LiveSession(
     /** Later sessions start like that, too. */
     fun showPointer(shown: Boolean) {
         _tools.update { it.copy(showsPointer = shown) }
-        quietly { core.showPointer(session, shown) }
+        core.showPointer(session, shown)
     }
 
     /** The person there changed what may be done. */
@@ -86,12 +86,10 @@ class LiveSession(
 
     fun end() = session.end()
 
-    /**
-     * What cannot be sent or saved is lost. If the session is over, its page says so in a moment.
-     */
-    private fun quietly(action: () -> Unit) {
+    /** A key that cannot be sent is lost. If the session is over, its page says so in a moment. */
+    private fun quietly(send: () -> Unit) {
         try {
-            action()
+            send()
         } catch (_: FfiException) {
             return
         }

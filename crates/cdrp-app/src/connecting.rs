@@ -18,7 +18,6 @@ use serde::Serialize;
 use zeroize::Zeroizing;
 
 use crate::App;
-use crate::error::AppResult;
 use crate::files::Files;
 
 /// What happens in a session, for the window or page that shows it.
@@ -141,15 +140,22 @@ impl App {
     }
 
     /// Shows the mouse pointer of the other computer in this session, or hides it. Later sessions
-    /// start with the same choice.
-    pub fn show_pointer(&self, session: &ViewerSession, shown: bool) -> AppResult<()> {
+    /// start with the same choice. Never waits: it is saved in the background.
+    pub fn show_pointer(&self, session: &ViewerSession, shown: bool) {
         session.show_pointer(shown);
-        let _changing = self.changing();
-        self.save(AppSettings {
-            show_other_pointer: shown,
-            ..self.settings()
-        })?;
-        Ok(())
+        let settings = Arc::clone(&self.settings);
+        let session = session.clone();
+        self.runtime.spawn_blocking(move || {
+            let _changing = settings.changing();
+            let saved = settings.save(AppSettings {
+                // Not `shown`, because a later choice can be saved before this one.
+                show_other_pointer: session.shows_pointer(),
+                ..settings.now()
+            });
+            if let Err(error) = saved {
+                tracing::warn!(%error, "the choice of the mouse pointer is not remembered");
+            }
+        });
     }
 
     /// The address to connect to.

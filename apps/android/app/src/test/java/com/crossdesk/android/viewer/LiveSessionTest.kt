@@ -46,15 +46,6 @@ class LiveSessionTest {
     }
 
     @Test
-    fun aChoiceThatCannotBeSavedStillCountsNow() {
-        core.problem = "The disk is full."
-
-        live.showPointer(false)
-
-        assertEquals(false, live.tools.value.showsPointer)
-    }
-
-    @Test
     fun theModeIsKeptForTheNextSession() {
         live.swapMode()
         assertEquals(InputMode.TOUCH, live.input.state.value.mode)

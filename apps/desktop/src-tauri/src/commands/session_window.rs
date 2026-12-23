@@ -207,7 +207,8 @@ pub fn show_pointer(
     shown: bool,
 ) -> CommandResult<()> {
     let session = session(&window, &state)?;
-    Ok(state.app.show_pointer(&session, shown)?)
+    state.app.show_pointer(&session, shown);
+    Ok(())
 }
 
 /// A picture was lost or could not be drawn: ask for a complete one.

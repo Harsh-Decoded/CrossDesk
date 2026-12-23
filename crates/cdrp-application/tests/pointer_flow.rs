@@ -95,3 +95,20 @@ async fn the_pointer_comes_back_when_the_right_to_control_is_taken_away() {
     allow(PermissionSet::all());
     eventually(|| pointers.shown() == [false]).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pointer_that_cannot_be_hidden_stays_and_the_session_goes_on() {
+    let (mut host, pointers) = host_with_a_pointer(PermissionSet::all());
+    let (session, _) = visit(&mut host).await;
+    pointers.stuck.store(true, Ordering::SeqCst);
+    session.show_pointer(false);
+    tokio::time::sleep(A_MOMENT).await;
+    assert_eq!(pointers.shown(), [true]);
+    assert!(session.is_active());
+
+    pointers.stuck.store(false, Ordering::SeqCst);
+    session.show_pointer(true);
+    eventually(|| pointers.changes.load(Ordering::SeqCst) == 1).await;
+    session.show_pointer(false);
+    eventually(|| pointers.shown() == [false]).await;
+}

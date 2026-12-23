@@ -414,7 +414,11 @@ fn capture_loop(
                     source.update_settings(settings)?;
                 }
                 Ok(VideoCommand::SelectMonitor(id)) => source.start(id, settings)?,
-                Ok(VideoCommand::ShowPointer(shown)) => source.show_pointer(shown)?,
+                Ok(VideoCommand::ShowPointer(shown)) => {
+                    if let Err(error) = source.show_pointer(shown) {
+                        tracing::warn!(%error, shown, "the pointer stays as it is");
+                    }
+                }
                 Err(std_mpsc::TryRecvError::Empty) => break,
                 Err(std_mpsc::TryRecvError::Disconnected) => {
                     source.stop();

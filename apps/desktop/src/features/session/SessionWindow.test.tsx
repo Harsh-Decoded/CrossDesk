@@ -417,6 +417,18 @@ describe("during a session", () => {
     expect(screen.queryByRole("group", { name: "Other mouse pointer" })).not.toBeInTheDocument();
   });
 
+  it("keeps the keyboard in the menu when the chosen entry disappears", async () => {
+    const { backend, tell, user } = await open();
+    await user.click(button("View"));
+    await user.keyboard("{End}");
+    expect(screen.getByRole("menuitemradio", { name: "Hide" })).toHaveFocus();
+    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    expect(screen.getByRole("menuitemradio", { name: "Fit to window" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(backend.sendInput).not.toHaveBeenCalled();
+  });
+
   it("ticks the screen that the other device shows first", async () => {
     const { backend, user } = await open({ note: "noAnswer" });
     const { backend: other } = createSampleCore();

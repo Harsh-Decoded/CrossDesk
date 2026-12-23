@@ -124,10 +124,10 @@ final class LiveSession: ObservableObject {
         followClipboard()
     }
 
-    /// Later sessions start like that, too. If that cannot be saved, it still counts now.
+    /// Later sessions start like that, too.
     func showPointer(_ isShown: Bool) {
         showsPointer = isShown
-        try? core.showPointer(session: session, shown: isShown)
+        core.showPointer(session: session, shown: isShown)
     }
 
     private func followClipboard() {

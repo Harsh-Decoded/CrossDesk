@@ -67,7 +67,7 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
         self.theme = theme
     }
 
-    override func showPointer(session: RemoteSession, shown: Bool) throws {
+    override func showPointer(session: RemoteSession, shown: Bool) {
         pointers.append(shown)
     }
 

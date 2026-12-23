@@ -55,6 +55,8 @@ pub struct Pointers {
     shown: Mutex<Vec<bool>>,
     /// How often a viewer changed something.
     pub changes: AtomicUsize,
+    /// From now on they cannot be hidden or shown.
+    pub stuck: AtomicBool,
 }
 
 impl Pointers {
@@ -129,6 +131,9 @@ impl VideoSource for FakeSource {
     }
     fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
         if let Some((pointers, viewer)) = &self.pointers {
+            if pointers.stuck.load(Ordering::SeqCst) {
+                return Err(MediaError::CaptureUnavailable("refused".to_owned()));
+            }
             *pointers.shown.lock().unwrap().get_mut(*viewer).unwrap() = shown;
             pointers.changes.fetch_add(1, Ordering::SeqCst);
         }

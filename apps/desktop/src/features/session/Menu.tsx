@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -52,6 +53,12 @@ export function Menu({ icon, name, width, children }: MenuProps) {
     document.addEventListener("pointerdown", onPointer, { capture: true });
     return () => document.removeEventListener("pointerdown", onPointer, { capture: true });
   }, [isOpen, close]);
+
+  // The entry with the focus can disappear, for example when a right is taken away. This runs
+  // before the picture takes the keyboard (useScreenFocus).
+  useLayoutEffect(() => {
+    if (isOpen && document.activeElement === document.body) entries(listRef.current)[0]?.focus();
+  });
 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" || event.key === "Tab") {

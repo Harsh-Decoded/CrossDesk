@@ -173,8 +173,8 @@ impl CrossDeskCore {
 
     /// Shows the mouse pointer of the other computer in this session, or hides it. Later sessions
     /// start with the same choice.
-    pub fn show_pointer(&self, session: Arc<RemoteSession>, shown: bool) -> Result<(), FfiError> {
-        Ok(self.app.show_pointer(session.connection(), shown)?)
+    pub fn show_pointer(&self, session: Arc<RemoteSession>, shown: bool) {
+        self.app.show_pointer(session.connection(), shown);
     }
 
     // ------------------------------------------------------------ settings
