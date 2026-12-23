@@ -43,7 +43,7 @@ Viewer                                         Host
   │        (one of the three methods below)
   │ AuthResult{granted, permissions, reason, retry_after_secs}
   │ ◀─────────────────────────────────────────────
-  │ SessionStarted{session_id, monitors, active_monitor, permissions}
+  │ SessionStarted{session_id, monitors, active_monitor, permissions, can_hide_pointer}
   │ ◀─────────────────────────────────────────────
 ```
 

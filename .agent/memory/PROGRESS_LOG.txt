@@ -6,6 +6,26 @@ old progress file and stays unchanged: later December entries go to PROGRESS_LOG
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-019
+DONE: Hiding the other computer's mouse pointer, in all apps, after the owner's yes (Q-013). Four
+  independent readers looked at the whole change, and what they found is fixed. Two faults of 1.4.0
+  on Ubuntu with Wayland were found on the way and are fixed too: the picture froze as soon as a
+  second person connected, and two people could not look at two screens.
+  Passed in the container: all tests of the workspace, clippy (Linux and Windows code), 7 tests in the
+  headless GNOME, now with two screens, the X11 test, the 8 scenarios with the real desktop app, 153
+  tests of the desktop's screens, and the logic of the Android session page (compiled without the SDK).
+  Not tried: a real Windows PC, a real Ubuntu desktop, phones. Swift and all of Android: CI only.
+IN PROGRESS: nothing half done
+NEXT STEP: Read the CI of the pull request, then the owner's review and test. The steps to test by hand
+  are in docs/TESTING_STRATEGY.md. Merge only when the owner says so.
+BLOCKERS / WAITING ON: the owner's review
+DECISIONS MADE: ADR-018
+NOTES: KI-33 is new: GNOME before 50.5 can stop recording while a window fills the screen. DMA-BUF
+  pictures would avoid it, and need a computer with a real graphics card. The canvas was published
+  again by the work on CD-018, from its drawings and these: when both are in main, keep the newer
+  version number in docs/design/DESIGN.md.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-019
 DONE: Brief and drawings for hiding the other computer's mouse pointer. All design checks pass.
   Tried in a headless GNOME (throwaway code, not committed): with CursorMode::METADATA the picture has
   no pointer, and its position and shape come as PipeWire metadata.

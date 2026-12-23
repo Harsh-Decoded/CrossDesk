@@ -5,11 +5,11 @@
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, the mouse pointer of the host (each viewer hides it for itself, who only watches sees it, a host that cannot or will not hide it, an older host), what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`, `pointer_flow.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
-| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
+| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer, two viewers on two screens, the sharing ends with the last viewer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
 | Network (opt-in) | Real download and use of Cisco's OpenH264 | `cargo test -p cdrp-media -- --ignored` | No (needs internet) |
@@ -19,7 +19,7 @@
 
 ## Headless GNOME
 
-`scripts/headless-gnome.sh` runs a command in a GNOME Wayland session without a screen, with PipeWire, the desktop portals and the accessibility bus. `scripts/portal-dialog.py` and `scripts/crossdesk-ui.py` look at and press the dialogs the way a person would. On Ubuntu 24.04:
+`scripts/headless-gnome.sh` runs a command in a GNOME Wayland session with two screens that exist only in memory, with PipeWire, the desktop portals and the accessibility bus. `scripts/portal-dialog.py` and `scripts/crossdesk-ui.py` look at and press the dialogs the way a person would. On Ubuntu 24.04:
 
 ```bash
 sudo apt-get install -y gnome-shell xdg-desktop-portal-gnome pipewire wireplumber at-spi2-core python3-pyatspi
@@ -85,7 +85,10 @@ Run on real machines with the release build.
 - [ ] Declining the portal dialog: the viewer reads "declined" instead of a protocol error
 - [ ] `sudo apt purge cross-desk` removes `~/.local/share/crossdesk` and the autostart entry; `~/Downloads/CrossDesk` is kept
 - [ ] Capture follows the chosen monitor; the mouse pointer is visible with its right shape: over the empty desktop, over text, over the edge of a window, and with a large pointer set in the accessibility settings
-- [ ] Two people at once see the screen; when one leaves, the picture of the other goes on
+- [ ] Two people at once see the screen; when one leaves, the picture of the other goes on. The same with two monitors, each person on another one
+- [ ] Hide the other mouse pointer and show it again: GNOME asks nothing, the picture goes on at once, and the pointer has its right shape
+- [ ] A video that fills the screen, with the pointer hidden by the viewer and without: does the picture stand still (KI-33)? Also connect while the video runs
+- [ ] Untick "Remember This Selection" in GNOME's dialog: the viewer gets no choice for the pointer, everything else works
 - [ ] Remote input through the RemoteDesktop portal: typing, clicks, scrolling
 - [ ] Clipboard with a Wayland-native app and with an XWayland app
 - [ ] Revoking the permission in system settings makes the next host start ask again

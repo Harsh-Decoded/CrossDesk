@@ -2,6 +2,19 @@ FEATURE BRIEF: CD-019, HIDE THE OTHER COMPUTER'S MOUSE POINTER
 
 Status: approved by the owner on 2026-12-23 (Q-013), with the choice remembered.
 
+FOUND WHILE BUILDING (screens, rules and scope are as approved; the reasons are in ADR-018)
+  - Ubuntu: GNOME draws the pointer as before until somebody hides it. Only then CrossDesk draws it.
+    The brief below says that CrossDesk always does.
+  - Ubuntu: the choice is there only if "Remember This Selection" stayed ticked in GNOME's dialog.
+    Otherwise the person at the computer would be asked a second time.
+  - Ubuntu before GNOME 50.5: after somebody hid the pointer, the picture of a window that fills the
+    screen can stand still (KI-33).
+  - Ubuntu: the picture froze as soon as a second person connected, also in 1.4.0. That is fixed
+    here, because "each one chooses alone" needs it.
+  - Log line: "pointer visibility changed", in the style of the other lines, not
+    "pointer.visibility_changed".
+  - The apps have the words of the choice, as they do for their other menus, not cdrp-presentation.
+
 WHY
   The owner asked for a "Hide Remote Cursor" feature (2026-12-23). In a session two arrows are on
   the screen: your own, and the one in the picture of the other computer, which follows a moment
