@@ -55,11 +55,13 @@ impl Notice {
     }
 
     /// On the page of this device, while another program uses its port.
-    pub(crate) fn port_taken(port: u16) -> Self {
-        Self::new(
-            "Others cannot connect".to_owned(),
-            format!("Another program uses port {port}. Choose another port in the settings."),
-        )
+    pub(crate) fn port_taken(here: Platform, port: u16) -> Self {
+        let text = if kind_of(here) == "phone" {
+            format!("Another app uses port {port}. Close it and try again.")
+        } else {
+            format!("Another program uses port {port}. Choose another port in the settings.")
+        };
+        Self::new("Others cannot connect".to_owned(), text)
     }
 
     /// On a computer, when the app was started by the system.

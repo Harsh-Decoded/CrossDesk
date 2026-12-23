@@ -175,7 +175,7 @@ Some messages have no screen on the canvas:
 | No network | The row of the own address: "No network" |
 | The app cannot start | "*Company* could not start. Open it again. If this keeps happening, install it again." |
 | Connecting to a device that asks nobody, without a password | "Studio needs its password" and "Nobody is asked there. Only the password lets you in.", with the field for the password |
-| Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." |
+| Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." On a phone: "Another app uses port 46464. Close it and try again." |
 
 ## 5. The screens and their data
 
