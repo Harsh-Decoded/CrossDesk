@@ -9,14 +9,14 @@ DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-008
 DONE: Agent instructions and memory moved from .claude/ to .agent/. The old progress file was split
   into PROJECT_CONTEXT, TASK_TRACKER, OPEN_QUESTIONS and KNOWN_ISSUES. AGENTS.md and CLAUDE.md in
   the root point here; a new Claude Code session loaded the files through them. No app code changed.
-IN PROGRESS: PR 29 waits for the owner's review.
-NEXT STEP: After the merge set CD-008 to done. Then CD-007: ask the owner Q-003 to Q-006.
-BLOCKERS / WAITING ON: the owner, for PR 29 and CD-001
+IN PROGRESS: nothing
+NEXT STEP: CD-007: ask the owner Q-003 to Q-006.
+BLOCKERS / WAITING ON: the owner, for CD-001
 DECISIONS MADE: ADR-014
 NOTES: The old .claude/CLAUDE.md is now instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt. The section
   "User standing preferences" moved there from ORIGINAL_PROMPT (section 2); the prompt and the
-  answers are unchanged. CI on the default branch (run 51143276593): nine jobs green, iOS cancelled
-  because no macOS runner was free, started again on 2026-12-23 (result UNVERIFIED).
+  answers are unchanged. CI on the default branch (run 51143276593): all jobs green on
+  2026-12-23, after iOS was started again because no macOS runner had been free.
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-22   AGENT/PERSON: Claude   TASKS: CD-014 to CD-017

@@ -14,9 +14,6 @@ CD-006 | Prepare for Google Play | todo | - | 2026-12-05 | 2026-12-22 | docs/REL
 CD-007 | Settle the differences from the engineering standard | todo | - | 2026-12-23 | 2026-12-23 | addendum section 7, Q-003 to Q-006 | Next step for an agent: put these questions to the owner in one message, with a recommendation for each.
 CD-013 | Adapt CI to the owner's self-hosted SonarQube (Community Build 26.12) | todo | - | 2026-12-10 | 2026-12-23 | docs/QUALITY_GATES.md, KI-10 | Only if the owner wants it. CI is written for SonarQube Cloud (sonar.organization, no SONAR_HOST_URL).
 
-IN REVIEW
-CD-008 | Move agent instructions and memory to .agent/ | in review | Claude | 2026-12-22 | 2026-12-23 | ADR-014, PR 29 | Approved by the owner on 2026-12-23.
-
 DEFERRED BY THE OWNER FOR NOW (do not start; raise again only when a release needs it)
 CD-009 | iOS through TestFlight | deferred | owner | 2026-12-10 | 2026-12-10 | docs/RELEASE_PROCESS.md "iOS" | No Apple Developer account.
 CD-010 | External penetration test | deferred | owner | 2026-12-10 | 2026-12-10 | docs/SECURITY.md | Still required before general availability.
@@ -24,6 +21,7 @@ CD-011 | Lawyer review of LICENSE | deferred | owner | 2026-12-10 | 2026-12-10 |
 CD-012 | Windows code signing (Authenticode) | deferred | owner | 2026-12-04 | 2026-12-04 | docs/RELEASE_PROCESS.md "Windows code signing" | Until then SmartScreen warns about the installers.
 
 DONE (recent; older work is in archive/PROGRESS_LOG_2026-12.txt)
+CD-008 | Move agent instructions and memory to .agent/ | done | Claude | 2026-12-22 | 2026-12-23 | ADR-014, PR 29 | Move and merge approved by the owner on 2026-12-23.
 CD-014 | Merge the approved design into the default branch | done | Claude | 2026-12-22 | 2026-12-22 | PR 28 | Documents and checks only.
 CD-015 | Merge the eight Dependabot pull requests | done | Claude | 2026-12-22 | 2026-12-22 | PRs 18, 19, 22 to 27 | -
 CD-016 | Repair the weekly Fuzz workflow | done | Claude | 2026-12-22 | 2026-12-22 | ec75a3c, run 51056785120 | All three targets pass in CI.
