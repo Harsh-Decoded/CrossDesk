@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::names::readable;
 use crate::{DeviceFingerprint, PermissionSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -59,32 +60,27 @@ pub enum DeviceNameError {
     Empty,
     #[error("device name must be at most {max} characters")]
     TooLong { max: usize },
-    #[error("device name must not contain control characters")]
-    ControlCharacter,
 }
 
-/// A validated, user-visible device name.
+/// A user-visible device name without anything that is hidden.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[serde(from = "String", into = "String")]
 pub struct DeviceName(String);
 
 impl DeviceName {
     pub const MAX_CHARS: usize = 64;
 
     pub fn new(value: &str) -> Result<Self, DeviceNameError> {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
+        let name = readable(value);
+        if name.is_empty() {
             return Err(DeviceNameError::Empty);
         }
-        if trimmed.chars().count() > Self::MAX_CHARS {
+        if name.chars().count() > Self::MAX_CHARS {
             return Err(DeviceNameError::TooLong {
                 max: Self::MAX_CHARS,
             });
         }
-        if trimmed.chars().any(char::is_control) {
-            return Err(DeviceNameError::ControlCharacter);
-        }
-        Ok(Self(trimmed.to_owned()))
+        Ok(Self(name))
     }
 
     /// Accepts any peer-supplied name, replacing it with a safe default if invalid.
@@ -97,11 +93,10 @@ impl DeviceName {
     }
 }
 
-impl TryFrom<String> for DeviceName {
-    type Error = DeviceNameError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(&value)
+/// For stored names: one that would not be accepted today must not make a whole file unreadable.
+impl From<String> for DeviceName {
+    fn from(value: String) -> Self {
+        Self::sanitize_or_default(&value)
     }
 }
 
@@ -161,19 +156,23 @@ mod tests {
     }
 
     #[test]
-    fn control_characters_are_rejected() {
+    fn hidden_characters_are_taken_out() {
         assert_eq!(
-            DeviceName::new("evil\u{1b}[31m"),
-            Err(DeviceNameError::ControlCharacter)
+            DeviceName::new("\u{202e}Ana's\u{1b} laptop")
+                .unwrap()
+                .as_str(),
+            "Ana's laptop"
         );
     }
 
     #[test]
     fn bad_peer_name_falls_back_to_default() {
-        assert_eq!(
-            DeviceName::sanitize_or_default("").as_str(),
-            "Unknown device"
-        );
+        for name in ["", "\u{3164}", "\u{200b}\u{200b}"] {
+            assert_eq!(
+                DeviceName::sanitize_or_default(name).as_str(),
+                "Unknown device"
+            );
+        }
     }
 
     #[test]

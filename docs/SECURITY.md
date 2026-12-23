@@ -23,6 +23,7 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 
 - Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes. Declined or ignored consent requests count too.
 - Flood protection: at most 32 devices may be in the TLS handshake at once, each for 10 seconds at most, 8 viewers may be signing in, and 4 sessions may run; only one consent prompt is shown at a time.
+- Names of devices and files lose hidden characters and marks that turn the direction of the text before anybody sees them (`cdrp-domain::names`), so a name cannot look empty or show `exe` as something else.
 - Typed text and key codes are hidden from `Debug` output so they cannot reach logs by accident.
 - Android: a password that a visitor types on the phone stays in memory only while its field has the focus, because Android shows nothing but dots there. It is forgotten with the focus, when nobody may type any more and when the accessibility service stops.
 - Every host message handler checks the session's live permission set before acting.

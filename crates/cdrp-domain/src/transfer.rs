@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::names::readable;
+
 /// Largest file a peer may offer (16 GiB).
 pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_NAME_BYTES: usize = 200;
@@ -24,16 +26,17 @@ pub enum FileNameError {
 
 /// A file name that is safe to create inside the download folder on every OS.
 ///
-/// Any directory part sent by the peer is dropped, so `../../etc/passwd` becomes `passwd`.
+/// Any directory part sent by the peer is dropped, so `../../etc/passwd` becomes `passwd`. So is
+/// everything hidden, which could show `fdp.exe` as `exe.pdf`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SafeFileName(String);
 
 impl SafeFileName {
     pub fn sanitize(raw: &str) -> Result<Self, FileNameError> {
         let last_part = raw.rsplit(['/', '\\']).next().unwrap_or_default();
-        let cleaned: String = last_part
+        let cleaned: String = readable(last_part)
             .chars()
-            .filter(|c| !c.is_control() && !FORBIDDEN_CHARS.contains(c))
+            .filter(|c| !FORBIDDEN_CHARS.contains(c))
             .collect();
         let trimmed = cleaned
             .trim()
@@ -193,6 +196,20 @@ mod tests {
     fn removes_forbidden_and_control_characters() {
         let name = SafeFileName::sanitize("re<po>rt\u{0}?.pdf").unwrap();
         assert_eq!(name.as_str(), "report.pdf");
+    }
+
+    #[test]
+    fn shows_the_real_end_of_a_name() {
+        let name = SafeFileName::sanitize("invoice\u{202e}fdp.exe").unwrap();
+        assert_eq!(name.as_str(), "invoicefdp.exe");
+        assert_eq!(
+            SafeFileName::sanitize("co\u{200b}n.txt"),
+            Err(FileNameError::Reserved)
+        );
+        assert_eq!(
+            SafeFileName::sanitize("\u{3164}"),
+            Err(FileNameError::Empty)
+        );
     }
 
     #[test]

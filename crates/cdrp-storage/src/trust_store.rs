@@ -109,6 +109,20 @@ mod tests {
         );
     }
 
+    /// Version 1.3.2 took such a name.
+    #[test]
+    fn a_name_that_is_not_accepted_any_more_does_not_hide_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("trusted.json");
+        let store = JsonTrustStore::open(path.clone()).unwrap();
+        store.add(device(1)).unwrap();
+        let stored = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, stored.replace("Laptop", "\u{3164}")).unwrap();
+
+        let reopened = JsonTrustStore::open(path).unwrap();
+        assert_eq!(reopened.list()[0].device.name.as_str(), "Unknown device");
+    }
+
     #[test]
     fn adding_twice_replaces_entry() {
         let dir = tempfile::tempdir().unwrap();

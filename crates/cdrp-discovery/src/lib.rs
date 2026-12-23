@@ -206,7 +206,7 @@ mod tests {
         let device = device_from_parts("x._cdrp._udp.local.", 46464, &addresses, |key| {
             props.get(key).map(String::as_str)
         });
-        assert_eq!(device.name, "Unknown device");
+        assert_eq!(device.name, "OfficePC");
         assert_eq!(device.platform, Platform::Linux);
         assert_eq!(
             device.fingerprint,

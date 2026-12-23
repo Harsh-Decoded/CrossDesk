@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cdrp_domain::names::readable;
 use cdrp_domain::transfer::{SafeFileName, TransferDirection, TransferProgress};
 use cdrp_domain::{Permission, PermissionSet, SessionId, TransferId};
 use cdrp_protocol::pb::file_message::Body as FileBody;
@@ -172,7 +173,7 @@ pub(crate) async fn send_file(
     let report = Report {
         context,
         transfer_id: running.id,
-        file_name: file.name.clone(),
+        file_name: readable(&file.name),
         bytes_total: file.size,
     };
     report.send(0, TransferState::InProgress, None);

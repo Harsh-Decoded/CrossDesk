@@ -3,19 +3,25 @@
 use std::path::PathBuf;
 
 use cdrp_application::ports::StorageError;
-use cdrp_domain::{DeviceFingerprint, Platform};
+use cdrp_domain::{DeviceFingerprint, DeviceName, Platform};
 use cdrp_presentation::SavedDevice;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::json_file::JsonList;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedHost {
+    #[serde(deserialize_with = "readable_name")]
     pub name: String,
     pub address: String,
     pub fingerprint: DeviceFingerprint,
     pub platform: Platform,
     pub last_connected_unix: u64,
+}
+
+/// Earlier versions also saved names with hidden characters.
+fn readable_name<'de, D: Deserializer<'de>>(stored: D) -> Result<String, D::Error> {
+    DeviceName::deserialize(stored).map(String::from)
 }
 
 impl From<SavedHost> for SavedDevice {
@@ -77,6 +83,22 @@ mod tests {
             platform: Platform::Windows,
             last_connected_unix: time,
         }
+    }
+
+    #[test]
+    fn hidden_characters_in_a_stored_name_are_not_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosts.json");
+        let odd = SavedHost {
+            name: "\u{202e}Front desk".to_owned(),
+            ..host(1, 10)
+        };
+        SavedHostStore::open(path.clone())
+            .unwrap()
+            .upsert(odd)
+            .unwrap();
+        let reopened = SavedHostStore::open(path).unwrap();
+        assert_eq!(reopened.list()[0].name, "Front desk");
     }
 
     #[test]
