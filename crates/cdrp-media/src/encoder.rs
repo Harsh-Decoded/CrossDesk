@@ -8,12 +8,22 @@ use openh264::formats::{BgraSliceU8, YUVBuffer};
 use crate::codec::CodecLibrary;
 use crate::frame::packed_even_bgra;
 
+/// Whoever asks for less data than this per picture, such as with "Smooth motion", wants many
+/// pictures rather than clean ones.
+const KBIT_FOR_A_CLEAN_PICTURE: u32 = 200;
+
 /// How coarse a picture may get, in the steps of H.264: 0 is perfect, 51 is the worst.
 ///
 /// Nothing is sent while a screen is still, so whatever is wrong in the last picture stays there. The
-/// codec's own limit of 35 left blurred text and tinted patches when windows opened or moved. Finer
-/// than 26 needs much more data and looks the same (ADR-019).
-const COARSENESS: QpRange = QpRange::new(26, 28);
+/// codec's own limit is 35. That leaves blurred text and tinted patches when windows open or move
+/// (ADR-019).
+fn coarseness(settings: VideoSettings) -> QpRange {
+    if settings.bitrate_kbps() / settings.max_fps() < KBIT_FOR_A_CLEAN_PICTURE {
+        QpRange::new(26, 35)
+    } else {
+        QpRange::new(26, 28)
+    }
+}
 
 /// Software H.264 encoder tuned for screen content.
 pub struct OpenH264Encoder {
@@ -43,7 +53,7 @@ fn build(codec: &CodecLibrary, settings: VideoSettings) -> Result<Encoder, Media
         ))
         .max_frame_rate(FrameRate::from_hz(settings.max_fps() as f32))
         .skip_frames(false)
-        .qp(COARSENESS);
+        .qp(coarseness(settings));
     Encoder::with_api_config(codec.api()?, config).map_err(encoder_error)
 }
 
@@ -103,8 +113,8 @@ mod tests {
     use super::*;
     use crate::{DecodedImage, H264Decoder};
 
-    const WIDTH: usize = 640;
-    const HEIGHT: usize = 368;
+    const WIDTH: usize = 1280;
+    const HEIGHT: usize = 720;
     /// H.264 works on squares of this many pixels.
     const BLOCK: usize = 16;
 
@@ -116,7 +126,7 @@ mod tests {
                 let wallpaper = [120 + y / 8, 40 + (x * y) % 23, 60 + x / 8];
                 let is_text = y % 20 < 10 && (x / 3 + y / 20) % 3 == 0;
                 let window = if is_text { [30; 3] } else { [246; 3] };
-                let in_window = (80..560).contains(&x) && (48..320).contains(&y);
+                let in_window = (160..1120).contains(&x) && (96..640).contains(&y);
                 let shown = if in_window { shown } else { 0 };
                 let mix = |channel: usize| {
                     (window[channel] * shown + wallpaper[channel] * (8 - shown)) / 8
@@ -147,21 +157,32 @@ mod tests {
         errors.into_iter().max().unwrap() / (3 * BLOCK * BLOCK)
     }
 
-    #[test]
-    fn a_window_that_opened_leaves_no_traces() {
+    /// Shares a window that fades in. Returns the error of the worst block and the size of the video.
+    fn share(settings: VideoSettings) -> (usize, usize) {
         let codec = CodecLibrary::built_in();
-        // Little data for many pictures: what a large screen gets with the usual settings.
-        let settings = VideoSettings::clamped(60, 250);
         let mut encoder = OpenH264Encoder::new(&codec, settings).unwrap();
         let mut decoder = H264Decoder::new(&codec).unwrap();
-        let mut worst = Vec::new();
+        let (mut worst, mut bytes) = (0, 0);
         for shown in 0..=8 {
             let screen = window_fading_in(shown);
             let frame = encoder.encode(&screen, 0, false).unwrap().unwrap();
             let seen = decoder.decode(&frame).unwrap().unwrap();
-            worst.push(worst_block(&seen, &screen));
+            worst = worst.max(worst_block(&seen, &screen));
+            bytes += frame.data.len();
         }
-        // With the codec's own limit this is up to 10.
-        assert!(worst.iter().all(|error| *error <= 7), "{worst:?}");
+        (worst, bytes)
+    }
+
+    #[test]
+    fn a_window_that_opens_leaves_no_traces_unless_little_data_is_wanted() {
+        let (worst, bytes) = share(VideoSettings::default());
+        assert!(
+            worst <= 7,
+            "with the codec's own limit it is 10, now {worst}"
+        );
+
+        let smooth_motion = VideoSettings::clamped(60, 6_000);
+        let (_, fewer_bytes) = share(smooth_motion);
+        assert!(fewer_bytes < bytes * 3 / 4, "{fewer_bytes} of {bytes}");
     }
 }

@@ -21,7 +21,7 @@ impl std::fmt::Debug for DecodedImage {
 
 pub struct H264Decoder {
     decoder: Decoder,
-    /// A frame was broken, so nothing before the next keyframe is of use.
+    /// A frame was broken, so every frame before the next keyframe is too.
     waits_for_keyframe: bool,
 }
 
@@ -99,7 +99,7 @@ mod tests {
         let mut broken = frame(2, false);
         broken.data.truncate(broken.data.len() / 2);
         assert!(decoder.decode(&broken).is_err());
-        // The decoder would show this one, with the damage of the frame before.
+        // The decoder would fail for this one too, and each error asks for another keyframe.
         assert!(decoder.decode(&frame(3, false)).unwrap().is_none());
         assert!(decoder.decode(&frame(4, true)).unwrap().is_some());
         assert!(decoder.decode(&frame(5, false)).unwrap().is_some());
