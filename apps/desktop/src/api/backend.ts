@@ -5,7 +5,6 @@ import type {
   Change,
   FileRow,
   NewPassword,
-  Note,
   Opening,
   Overview,
   PageInput,
@@ -65,8 +64,8 @@ export interface Backend {
     onNews: (news: SessionNews) => void,
     onPicture: (picture: ArrayBuffer) => void,
   ): Promise<Attempt>;
-  /** Ends the session. Returns what to show then, or nothing if it was over already. */
-  disconnect(): Promise<Note | null>;
+  /** Ends the session. The news says so at once. */
+  disconnect(): Promise<void>;
   sendInput(input: PageInput): Promise<void>;
   pressKeys(codes: number[]): Promise<void>;
   setQuality(quality: Quality): Promise<void>;

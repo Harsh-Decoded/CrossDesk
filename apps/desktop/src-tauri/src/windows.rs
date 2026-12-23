@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
 
 use cdrp_app::CancellationToken;
 use cdrp_application::viewer::ViewerSession;
@@ -27,21 +26,6 @@ fn reveal_window(app: &AppHandle, label: &str) {
     }
 }
 
-/// A session that a window shows, and since when.
-#[derive(Debug)]
-struct ShownSession {
-    session: ViewerSession,
-    since: Instant,
-}
-
-/// A session that the person at this computer ended.
-#[derive(Debug, PartialEq, Eq)]
-pub struct EndedSession {
-    /// The name of the other device.
-    pub device: String,
-    pub seconds: u64,
-}
-
 /// A window that starts to connect.
 #[derive(Debug)]
 pub struct NewAttempt {
@@ -56,7 +40,7 @@ pub struct NewAttempt {
 enum Stage {
     /// Also while its page still loads: it connects as soon as it can.
     Connecting,
-    Connected(ShownSession),
+    Connected(ViewerSession),
     /// It shows a message.
     Over,
 }
@@ -73,15 +57,15 @@ struct SessionWindow {
 impl SessionWindow {
     fn stop(&mut self) {
         self.attempt.cancel();
-        if let Stage::Connected(shown) = std::mem::replace(&mut self.stage, Stage::Over) {
-            shown.session.disconnect();
-        }
+        self.disconnect();
+        self.stage = Stage::Over;
     }
 
-    fn shown(&self) -> Option<&ShownSession> {
-        match &self.stage {
-            Stage::Connected(shown) => Some(shown),
-            Stage::Connecting | Stage::Over => None,
+    /// Ends the session. If there is one, the core tells the window so at once.
+    fn disconnect(&mut self) {
+        if let Stage::Connected(session) = &self.stage {
+            session.disconnect();
+            self.stage = Stage::Over;
         }
     }
 
@@ -172,10 +156,7 @@ impl SessionWindows {
         let mut windows = self.all();
         match windows.get_mut(label) {
             Some(window) if !attempt.is_cancelled() => {
-                window.stage = Stage::Connected(ShownSession {
-                    session,
-                    since: Instant::now(),
-                });
+                window.stage = Stage::Connected(session);
                 true
             }
             _ => {
@@ -195,28 +176,17 @@ impl SessionWindows {
     }
 
     pub fn session(&self, label: &str) -> Option<ViewerSession> {
-        let windows = self.all();
-        Some(windows.get(label)?.shown()?.session.clone())
+        match &self.all().get(label)?.stage {
+            Stage::Connected(session) => Some(session.clone()),
+            Stage::Connecting | Stage::Over => None,
+        }
     }
 
-    /// Ends the session of a window. The window itself stays, with a message. Returns `None` if the
-    /// session was over already: then the core tells the window why.
-    ///
-    /// The core reports the end only after its goodbye to the other device. That takes a second
-    /// when the network is gone, so the window does not wait for the report and never gets it.
-    pub fn disconnect(&self, label: &str) -> Option<EndedSession> {
-        let mut windows = self.all();
-        let window = windows.get_mut(label)?;
-        let shown = window.shown()?;
-        if !shown.session.is_active() {
-            return None;
+    /// Ends the session of a window. The window itself stays, with a message.
+    pub fn disconnect(&self, label: &str) {
+        if let Some(window) = self.all().get_mut(label) {
+            window.disconnect();
         }
-        let ended = EndedSession {
-            device: shown.session.host().name.to_string(),
-            seconds: shown.since.elapsed().as_secs(),
-        };
-        window.stop();
-        Some(ended)
     }
 
     /// Ends the sessions of all windows for good, and returns when the other devices know it. That
@@ -241,7 +211,7 @@ impl SessionWindows {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use cdrp_app::SessionNews;
     use tokio::runtime::Handle;
@@ -255,6 +225,13 @@ mod tests {
         let windows = SessionWindows::default();
         windows.add("session-1", TARGET.to_owned()).unwrap();
         windows
+    }
+
+    /// How often the window heard that its session is over.
+    fn ends(screen: &Screen) -> usize {
+        let news = screen.news.lock().unwrap();
+        let is_end = |news: &&SessionNews| matches!(news, SessionNews::Ended(_));
+        news.iter().filter(is_end).count()
     }
 
     #[test]
@@ -312,20 +289,18 @@ mod tests {
             Ok(()),
             "a device that is connected can be opened again"
         );
-        // Someone was asked. Nothing else is news so far.
-        screen.news.lock().unwrap().clear();
 
         // Its network breaks: it answers nothing any more, not even the goodbye.
         far_away.shutdown_background();
-        let ended = windows.disconnect("session-1");
-        assert_eq!(ended.unwrap().device, "Front desk PC");
-        assert_eq!(windows.disconnect("session-1"), None, "it is over already");
+        windows.disconnect("session-1");
+        assert!(windows.session("session-1").is_none());
+        eventually(|| ends(&screen) == 1).await;
+        let core_says_goodbye = Arc::strong_count(&screen) > 1;
+        assert!(core_says_goodbye, "the window did not wait for that");
 
-        // The window can connect again meanwhile, so the late report must not reach it.
-        let core_is_done = || Arc::strong_count(&screen) == 1;
-        assert!(!core_is_done());
-        eventually(core_is_done).await;
-        assert_eq!(*screen.news.lock().unwrap(), []);
+        windows.disconnect("session-1");
+        eventually(|| Arc::strong_count(&screen) == 1).await;
+        assert_eq!(ends(&screen), 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -342,12 +317,11 @@ mod tests {
         assert!(windows.show_session("session-1", &attempt, connected.session));
 
         host.app.end_everyone();
-        let is_over = || {
-            let news = screen.news.lock().unwrap();
-            matches!(news.last(), Some(SessionNews::Ended(_)))
-        };
-        eventually(is_over).await;
-        assert_eq!(windows.disconnect("session-1"), None);
+        eventually(|| ends(&screen) == 1).await;
+        // Just too late: the person did not see it yet.
+        windows.disconnect("session-1");
+        eventually(|| Arc::strong_count(&screen) == 1).await;
+        assert_eq!(ends(&screen), 1);
     }
 
     /// Like the app: when `quit` returns, the process is gone.

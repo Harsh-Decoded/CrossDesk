@@ -12,11 +12,10 @@ interface ToolbarProps {
   session: StartedSession;
   rights: Rights;
   tools: Tools;
-  onDisconnect: () => void;
 }
 
 /** Every tool with an icon and a word. */
-export function Toolbar({ session, rights, tools, onDisconnect }: ToolbarProps) {
+export function Toolbar({ session, rights, tools }: ToolbarProps) {
   const { words } = useStart();
   return (
     <div role="toolbar" aria-label="Session tools" className="toolbar">
@@ -52,7 +51,7 @@ export function Toolbar({ session, rights, tools, onDisconnect }: ToolbarProps) 
       ) : (
         <Tool icon="full" name="Full screen" onClick={() => tools.showFull(true)} />
       )}
-      <Button kind="frame-main" className="toolbar__end" onClick={onDisconnect}>
+      <Button kind="frame-main" className="toolbar__end" onClick={tools.disconnect}>
         Disconnect
       </Button>
     </div>

@@ -54,6 +54,7 @@ export function useTools(session: StartedSession) {
     flipPin: () => setIsPinned(!isPinned),
     pressKeys: (codes: number[]) => void backend.pressKeys(codes).catch(ignore),
     sendFile: () => void files.run(sendFile),
+    disconnect: () => void backend.disconnect().catch(ignore),
     fileProblem: files.problem,
     closeFileProblem: files.clearProblem,
   };

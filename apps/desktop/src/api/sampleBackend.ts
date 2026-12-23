@@ -205,7 +205,7 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
       options.onPictures?.(onPicture);
       return connect();
     },
-    disconnect: async () => sampleNote("endedHere"),
+    disconnect: async () => news.tell({ kind: "ended", value: sampleNote("endedHere") }),
     sendInput: done,
     pressKeys: done,
     setQuality: done,

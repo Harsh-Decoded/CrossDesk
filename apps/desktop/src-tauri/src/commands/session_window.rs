@@ -147,12 +147,10 @@ async fn needed_decoder(
     }
 }
 
-/// Ends the session. Returns what to show then, or nothing if it was over already.
+/// Ends the session. The window hears so in its news.
 #[tauri::command]
-pub fn disconnect(window: WebviewWindow, state: State<'_, AppState>) -> Option<Note> {
-    let ended = state.windows.disconnect(window.label())?;
-    let presenter = state.app.presenter();
-    Some(presenter.note(NoteKind::EndedHere, &ended.device, Some(ended.seconds)))
+pub fn disconnect(window: WebviewWindow, state: State<'_, AppState>) {
+    state.windows.disconnect(window.label());
 }
 
 #[tauri::command]

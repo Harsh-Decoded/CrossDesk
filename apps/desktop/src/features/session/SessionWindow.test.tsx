@@ -473,25 +473,12 @@ describe("during a session", () => {
     expect(remoteScreen()).toBeVisible();
   });
 
-  it("“Disconnect” shows the end at once, before the other device has said goodbye", async () => {
+  it("“Disconnect” ends the session, and the window can connect again", async () => {
     const { backend, user } = await open();
-    const ended = sampleNote("endedHere");
-    // The core tells the news about the end much later, or never.
-    backend.disconnect.mockResolvedValueOnce(ended);
     await user.click(button("Disconnect"));
     expect(backend.disconnect).toHaveBeenCalledOnce();
-    expect(heading(ended.title)).toBeVisible();
+    expect(heading(sampleNote("endedHere").title)).toBeVisible();
     await user.click(button("Connect again"));
     expect(remoteScreen()).toBeVisible();
-  });
-
-  it("“Disconnect” just after the connection was lost changes nothing", async () => {
-    const { backend, tell, user } = await open();
-    let answer: (note: null) => void = () => undefined;
-    backend.disconnect.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    await user.click(button("Disconnect"));
-    await tell({ kind: "ended", value: sampleNote("lost") });
-    await act(async () => answer(null));
-    expect(heading(sampleNote("lost").title)).toBeVisible();
   });
 });

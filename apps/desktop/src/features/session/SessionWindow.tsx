@@ -14,7 +14,7 @@ export function SessionWindow() {
   const { look } = useStart();
   const session = useSession();
   useTitleFocus();
-  const { target, view, passwordField, files, closeFile, showPictures, disconnect } = session;
+  const { target, view, passwordField, files, closeFile, showPictures } = session;
   // A typed address turns into a device with a name once it has answered.
   const device = view?.kind === "live" ? view.session : target;
   const name = device?.name;
@@ -32,7 +32,6 @@ export function SessionWindow() {
         files={files}
         onCloseFile={closeFile}
         showPictures={showPictures}
-        onDisconnect={disconnect}
       />
     );
   }
