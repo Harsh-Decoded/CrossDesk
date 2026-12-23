@@ -20,7 +20,7 @@ use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::sync::Mutex;
 
-pub use address::resolve_address;
+pub use address::resolve_addresses;
 pub use connection::QuicConnection;
 
 use crate::handshakes::Handshakes;

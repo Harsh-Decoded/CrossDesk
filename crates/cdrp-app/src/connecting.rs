@@ -6,14 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use cdrp_application::CancellationToken;
-use cdrp_application::ports::{VideoSink, ViewerEvent, ViewerObserver};
+use cdrp_application::ports::{TransportError, VideoSink, ViewerEvent, ViewerObserver};
 use cdrp_application::viewer::{
     ConnectError, ConnectRequest, ViewerCredentials, ViewerOutputs, ViewerSession,
 };
 use cdrp_domain::{CloseReason, DeviceFingerprint, PermissionSet, SessionId};
 use cdrp_presentation::{Note, NoteKind, Presenter, RemoteScreen, Rights, Side, Target};
 use cdrp_storage::SavedHost;
-use cdrp_transport::resolve_address;
+use cdrp_transport::resolve_addresses;
 use serde::Serialize;
 use zeroize::Zeroizing;
 
@@ -86,12 +86,7 @@ impl App {
         let mut destination = self.destination(target);
         let typed_password = password.is_some();
         let is_known = destination.fingerprint.is_some();
-        let found = self.resolve(&destination.address, cancel).await;
-        if let Ok(address) = found
-            && !is_known
-        {
-            self.recognise(&mut destination, address);
-        }
+        let found = self.locate(&mut destination, cancel).await;
         let reporter = Arc::new(Reporter {
             presenter: Arc::clone(&self.presenter),
             files: Arc::clone(&self.files),
@@ -139,25 +134,32 @@ impl App {
         }
     }
 
-    async fn resolve(
-        &self,
-        address: &str,
-        cancel: &CancellationToken,
-    ) -> Result<SocketAddr, ConnectError> {
-        tokio::select! {
-            found = resolve_address(address, self.settings().port) => Ok(found?),
-            () = cancel.cancelled() => Err(ConnectError::Cancelled),
-        }
-    }
-
+    /// The address to connect to.
+    ///
     /// A typed address or host name can lead to where a saved device was. Then it must be that
     /// device, or the person has to know.
-    fn recognise(&self, destination: &mut Destination, address: SocketAddr) {
-        let book = self.device_book();
-        if let Some(device) = book.saved_at(&address.to_string()) {
-            destination.name = device.name.clone();
-            destination.fingerprint = Some(device.fingerprint);
+    async fn locate(
+        &self,
+        destination: &mut Destination,
+        cancel: &CancellationToken,
+    ) -> Result<SocketAddr, ConnectError> {
+        let addresses = tokio::select! {
+            found = resolve_addresses(&destination.address, self.settings().port) => found,
+            () = cancel.cancelled() => return Err(ConnectError::Cancelled),
+        };
+        if destination.fingerprint.is_none() {
+            let book = self.device_book();
+            for address in &addresses {
+                if let Some(device) = book.saved_at(&address.to_string()) {
+                    destination.name = device.name.clone();
+                    destination.fingerprint = Some(device.fingerprint);
+                    return Ok(*address);
+                }
+            }
         }
+        let nobody =
+            || TransportError::Connect(format!("nobody is called {}", destination.address));
+        Ok(*addresses.first().ok_or_else(nobody)?)
     }
 
     async fn try_connect(
