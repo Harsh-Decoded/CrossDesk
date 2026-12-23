@@ -5650,16 +5650,6 @@
         {
           "codes": [
             29,
-            56,
-            111
-          ],
-          "id": "securityScreen",
-          "keys": "Ctrl Alt Del",
-          "label": "Security screen"
-        },
-        {
-          "codes": [
-            29,
             42,
             1
           ],
@@ -5822,16 +5812,6 @@
       "firstScreen": 1,
       "isPhone": false,
       "keys": [
-        {
-          "codes": [
-            29,
-            56,
-            111
-          ],
-          "id": "securityScreen",
-          "keys": "Ctrl Alt Del",
-          "label": "Security screen"
-        },
         {
           "codes": [
             29,

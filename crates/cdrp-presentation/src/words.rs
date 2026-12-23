@@ -246,13 +246,13 @@ const COPY_AND_PASTE: [KeyRow; 2] = [
     ("copy", "Copy", "Ctrl C", &[CTRL, 46]),
     ("paste", "Paste", "Ctrl V", &[CTRL, 47]),
 ];
-const COMPUTER_KEYS: [KeyRow; 8] = [
-    (
-        "securityScreen",
-        "Security screen",
-        "Ctrl Alt Del",
-        &[CTRL, ALT, 111],
-    ),
+const SECURITY_SCREEN: KeyRow = (
+    "securityScreen",
+    "Security screen",
+    "Ctrl Alt Del",
+    &[CTRL, ALT, 111],
+);
+const COMPUTER_KEYS: [KeyRow; 7] = [
     (
         "taskManager",
         "Task Manager",
@@ -285,9 +285,18 @@ pub fn key_actions(there: Platform, here: Platform) -> Vec<KeyAction> {
         key_list(&PHONE_KEYS)
     } else if kind_of(here) == "phone" {
         // A phone has no keyboard to press these with.
-        [key_list(&COPY_AND_PASTE), key_list(&COMPUTER_KEYS)].concat()
+        [key_list(&COPY_AND_PASTE), computer_keys(there)].concat()
     } else {
+        computer_keys(there)
+    }
+}
+
+fn computer_keys(there: Platform) -> Vec<KeyAction> {
+    // Windows ignores Ctrl Alt Del from a program (KNOWN_ISSUES KI-04), so it is not offered.
+    if there == Platform::Windows {
         key_list(&COMPUTER_KEYS)
+    } else {
+        [key_list(&[SECURITY_SCREEN]), key_list(&COMPUTER_KEYS)].concat()
     }
 }
 
@@ -526,9 +535,20 @@ mod tests {
     fn only_a_phone_offers_copy_and_paste_as_buttons() {
         let first = |there, here| key_actions(there, here).remove(0).label;
         assert_eq!(first(Platform::Windows, Platform::Android), "Copy");
-        assert_eq!(first(Platform::Windows, Platform::Linux), "Security screen");
+        assert_eq!(first(Platform::Windows, Platform::Linux), "Task Manager");
         assert_eq!(first(Platform::Android, Platform::Linux), "Notifications");
         assert_eq!(phone_buttons(Platform::Android).len(), 3);
         assert!(phone_buttons(Platform::Windows).is_empty());
+    }
+
+    #[test]
+    fn the_security_screen_is_offered_only_where_it_can_be_opened() {
+        for here in [Platform::Linux, Platform::Android, Platform::Ios] {
+            let offers = |there| {
+                let keys = key_actions(there, here);
+                keys.iter().any(|key| key.keys == "Ctrl Alt Del")
+            };
+            assert!(offers(Platform::Linux) && !offers(Platform::Windows));
+        }
     }
 }

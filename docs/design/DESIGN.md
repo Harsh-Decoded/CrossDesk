@@ -374,6 +374,7 @@ What differs between the canvas and the apps, on purpose:
 
 - Asking for permission and the page of a connected person have a third entry, "Send and receive files", because the app has always had that right. It is not ticked by default.
 - The canvas always says "Asks you each time" on the page of a device, and "Everyone is asked" while no device is let in without asking. The apps say what the choice "Who can connect" really means: "Needs the password" and "Everyone needs the password" with "Only with a password", "Cannot connect" and "Nobody can connect" with "Nobody".
+- The picture `Session-Keys` still shows "Security screen, Ctrl Alt Del" for a Windows computer. The apps offer it only for Linux, because Windows ignores Ctrl Alt Del from a program.
 
 Not drawn, because the app cannot do it: a phone that sends a file to a visitor, being connected to an iPhone, a button inside a notice on a computer. "Connect before anyone signs in" exists only on Windows, so only Windows shows it.
 
