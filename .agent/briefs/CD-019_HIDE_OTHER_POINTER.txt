@@ -1,6 +1,6 @@
 FEATURE BRIEF: CD-019, HIDE THE OTHER COMPUTER'S MOUSE POINTER
 
-Status: waiting for the owner's approval (Q-013, asked 2026-12-23). Nothing is built yet.
+Status: approved by the owner on 2026-12-23 (Q-013), with the choice remembered.
 
 WHY
   The owner asked for a "Hide Remote Cursor" feature (2026-12-23). In a session two arrows are on

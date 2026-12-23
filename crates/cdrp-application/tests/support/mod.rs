@@ -45,6 +45,28 @@ pub struct FakeVideo {
     /// The screen cannot be captured at all.
     pub no_screen: bool,
     pub opening: Arc<OpeningWatch>,
+    /// The mouse pointer can be left out of the pictures.
+    pub pointers: Option<Arc<Pointers>>,
+}
+
+/// Whether the pointer is in the pictures, for each viewer in the order in which they came.
+#[derive(Default)]
+pub struct Pointers {
+    shown: Mutex<Vec<bool>>,
+    /// How often a viewer changed something.
+    pub changes: AtomicUsize,
+}
+
+impl Pointers {
+    pub fn shown(&self) -> Vec<bool> {
+        self.shown.lock().unwrap().clone()
+    }
+
+    fn add_viewer(&self) -> usize {
+        let mut shown = self.shown.lock().unwrap();
+        shown.push(true);
+        shown.len() - 1
+    }
 }
 
 /// What happened while a [`FakeVideo`] was opening.
@@ -60,6 +82,8 @@ struct FakeSource {
     keyframe: bool,
     counter: u64,
     broken_capture: bool,
+    /// With the number of the viewer.
+    pointers: Option<(Arc<Pointers>, usize)>,
 }
 
 impl VideoSource for FakeSource {
@@ -100,6 +124,16 @@ impl VideoSource for FakeSource {
         Ok(())
     }
     fn stop(&mut self) {}
+    fn can_hide_pointer(&self) -> bool {
+        self.pointers.is_some()
+    }
+    fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        if let Some((pointers, viewer)) = &self.pointers {
+            pointers.shown.lock().unwrap()[*viewer] = shown;
+            pointers.changes.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
 }
 
 impl VideoSourceFactory for FakeVideo {
@@ -128,6 +162,10 @@ impl VideoSourceFactory for FakeVideo {
             keyframe: true,
             counter: 0,
             broken_capture: self.broken_capture,
+            pointers: self
+                .pointers
+                .clone()
+                .map(|pointers| (Arc::clone(&pointers), pointers.add_viewer())),
         }))
     }
 }
