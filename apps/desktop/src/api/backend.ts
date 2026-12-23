@@ -71,6 +71,8 @@ export interface Backend {
   setQuality(quality: Quality): Promise<void>;
   selectScreen(screenId: number): Promise<void>;
   requestKeyframe(): Promise<void>;
+  /** Off means that the other device sends no sound any more. */
+  hearSound(on: boolean): Promise<void>;
   shareClipboard(on: boolean): Promise<void>;
   sendFileToDevice(path: string): Promise<void>;
   stopSessionFile(fileId: string): Promise<void>;

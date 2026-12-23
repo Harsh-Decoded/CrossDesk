@@ -1,5 +1,21 @@
 import type { PageInput, Platform } from "../../api/types";
 
+/** Mute, quieter and louder. Some browsers leave out "Audio". */
+const VOLUME_KEYS = new Set([
+  "AudioVolumeMute",
+  "AudioVolumeDown",
+  "AudioVolumeUp",
+  "VolumeMute",
+  "VolumeDown",
+  "VolumeUp",
+]);
+
+/** The sound of the other computer comes out here, so these keys belong to this computer. */
+function isForThisComputer({ code, key }: KeyboardEvent): boolean {
+  // The keys of some keyboards and headsets have no place on the keyboard, only a meaning.
+  return VOLUME_KEYS.has(code) || VOLUME_KEYS.has(key);
+}
+
 /** The keys that are down on the other computer. */
 export class RemoteKeyboard {
   private readonly held = new Set<string>();
@@ -10,6 +26,7 @@ export class RemoteKeyboard {
   ) {}
 
   onKeyDown = (event: KeyboardEvent) => {
+    if (isForThisComputer(event)) return;
     event.preventDefault();
     if (event.repeat) return;
     // Windows has no AltGr of its own: it presses the left Ctrl key too, just before. The other
@@ -20,7 +37,7 @@ export class RemoteKeyboard {
   };
 
   onKeyUp = (event: KeyboardEvent) => {
-    event.preventDefault();
+    if (!isForThisComputer(event)) event.preventDefault();
     this.letGo(event.code);
   };
 

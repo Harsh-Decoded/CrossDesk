@@ -15,12 +15,15 @@ interface PasswordDialogProps {
   /** Who can connect once the password is there. */
   access: Access;
   now: AccessState;
+  /** This computer shares its sound. */
+  canHear: boolean;
   /** Nothing was changed. */
   onClose: () => void;
   onSaved: () => Promise<void>;
 }
 
-export function PasswordDialog({ access, now, onClose, onSaved }: PasswordDialogProps) {
+export function PasswordDialog(props: PasswordDialogProps) {
+  const { access, now, canHear, onClose, onSaved } = props;
   const backend = useBackend();
   const { hasSignInAccess } = useStart();
   const [password, setPassword] = useState("");
@@ -42,7 +45,9 @@ export function PasswordDialog({ access, now, onClose, onSaved }: PasswordDialog
       const wrong = await backend.checkPassword(password, repeated);
       setProblem(wrong);
       if (wrong) return;
-      await backend.setAccess(access, { password, rights });
+      // Nobody may get a right that this dialog did not show.
+      const shownRights = { ...rights, hear: rights.hear && canHear };
+      await backend.setAccess(access, { password, rights: shownRights });
       if (hasSignInAccess && beforeSignIn !== now.signInAccess) {
         await backend.changeSetting({ kind: "signInAccess", value: beforeSignIn });
       }
@@ -74,7 +79,12 @@ export function PasswordDialog({ access, now, onClose, onSaved }: PasswordDialog
       <PasswordField label="New password" text={password} onType={type(setPassword)} />
       <PasswordField label="The same again" text={repeated} onType={type(setRepeated)} />
       <Problem text={problem} />
-      <RightsBoxes legend="With the password they may" rights={rights} onChange={setRights}>
+      <RightsBoxes
+        legend="With the password they may"
+        rights={rights}
+        canHear={canHear}
+        onChange={setRights}
+      >
         {hasSignInAccess && (
           <Checkbox checked={beforeSignIn} onChange={setBeforeSignIn}>
             Connect before anyone signs in to Windows

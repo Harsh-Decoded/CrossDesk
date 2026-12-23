@@ -15,6 +15,7 @@ export function useTools(session: StartedSession) {
   const [size, setSize] = useState<ScreenSize>("fit");
   const [quality, setQuality] = useState<Quality>("balanced");
   const [screenId, setScreenId] = useState(session.firstScreen);
+  const [hearsSound, setHearsSound] = useState(true);
   const [sharesClipboard, setSharesClipboard] = useState(true);
   const [isFull, setIsFull] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
@@ -39,6 +40,11 @@ export function useTools(session: StartedSession) {
     pickScreen: (next: number) => {
       setScreenId(next);
       void backend.selectScreen(next).catch(ignore);
+    },
+    hearsSound,
+    flipSound: () => {
+      setHearsSound(!hearsSound);
+      void backend.hearSound(!hearsSound).catch(ignore);
     },
     sharesClipboard,
     flipClipboard: () => {

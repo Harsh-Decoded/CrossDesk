@@ -49,7 +49,7 @@ export function AskDialog({ ask }: { ask: Ask }) {
         <span className="code">{ask.code}</span>
         <span className="hint">{ask.codeHint}</span>
       </div>
-      <RightsBoxes legend="It may" rights={rights} onChange={setRights} />
+      <RightsBoxes legend="It may" rights={rights} canHear={ask.canHear} onChange={setRights} />
       <Checkbox checked={always} onChange={setAlways}>
         Let it in without asking from now on
       </Checkbox>

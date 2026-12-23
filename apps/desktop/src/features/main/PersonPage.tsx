@@ -59,7 +59,7 @@ export function PersonPage({ person, files }: PersonPageProps) {
           <Row title="See this screen">
             <Value>Always, while connected</Value>
           </Row>
-          {rightsList(words).map(({ right, label }) => (
+          {rightsList(words, person.canHear).map(({ right, label }) => (
             <Switch
               key={right}
               title={label}

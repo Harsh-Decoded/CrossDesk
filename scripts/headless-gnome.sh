@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs a command inside a headless GNOME Wayland session, with PipeWire, the desktop portals
-# and the accessibility bus. Used to test the Wayland screen-sharing portal without a screen.
+# and the accessibility bus. Used to test the Wayland screen-sharing portal without a screen, and
+# sound without a sound card.
 #
 #   scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
 #
@@ -73,7 +74,10 @@ wireplumber_config="$XDG_RUNTIME_DIR/config/wireplumber/bluetooth.lua.d"
 mkdir -p "$wireplumber_config"
 printf 'bluez_monitor.enabled = false\nbluez_midi_monitor.enabled = false\n' \
   >"$wireplumber_config/60-headless.lua"
-start env XDG_CONFIG_HOME="$XDG_RUNTIME_DIR/config" wireplumber
+# It remembers volumes and the standard output in ~/.local/state: tests must not change those of
+# the person who runs them.
+start env XDG_CONFIG_HOME="$XDG_RUNTIME_DIR/config" XDG_STATE_HOME="$XDG_RUNTIME_DIR/state" \
+  wireplumber
 start gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800
 wait_for_name org.gnome.Mutter.ScreenCast
 wait_for_name org.gnome.Shell

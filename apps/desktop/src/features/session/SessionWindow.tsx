@@ -28,6 +28,7 @@ export function SessionWindow() {
       <LiveSession
         session={view.session}
         rights={view.rights}
+        noSound={view.noSound}
         startsWithoutKeys={view.startsWithoutKeys}
         files={files}
         onCloseFile={closeFile}

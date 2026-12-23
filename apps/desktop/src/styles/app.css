@@ -973,6 +973,15 @@ button[aria-disabled="true"] {
   padding: 4px 10px;
 }
 
+.toolbar__no-sound {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
 .toolbar__end {
   min-height: 30px;
   margin: 0 8px;
@@ -1427,7 +1436,8 @@ button[aria-disabled="true"] {
   }
 
   .tool > .icon:first-child,
-  .toolbar__watching .icon {
+  .toolbar__watching .icon,
+  .toolbar__no-sound .icon {
     display: none;
   }
 }

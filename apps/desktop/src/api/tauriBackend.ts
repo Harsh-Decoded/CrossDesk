@@ -48,6 +48,7 @@ export const tauriBackend: Backend = {
   setQuality: (quality) => invoke("set_quality", { quality }),
   selectScreen: (screenId) => invoke("select_screen", { screenId }),
   requestKeyframe: () => invoke("request_keyframe"),
+  hearSound: (on) => invoke("hear_sound", { on }),
   shareClipboard: (on) => invoke("share_clipboard", { on }),
   sendFileToDevice: (path) => invoke("send_file_to_device", { path }),
   stopSessionFile: (fileId) => invoke("stop_session_file", { fileId }),

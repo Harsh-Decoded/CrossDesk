@@ -11,11 +11,13 @@ const BUTTON_ICONS: Record<string, IconName> = { back: "back", home: "home", rec
 interface ToolbarProps {
   session: StartedSession;
   rights: Rights;
+  /** Why nothing of the other device is heard. */
+  noSound: string | null;
   tools: Tools;
 }
 
 /** Every tool with an icon and a word. */
-export function Toolbar({ session, rights, tools }: ToolbarProps) {
+export function Toolbar({ session, rights, noSound, tools }: ToolbarProps) {
   const { words } = useStart();
   return (
     <div role="toolbar" aria-label="Session tools" className="toolbar">
@@ -28,6 +30,7 @@ export function Toolbar({ session, rights, tools }: ToolbarProps) {
         </p>
       )}
       <ViewMenu session={session} tools={tools} words={words} />
+      {rights.hear && <SoundTool noSound={noSound} tools={tools} />}
       {rights.clipboard && (
         <Tool
           icon="clipboard"
@@ -121,5 +124,19 @@ function ViewMenu({
           </MenuChoice>
         ))}
     </Menu>
+  );
+}
+
+/** Switches the sound on and off. "No sound" is no button, because nobody here can change it. */
+function SoundTool({ noSound, tools }: { noSound: string | null; tools: Tools }) {
+  if (noSound === null || !tools.hearsSound) {
+    return <Tool icon="sound" name="Sound" isOn={tools.hearsSound} onClick={tools.flipSound} />;
+  }
+  return (
+    <p role="status" className="toolbar__no-sound" title={noSound}>
+      <Icon name="sound-off" />
+      No sound
+      <span className="visually-hidden">: {noSound}</span>
+    </p>
   );
 }

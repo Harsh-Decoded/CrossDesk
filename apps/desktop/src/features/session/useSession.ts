@@ -20,6 +20,8 @@ interface LiveView {
   kind: "live";
   session: StartedSession;
   rights: Rights;
+  /** Why nothing of the other device is heard. */
+  noSound: string | null;
   /** A password was being typed when the session started: the rest of it must not go there. */
   startsWithoutKeys: boolean;
 }
@@ -66,6 +68,7 @@ export function useSession() {
       const isCurrent = () => attempt.current === mine;
       // News can arrive before the answer that the session has started.
       let rights: Rights | null = null;
+      let noSound: string | null = null;
       let hasEnded = false;
 
       const onNews = (news: SessionNews) => {
@@ -81,6 +84,10 @@ export function useSession() {
           case "ended":
             hasEnded = true;
             setView({ kind: "note", note: news.value });
+            break;
+          case "noSound":
+            noSound = news.value;
+            setView((now) => (now?.kind === "live" ? { ...now, noSound: news.value } : now));
             break;
           case "clipboardReceived":
             break;
@@ -105,6 +112,7 @@ export function useSession() {
             kind: "live",
             session,
             rights: rights ?? session.rights,
+            noSound,
             startsWithoutKeys: isBeingTyped(passwordField.current),
           });
         }

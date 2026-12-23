@@ -1,5 +1,6 @@
 // A core that is made of samples.json, for tests and for looking at the screens in a browser.
-// It keeps what is changed, but it decides nothing: rules and texts belong to the real core.
+// It keeps what is changed, but rules and texts belong to the real core. It knows only two rules
+// that the pages have to show: what the settings switch off for everyone, and "No sound".
 
 import type { Backend, Unsubscribe } from "./backend";
 import samples from "./samples.json";
@@ -12,6 +13,7 @@ import type {
   Overview,
   Platform,
   RemoteScreen,
+  Rights,
   SessionNews,
   Theme,
   UpdateState,
@@ -20,12 +22,16 @@ import type {
 
 const VERSION = "1.3.2";
 const CODE = "418 902";
+/** OFF_FOR_EVERYONE in cdrp-app/src/sharing.rs. */
+const OFF_FOR_EVERYONE = "This is switched off in the settings, for everyone.";
 
 interface Samples {
   brands: Record<string, { look: Look; words: Words }>;
   overviews: Record<string, Omit<Overview, "update">>;
   notes: Note[];
   remotes: Record<string, RemoteScreen>;
+  /** Why nothing of the other device is heard. */
+  noSound: string;
 }
 
 const SAMPLES = samples as unknown as Samples;
@@ -42,6 +48,8 @@ export function sampleNote(kind: string): Note {
 
 export interface SampleOptions {
   brand?: string;
+  /** What is different from the look of the brand. */
+  look?: Partial<Look>;
   overview?: string;
   platform?: Platform;
   theme?: Theme;
@@ -51,8 +59,30 @@ export interface SampleOptions {
   remote?: string;
   /** The message of a session window, or nothing for a session that starts at once. */
   note?: string | null;
+  /** The other device has no sound output. */
+  isSilent?: boolean;
   onOpenSession?: (target: string) => void;
   onPictures?: (show: (picture: ArrayBuffer) => void) => void;
+}
+
+/** What the settings let anybody do. */
+function mostRights({ settings }: Overview): Rights {
+  return {
+    hear: settings.shareSound,
+    control: true,
+    clipboard: settings.shareClipboard,
+    files: settings.shareFiles,
+  };
+}
+
+/** Whoever is connected loses what the settings switch off. Nobody gets it back by itself. */
+function takeRightsAway(overview: Overview) {
+  const most = mostRights(overview);
+  overview.people.persons.forEach(({ rights }) => {
+    rights.hear &&= most.hear;
+    rights.clipboard &&= most.clipboard;
+    rights.files &&= most.files;
+  });
 }
 
 /** Listeners of one event. */
@@ -101,18 +131,25 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
       now.files = now.files.filter((file) => file.id !== fileId);
     });
 
+  /** The other device answers each time that its sound is switched on. */
+  const hearSound = async (on: boolean) => {
+    if (options.isSilent) news.tell({ kind: "noSound", value: on ? SAMPLES.noSound : null });
+  };
+
   const connect = async (): Promise<Attempt> => {
     if (options.note === "connecting" || options.note === "waiting") {
       if (options.note === "waiting") news.tell({ kind: "waiting", value: sampleNote("waiting") });
       return new Promise<Attempt>(() => undefined);
     }
     if (options.note) return { kind: "refused", value: sampleNote(options.note) };
+    if (remote.rights.hear) await hearSound(true);
     return { kind: "started", value: { ...remote, sessionId: "sample", code: CODE } };
   };
 
   const backend: Backend = {
     getStart: async () => ({
       ...brand,
+      look: { ...brand.look, ...options.look },
       platform,
       version: VERSION,
       theme: options.theme ?? "system",
@@ -153,12 +190,14 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
       change((now) => {
         now.ask = null;
       }),
-    allowPerson: (sessionId, right, on) =>
-      change(({ people }) => {
+    allowPerson: async (sessionId, right, on) => {
+      if (on && !mostRights(overview)[right]) throw new Error(OFF_FOR_EVERYONE);
+      await change(({ people }) => {
         people.persons
           .filter((person) => person.sessionId === sessionId)
           .forEach((person) => (person.rights[right] = on));
-      }),
+      });
+    },
     endPerson: (sessionId) =>
       change(({ people }) => {
         people.persons = people.persons.filter((person) => person.sessionId !== sessionId);
@@ -184,6 +223,7 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
         else if (setting.kind === "signInAccess") now.access.signInAccess = setting.value;
         else if (setting.kind === "port") now.settings.port = Number(setting.value);
         else Object.assign(now.settings, { [setting.kind]: setting.value });
+        takeRightsAway(now);
       });
       if (setting.kind === "theme") themeChanged.tell(setting.value);
     },
@@ -211,6 +251,7 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
     setQuality: done,
     selectScreen: done,
     requestKeyframe: done,
+    hearSound,
     shareClipboard: done,
     sendFileToDevice: done,
     stopSessionFile: done,

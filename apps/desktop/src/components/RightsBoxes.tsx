@@ -8,13 +8,16 @@ import { Checkbox } from "./Fields";
 interface RightsBoxesProps {
   legend: string;
   rights: Rights;
+  /** Offers to hear this computer too. */
+  canHear: boolean;
   onChange: (rights: Rights) => void;
   /** More boxes below. */
   children?: ReactNode;
 }
 
 /** What someone may do. Seeing the screen is always part of it, so that box is locked. */
-export function RightsBoxes({ legend, rights, onChange, children }: RightsBoxesProps) {
+export function RightsBoxes(props: RightsBoxesProps) {
+  const { legend, rights, canHear, onChange, children } = props;
   const { words } = useStart();
   const legendId = useId();
   return (
@@ -23,7 +26,7 @@ export function RightsBoxes({ legend, rights, onChange, children }: RightsBoxesP
         {legend}
       </p>
       <Checkbox checked>See this screen</Checkbox>
-      {rightsList(words).map(({ right, label }) => (
+      {rightsList(words, canHear).map(({ right, label }) => (
         <Checkbox
           key={right}
           checked={rights[right]}

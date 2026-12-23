@@ -9,6 +9,9 @@ import { MainWindow } from "./MainWindow";
 const open = (options?: SampleOptions) => renderPage(<MainWindow />, options);
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const heading = (name: string) => screen.getByRole("heading", { name });
+const HEAR = "Hear what this computer plays";
+const hearBox = () => screen.queryByRole("checkbox", { name: HEAR });
+const hearSwitch = () => screen.queryByRole("switch", { name: HEAR });
 const list = () => within(screen.getByRole("navigation", { name: "Devices" }));
 
 describe("someone asks to connect", () => {
@@ -22,7 +25,8 @@ describe("someone asks to connect", () => {
     platform: "windows",
     code: "418 902",
     codeHint: "The same code is shown there.",
-    rights: { control: true, clipboard: true, files: false },
+    rights: { hear: true, control: true, clipboard: true, files: false },
+    canHear: true,
   };
 
   /** Lets time pass until the question accepts an answer. */
@@ -73,10 +77,47 @@ describe("someone asks to connect", () => {
     await user.click(button("Allow"));
     expect(backend.answerAsk).toHaveBeenCalledWith(expect.any(String), {
       allow: true,
-      rights: { control: true, clipboard: false, files: false },
+      rights: { hear: true, control: true, clipboard: false, files: false },
       always: true,
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("offers to hear this computer first, and the tick can be taken away", async () => {
+    const { backend, user } = await open({ overview: "asked" });
+    const names = screen.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
+    expect(names).toEqual([
+      "See this screen",
+      "Hear what this computer plays",
+      "Use the mouse and keyboard",
+      "Share the clipboard",
+      "Send and receive files",
+      "Let it in without asking from now on",
+    ]);
+    expect(hearBox()).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: HEAR }));
+    read();
+    await user.click(button("Allow"));
+    expect(backend.answerAsk).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        rights: { hear: false, control: true, clipboard: true, files: false },
+      }),
+    );
+  });
+
+  it("does not offer to hear this computer when that is not possible", async () => {
+    const { backend, change, user } = await open();
+    const rights = { ...SOMEONE.rights, hear: false };
+    await change((now) => (now.ask = { ...SOMEONE, rights, canHear: false }));
+    expect(hearBox()).not.toBeInTheDocument();
+    read();
+    await user.click(button("Allow"));
+    expect(backend.answerAsk).toHaveBeenCalledWith("someone", {
+      allow: true,
+      rights,
+      always: false,
+    });
   });
 
   it("closing the question means no", async () => {
@@ -146,6 +187,45 @@ describe("people who are connected", () => {
     expect(screen.getByText("Always, while connected")).toBeVisible();
     await user.click(screen.getByRole("switch", { name: "Share the clipboard" }));
     expect(backend.allowPerson).toHaveBeenCalledWith(expect.any(String), "clipboard", false);
+  });
+
+  it("can be stopped from hearing this computer", async () => {
+    const { backend, user } = await open({ overview: "one" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    const [first] = screen.getAllByRole("switch");
+    expect(first).toHaveAccessibleName(HEAR);
+    expect(first).toBeChecked();
+    await user.click(screen.getByRole("switch", { name: HEAR }));
+    expect(backend.allowPerson).toHaveBeenCalledWith(expect.any(String), "hear", false);
+    expect(hearSwitch()).not.toBeChecked();
+  });
+
+  it("have no switch for hearing when their app cannot do it", async () => {
+    const { change, user } = await open({ overview: "one" });
+    await change((now) => now.people.persons.forEach((person) => (person.canHear = false)));
+    await user.click(list().getByTitle("Ana’s laptop"));
+    expect(hearSwitch()).not.toBeInTheDocument();
+    expect(screen.getAllByRole("switch")).toHaveLength(3);
+  });
+
+  it("cannot hear this computer while the settings switch that off for everyone", async () => {
+    const { user } = await open({ overview: "one" });
+    const shareTheSound = () => screen.getByRole("switch", { name: "Share the sound" });
+    await user.click(button("Settings"));
+    await user.click(shareTheSound());
+    await user.click(list().getByTitle("Ana’s laptop"));
+    expect(hearSwitch()).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: HEAR }));
+    expect(screen.getByRole("alert")).toHaveTextContent("This is switched off in the settings");
+    expect(hearSwitch()).not.toBeChecked();
+
+    // Nobody gets it back by itself.
+    await user.click(button("Settings"));
+    await user.click(shareTheSound());
+    await user.click(list().getByTitle("Ana’s laptop"));
+    expect(hearSwitch()).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: HEAR }));
+    expect(hearSwitch()).toBeChecked();
   });
 
   it("turn into a normal device page when they leave", async () => {
@@ -358,10 +438,41 @@ describe("who can connect", () => {
     await user.type(screen.getByLabelText("The same again"), "correct horse{Enter}");
     expect(backend.setAccess).toHaveBeenCalledWith("askOrPassword", {
       password: "correct horse",
-      rights: { control: true, clipboard: true, files: false },
+      rights: { hear: true, control: true, clipboard: true, files: false },
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(choice()).toHaveValue("askOrPassword");
+  });
+
+  it("a new password lets others hear, unless the tick is taken away", async () => {
+    const { backend, user } = await open();
+    await user.selectOptions(choice(), "onlyPassword");
+    expect(hearBox()).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: HEAR }));
+    await user.type(screen.getByLabelText("New password"), "correct horse");
+    await user.type(screen.getByLabelText("The same again"), "correct horse{Enter}");
+    expect(backend.setAccess).toHaveBeenCalledWith("onlyPassword", {
+      password: "correct horse",
+      rights: { hear: false, control: true, clipboard: true, files: false },
+    });
+  });
+
+  it("a password lets nobody hear while the sound is not shared", async () => {
+    const { backend, change, user } = await open();
+    await change((now) => {
+      now.settings.shareSound = false;
+      now.access.passwordRights.hear = true;
+    });
+    await user.selectOptions(choice(), "onlyPassword");
+    expect(hearBox()).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("New password"), "correct horse");
+    await user.type(screen.getByLabelText("The same again"), "correct horse{Enter}");
+    expect(backend.setAccess).toHaveBeenCalledWith(
+      "onlyPassword",
+      expect.objectContaining({
+        rights: { hear: false, control: true, clipboard: true, files: false },
+      }),
+    );
   });
 
   it("keeps the dialog open when the password is not good", async () => {
@@ -538,6 +649,25 @@ describe("settings", () => {
     expect(within(nameRow).getByRole("alert")).toHaveTextContent("Use another name.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("switch", { name: "Send and receive files" })).not.toBeChecked();
+  });
+
+  it("shares the sound or not, and says what others hear then", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    const sharing = within(screen.getByRole("region", { name: "Sharing" }));
+    const [first] = sharing.getAllByRole("switch");
+    expect(first).toHaveAccessibleName("Share the sound");
+    expect(first).toBeChecked();
+    expect(sharing.getByText(/also when it is muted\. Never the microphone\./)).toBeVisible();
+    await user.click(sharing.getByRole("switch", { name: "Share the sound" }));
+    expect(backend.changeSetting).toHaveBeenCalledWith({ kind: "shareSound", value: false });
+    expect(first).not.toBeChecked();
+  });
+
+  it("does not offer to share the sound in an app that only connects to others", async () => {
+    const { user } = await open({ look: { canBeSeen: false } });
+    await user.click(button("Settings"));
+    expect(screen.queryByRole("switch", { name: "Share the sound" })).not.toBeInTheDocument();
   });
 
   it("says why no folder can be chosen", async () => {
