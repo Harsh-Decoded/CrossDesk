@@ -92,6 +92,24 @@ impl Access {
         matches!(self, Self::Ask | Self::AskOrPassword)
     }
 
+    /// What happens when a device connects that is not let in without asking.
+    pub(crate) const fn rule_for_a_device(self) -> &'static str {
+        match self {
+            Self::Ask | Self::AskOrPassword => "Asks you each time",
+            Self::OnlyPassword => "Needs the password",
+            Self::Nobody => "Cannot connect",
+        }
+    }
+
+    /// The same for all devices, while none is let in without asking.
+    pub(crate) const fn rule_for_everyone(self) -> &'static str {
+        match self {
+            Self::Ask | Self::AskOrPassword => "Everyone is asked",
+            Self::OnlyPassword => "Everyone needs the password",
+            Self::Nobody => "Nobody can connect",
+        }
+    }
+
     fn choice(self) -> AccessChoice {
         let [label, short_label, meaning, detail] = match self {
             Self::Ask => [
@@ -115,7 +133,7 @@ impl Access {
             Self::Nobody => [
                 "Nobody",
                 "Nobody",
-                "Nobody can connect",
+                self.rule_for_everyone(),
                 "Your ID stops working until you change this",
             ],
         }

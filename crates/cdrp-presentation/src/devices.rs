@@ -6,7 +6,7 @@ use cdrp_domain::{DeviceFingerprint, DeviceId, Platform, TrustedDevice};
 use serde::Serialize;
 
 use crate::time::{LocalClock, Moment};
-use crate::words::{all_rights, system_name};
+use crate::words::{Access, all_rights, system_name};
 
 /// A device that announces itself on the network. Nothing about it is proven.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +82,8 @@ pub struct DeviceList {
     pub trusted: Vec<Device>,
     /// The same in a few words: names, "4 devices" or "Nobody".
     pub trusted_summary: String,
+    /// What stands in the list while it is empty: "Everyone is asked".
+    pub none_trusted: String,
 }
 
 /// What a typed text or a chosen device stands for.
@@ -143,7 +145,7 @@ impl Entry<'_> {
         }
     }
 
-    fn device(&self, clock: &dyn LocalClock, usual_port: u16) -> Device {
+    fn device(&self, clock: &dyn LocalClock, usual_port: u16, access: Access) -> Device {
         let id = self.id();
         let name = self.name();
         let system = system_name(self.platform());
@@ -181,17 +183,21 @@ impl Entry<'_> {
                     "not on your network"
                 }
             ),
-            rule: if self.trusted.is_some() {
-                "Let in without asking"
-            } else {
-                "Asks you each time"
-            }
-            .to_owned(),
+            rule: self.rule(access).to_owned(),
             may: self
                 .trusted
                 .map(|trusted| all_rights(trusted.permissions))
                 .unwrap_or_default(),
             last_visit: last_visit.unwrap_or_default(),
+        }
+    }
+
+    /// What happens when it connects to this device. `access` is who can connect at all.
+    fn rule(&self, access: Access) -> &'static str {
+        if self.trusted.is_some() && access.hosting() {
+            "Let in without asking"
+        } else {
+            access.rule_for_a_device()
         }
     }
 }
@@ -223,13 +229,14 @@ impl DeviceBook {
         entries
     }
 
-    pub(crate) fn list(&self, clock: &dyn LocalClock) -> DeviceList {
+    /// `access` says who can connect to this device now.
+    pub(crate) fn list(&self, clock: &dyn LocalClock, access: Access) -> DeviceList {
         let entries = self.entries();
         let devices = |wanted: &dyn Fn(&Entry<'_>) -> bool| -> Vec<Device> {
             let mut devices: Vec<Device> = entries
                 .iter()
                 .filter(|entry| wanted(entry))
-                .map(|entry| entry.device(clock, self.usual_port))
+                .map(|entry| entry.device(clock, self.usual_port, access))
                 .collect();
             devices.sort_by_cached_key(|device| (device.name.to_lowercase(), device.id.clone()));
             devices
@@ -246,6 +253,7 @@ impl DeviceBook {
             saved: devices(&|entry| entry.nearby.is_none() && entry.saved.is_some()),
             trusted,
             trusted_summary,
+            none_trusted: access.rule_for_everyone().to_owned(),
         }
     }
 
@@ -445,7 +453,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_device_is_listed_once_with_all_that_is_known() {
-        let list = book().list(&StoppedClock(NOW));
+        let list = book().list(&StoppedClock(NOW), Access::Ask);
         assert_eq!(names(&list.near), ["Front desk PC", "Studio"]);
         assert_eq!(names(&list.saved), ["Home office"]);
         assert_eq!(names(&list.trusted), ["Home office", "Pixel"]);
@@ -471,8 +479,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn nobody_is_said_to_be_asked_when_nobody_is() {
+        let said = |access| {
+            let list = book().list(&StoppedClock(NOW), access);
+            let [front, home] = [&list.near[0], &list.saved[0]].map(|device| device.rule.clone());
+            [front, home, list.none_trusted]
+        };
+        let asked = [
+            "Asks you each time",
+            "Let in without asking",
+            "Everyone is asked",
+        ];
+        assert_eq!(said(Access::Ask), asked);
+        assert_eq!(said(Access::AskOrPassword), asked);
+        assert_eq!(
+            said(Access::OnlyPassword),
+            [
+                "Needs the password",
+                "Let in without asking",
+                "Everyone needs the password"
+            ]
+        );
+        assert_eq!(
+            said(Access::Nobody),
+            ["Cannot connect", "Cannot connect", "Nobody can connect"]
+        );
+    }
+
+    #[test]
     fn typing_finds_names_ids_and_addresses() {
-        let front = book().list(&StoppedClock(NOW)).near.remove(0);
+        let mut list = book().list(&StoppedClock(NOW), Access::Ask);
+        let front = list.near.remove(0);
         let typed = |text: &str| front.search.contains(&text.to_lowercase());
         assert!(typed("desk") && typed("192.168"));
         assert!(typed(&id(1)) && typed(&id(1).replace('-', "")));

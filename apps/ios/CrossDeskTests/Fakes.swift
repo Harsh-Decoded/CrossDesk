@@ -3,7 +3,7 @@ import XCTest
 
 /// A core that answers what the test tells it, and remembers what the app asked for.
 final class FakeCore: CrossDeskCore, @unchecked Sendable {
-    var devices = DeviceList(near: [], saved: [], trusted: [], trustedSummary: "Nobody")
+    var devices = DeviceList(near: [], saved: [], trusted: [], trustedSummary: "Nobody", noneTrusted: "Nobody can connect")
     var onFind: (String) throws -> Found = { _ in .several(ids: []) }
     /// Runs on the thread that connects: the password, and the screen that hears the session.
     var onConnect: (String?, SessionScreen) throws -> Connection = { _, _ in .cancelled }

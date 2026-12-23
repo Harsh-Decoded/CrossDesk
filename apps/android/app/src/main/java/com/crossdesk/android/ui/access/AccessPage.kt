@@ -23,6 +23,7 @@ import com.crossdesk.android.ui.parts.Section
 import com.crossdesk.android.ui.parts.Warning
 import uniffi.crossdesk_ffi.Access
 import uniffi.crossdesk_ffi.Device
+import uniffi.crossdesk_ffi.DeviceList
 
 /** What the page shows beside the list of trusted devices. */
 data class AccessView(
@@ -46,7 +47,7 @@ class AccessActions(
 @Composable
 fun AccessPage(
     view: AccessView,
-    trusted: List<Device>,
+    devices: DeviceList,
     trustedProblem: String?,
     actions: AccessActions,
     onBack: () -> Unit,
@@ -65,7 +66,7 @@ fun AccessPage(
         }
         if (view.choice != Access.NOBODY) WhatAndroidHoldsBack(view)
         Section("Let in without asking") {
-            Trusted(trusted, actions.onMakeAsk)
+            Trusted(devices, actions.onMakeAsk)
             if (trustedProblem != null) Problem(trustedProblem)
         }
     }
@@ -82,12 +83,12 @@ private fun WhatAndroidHoldsBack(view: AccessView) {
 
 @Composable
 private fun Trusted(
-    devices: List<Device>,
+    devices: DeviceList,
     onMakeAsk: (Device) -> Unit,
 ) {
     Rows {
-        if (devices.isEmpty()) ListRow { RowWords("Everyone is asked", "No device gets in by itself.") }
-        devices.forEach { device ->
+        if (devices.trusted.isEmpty()) ListRow { RowWords(devices.noneTrusted, "No device gets in by itself.") }
+        devices.trusted.forEach { device ->
             ListRow(end = { MakeItAsk(device, onMakeAsk) }) {
                 DevicePicture(device.platform, if (device.near) Lamp.LIT else Lamp.DARK, 34.dp)
                 RowWords(device.name, device.may)

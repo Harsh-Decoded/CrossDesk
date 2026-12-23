@@ -257,7 +257,14 @@ export interface Overview {
   access: AccessState;
   ask: Ask | null;
   people: { title: string; summary: string; persons: Person[] };
-  devices: { near: Device[]; saved: Device[]; trusted: Device[]; trustedSummary: string };
+  devices: {
+    near: Device[];
+    saved: Device[];
+    trusted: Device[];
+    trustedSummary: string;
+    /** What stands in the list of trusted devices while it is empty. */
+    noneTrusted: string;
+  };
   files: FileRow[];
   activity: Activity;
   settings: SettingsState;

@@ -1897,6 +1897,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [
           {
             "about": "Linux, not on your network",
@@ -2445,6 +2446,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [
           {
             "about": "Linux, not on your network",
@@ -2980,6 +2982,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [
           {
             "about": "Linux, not on your network",
@@ -3281,6 +3284,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [],
         "trusted": [],
         "trustedSummary": "Nobody"
@@ -3754,6 +3758,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [
           {
             "about": "Linux, not on your network",
@@ -4303,7 +4308,7 @@
             "name": "Front desk PC",
             "near": true,
             "platform": "windows",
-            "rule": "Asks you each time",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "front desk pc\naeaq-caib-aeaq\naeaqcaibaeaq\n192.168.1.31",
             "system": "Windows",
@@ -4320,7 +4325,7 @@
             "name": "Meeting room",
             "near": true,
             "platform": "windows",
-            "rule": "Asks you each time",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "meeting room\naiba-eaqc-aiba\naibaeaqcaiba\n192.168.1.40",
             "system": "Windows",
@@ -4337,7 +4342,7 @@
             "name": "Packing bench",
             "near": true,
             "platform": "linux",
-            "rule": "Asks you each time",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "packing bench\nambq-gayd-ambq\nambqgaydambq\n192.168.1.63",
             "system": "Linux",
@@ -4354,7 +4359,7 @@
             "name": "Priya’s Pixel",
             "near": true,
             "platform": "android",
-            "rule": "Asks you each time",
+            "rule": "Cannot connect",
             "saved": false,
             "search": "priya’s pixel\naqca-ibae-aqca\naqcaibaeaqca\n192.168.1.52",
             "system": "Android",
@@ -4362,6 +4367,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Nobody can connect",
         "saved": [
           {
             "about": "Linux, not on your network",
@@ -4373,7 +4379,7 @@
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
-            "rule": "Let in without asking",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "ana’s laptop\nayda-mbqg-ayda\naydambqgayda\n192.168.1.77",
             "system": "Linux",
@@ -4390,7 +4396,7 @@
             "name": "Home office",
             "near": false,
             "platform": "windows",
-            "rule": "Let in without asking",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "home office\naucq-kbif-aucq\naucqkbifaucq\n203.0.113.24",
             "system": "Windows",
@@ -4407,7 +4413,7 @@
             "name": "Karim’s PC",
             "near": false,
             "platform": "windows",
-            "rule": "Asks you each time",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "karim’s pc\nbaea-qcai-baea\nbaeaqcaibaea\n203.0.113.131",
             "system": "Windows",
@@ -4424,7 +4430,7 @@
             "name": "Warehouse till",
             "near": false,
             "platform": "windows",
-            "rule": "Asks you each time",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "warehouse till\na4dq-obyh-a4dq\na4dqobyha4dq\n203.0.113.90",
             "system": "Windows",
@@ -4443,7 +4449,7 @@
             "name": "Ana’s laptop",
             "near": false,
             "platform": "linux",
-            "rule": "Let in without asking",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "ana’s laptop\nayda-mbqg-ayda\naydambqgayda\n192.168.1.77",
             "system": "Linux",
@@ -4460,7 +4466,7 @@
             "name": "Home office",
             "near": false,
             "platform": "windows",
-            "rule": "Let in without asking",
+            "rule": "Cannot connect",
             "saved": true,
             "search": "home office\naucq-kbif-aucq\naucqkbifaucq\n203.0.113.24",
             "system": "Windows",
@@ -4897,6 +4903,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [
           {
             "about": "Linux, not on your network",
@@ -5464,6 +5471,7 @@
             "when": ""
           }
         ],
+        "noneTrusted": "Everyone is asked",
         "saved": [
           {
             "about": "Linux, not on your network",

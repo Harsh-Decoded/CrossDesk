@@ -68,7 +68,7 @@ fun overview(
     access = AccessState(access, isPasswordSet, "", EVERYTHING, false, null),
     ask = null,
     people = People(persons, "${persons.size} connected", ""),
-    devices = DeviceList(near, saved, emptyList(), ""),
+    devices = DeviceList(near, saved, emptyList(), "", ""),
     files = emptyList(),
     activity = ActivityLog(emptyList(), emptyList(), emptyList(), "", ""),
     settings = SettingsState(true, true, "", 46464u, Theme.SYSTEM, false),

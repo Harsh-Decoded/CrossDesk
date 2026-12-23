@@ -10,7 +10,7 @@ import { useAction } from "../../lib/useAction";
 export function TrustedPage({ overview, onOpen }: PageProps) {
   const backend = useBackend();
   const { problem, run } = useAction();
-  const { trusted } = overview.devices;
+  const { trusted, noneTrusted } = overview.devices;
   return (
     <>
       <PageHeading
@@ -19,9 +19,7 @@ export function TrustedPage({ overview, onOpen }: PageProps) {
         picture={<BackButton onClick={() => onOpen({ page: "self" })} />}
       />
       <Group>
-        {trusted.length === 0 && (
-          <Row title="Everyone is asked" hint="No device gets in by itself." />
-        )}
+        {trusted.length === 0 && <Row title={noneTrusted} hint="No device gets in by itself." />}
         {trusted.map((device) => (
           <Row
             key={device.id}

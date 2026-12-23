@@ -73,6 +73,7 @@ impl App {
         let book = self.device_book();
         let sessions = self.sessions();
         let password_set = settings.unattended_password.is_some();
+        let access = self.access();
         Overview {
             here: ThisDevice {
                 id: self.device_id(),
@@ -85,7 +86,7 @@ impl App {
                     .collect(),
             },
             access: AccessState {
-                choice: self.access(),
+                choice: access,
                 password_set,
                 password_text: password_rights(settings.unattended_permissions, password_set),
                 password_rights: settings.unattended_permissions.into(),
@@ -94,7 +95,7 @@ impl App {
             },
             ask: self.question(),
             people: self.people_of(&sessions),
-            devices: self.presenter.devices(&book),
+            devices: self.presenter.devices(&book, access),
             files: self.files.list(),
             activity: self
                 .presenter

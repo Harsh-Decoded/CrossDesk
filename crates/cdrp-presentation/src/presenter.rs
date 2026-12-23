@@ -17,7 +17,7 @@ use crate::people::{People, Person};
 use crate::remote::{RemoteScreen, Rights};
 use crate::time::LocalClock;
 use crate::transfers::{FileRow, Side};
-use crate::words::{Words, kind_of, system_name};
+use crate::words::{Access, Words, kind_of, system_name};
 
 /// Someone wants to connect to this device.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -130,8 +130,9 @@ impl Presenter {
 
     // ------------------------------------------------------------ this device at others
 
-    pub fn devices(&self, book: &DeviceBook) -> DeviceList {
-        book.list(self.clock.as_ref())
+    /// `access` says who can connect to this device now.
+    pub fn devices(&self, book: &DeviceBook, access: Access) -> DeviceList {
+        book.list(self.clock.as_ref(), access)
     }
 
     /// `connected_seconds` is how long the session lasted, if there was one.

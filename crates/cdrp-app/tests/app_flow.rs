@@ -132,7 +132,9 @@ async fn the_password_is_asked_only_when_it_is_needed() {
     desk.app
         .set_access(Access::OnlyPassword, password())
         .unwrap();
-    assert_eq!(desk.overview().access.choice, Access::OnlyPassword);
+    let overview = desk.overview();
+    assert_eq!(overview.access.choice, Access::OnlyPassword);
+    assert_eq!(overview.devices.none_trusted, "Everyone needs the password");
 
     let (nothing_typed, _) = laptop.connect(&address, None).await;
     assert_eq!(why(nothing_typed.unwrap_err()), NoteKind::NeedsPassword);
@@ -174,7 +176,9 @@ async fn nobody_can_connect_until_someone_may() {
     session.unwrap();
 
     desk.app.set_access(Access::Nobody, None).unwrap();
-    assert_eq!(desk.overview().access.choice, Access::Nobody);
+    let overview = desk.overview();
+    assert_eq!(overview.access.choice, Access::Nobody);
+    assert_eq!(overview.devices.none_trusted, "Nobody can connect");
     eventually(|| desk.overview().people.persons.is_empty()).await;
     assert!(desk.overview().access.password_set, "it is kept for later");
 

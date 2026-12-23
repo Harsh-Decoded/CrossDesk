@@ -116,7 +116,7 @@ private fun AccessPageOf(
                 canBeControlled = canBeControlled,
                 areNoticesOff = areNoticesOff,
             ),
-        trusted = overview.devices.trusted,
+        devices = overview.devices,
         trustedProblem = problem.about(Subject.TRUSTED),
         actions =
             AccessActions(

@@ -392,6 +392,11 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
         .map(|update| presenter.file(update, Side::Host))
         .collect();
     files.retain(|_| scene.files);
+    let access = if scene.no_screen {
+        Access::Nobody
+    } else {
+        Access::Ask
+    };
     Overview {
         here: ThisDevice {
             id: DeviceFingerprint::from_bytes([24; 32])
@@ -403,11 +408,7 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
             addresses: vec!["192.168.1.24:46464".to_owned()],
         },
         access: AccessState {
-            choice: if scene.no_screen {
-                Access::Nobody
-            } else {
-                Access::Ask
-            },
+            choice: access,
             password_set: false,
             password_text: password_rights(PermissionSet::usual(), false),
             password_rights: PermissionSet::usual().into(),
@@ -416,7 +417,7 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
         },
         ask: scene.asks.then(|| presenter.ask(&ask)),
         people: presenter.people(&sessions, true),
-        devices: presenter.devices(&book),
+        devices: presenter.devices(&book, access),
         files,
         activity: presenter.activity(&log, &sessions, &book),
         settings: SettingsState {

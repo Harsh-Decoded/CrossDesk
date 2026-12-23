@@ -16,6 +16,8 @@ pub struct DeviceList {
     pub trusted: Vec<Device>,
     /// The same in a few words: names, "4 devices" or "Nobody".
     pub trusted_summary: String,
+    /// What stands in the list while it is empty: "Everyone is asked".
+    pub none_trusted: String,
 }
 
 /// One other device, in the list and on its own page.

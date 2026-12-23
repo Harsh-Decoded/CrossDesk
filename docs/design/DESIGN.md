@@ -202,7 +202,7 @@ Where the shown facts come from: the core makes one `Overview` (`crates/cdrp-app
 | Own ID, name, system, address | `here`. With several addresses, one row each. On a phone the address is in Settings |
 | On your network | `devices.near` |
 | Saved, last time you connected | `devices.saved`: saved devices that are not on the network now |
-| Let in without asking | `devices.trusted`, with what each may do and when it was last here |
+| Let in without asking | `devices.trusted`, with what each may do and when it was last here; `devices.none_trusted` while there is none |
 | Connected now (4 at most) | `people` |
 | Visits, chart, activity | `activity`, from the last 200 entries of the log. A visit is a "Session started" and the next "Session ended" of the same device. The log only covers visits **to** this device |
 | Files | `files` |
@@ -370,7 +370,10 @@ To change something in the apps:
 5. The desktop pages can be looked at without the app: `pnpm dev` in `apps/desktop` shows them in a browser with sample data that the real backend wrote. Compare them with the pictures of `check/render.js`. `docs/TESTING_STRATEGY.md` lists the other tests.
 6. Keep the rules of `.agent/instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt`: domain without I/O, permission checks on the host, no secrets in logs.
 
-One difference between the canvas and the apps, on purpose: asking for permission and the page of a connected person have a third entry, "Send and receive files", because the app has always had that right. It is not ticked by default.
+What differs between the canvas and the apps, on purpose:
+
+- Asking for permission and the page of a connected person have a third entry, "Send and receive files", because the app has always had that right. It is not ticked by default.
+- The canvas always says "Asks you each time" on the page of a device, and "Everyone is asked" while no device is let in without asking. The apps say what the choice "Who can connect" really means: "Needs the password" and "Everyone needs the password" with "Only with a password", "Cannot connect" and "Nobody can connect" with "Nobody".
 
 Not drawn, because the app cannot do it: a phone that sends a file to a visitor, being connected to an iPhone, a button inside a notice on a computer. "Connect before anyone signs in" exists only on Windows, so only Windows shows it.
 

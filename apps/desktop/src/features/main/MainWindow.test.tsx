@@ -325,6 +325,16 @@ describe("who can connect", () => {
     expect(choice()).toHaveValue("ask");
   });
 
+  it("says what happens to everyone while no device is trusted", async () => {
+    const { change, user } = await open();
+    await change(({ devices }) => {
+      devices.trusted = [];
+      devices.noneTrusted = "Everyone needs the password";
+    });
+    await user.click(button("Show"));
+    expect(screen.getByText("Everyone needs the password")).toBeVisible();
+  });
+
   it("a trusted device can be made to ask again", async () => {
     const { backend, user } = await open();
     await user.click(button("Show"));
