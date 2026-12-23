@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SampleOptions } from "../../api/sampleBackend";
 import type { FileRow } from "../../api/types";
@@ -12,6 +12,25 @@ const heading = (name: string) => screen.getByRole("heading", { name });
 const list = () => within(screen.getByRole("navigation", { name: "Devices" }));
 
 describe("someone asks to connect", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Lets time pass until the question accepts an answer. */
+  const read = () => {
+    const now = performance.now();
+    vi.spyOn(performance, "now").mockReturnValue(now + 501);
+  };
+
+  it("a click that was meant for something else is no answer", async () => {
+    const { backend, user } = await open({ overview: "asked" });
+    const now = performance.now();
+    vi.spyOn(performance, "now").mockReturnValue(now);
+    await user.click(button("Allow"));
+    await user.click(button("Decline"));
+    screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+    expect(backend.answerAsk).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
   it("shows who it is, from where, and the code", async () => {
     await open({ overview: "asked" });
     const dialog = within(screen.getByRole("dialog", { name: "Karim’s PC wants to connect" }));
@@ -39,6 +58,7 @@ describe("someone asks to connect", () => {
     expect(screen.getByRole("checkbox", { name: "Send and receive files" })).not.toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "Share the clipboard" }));
     await user.click(screen.getByRole("checkbox", { name: /without asking from now on/ }));
+    read();
     await user.click(button("Allow"));
     expect(backend.answerAsk).toHaveBeenCalledWith(expect.any(String), {
       allow: true,
@@ -50,6 +70,7 @@ describe("someone asks to connect", () => {
 
   it("closing the question means no", async () => {
     const { backend } = await open({ overview: "asked" });
+    read();
     screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(backend.answerAsk).toHaveBeenCalledWith(
       expect.any(String),

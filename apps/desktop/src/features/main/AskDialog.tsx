@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useBackend } from "../../api";
 import type { Ask } from "../../api/types";
@@ -10,12 +10,23 @@ import { RightsBoxes } from "../../components/RightsBoxes";
 
 const BUTTON_WIDTH = 96;
 
+/** A click that was on its way to something else hits the new question within this time. */
+const TOO_SOON_MS = 500;
+
 /** Someone wants to connect. Closing the question means no. */
 export function AskDialog({ ask }: { ask: Ask }) {
   const backend = useBackend();
   const [rights, setRights] = useState(ask.rights);
   const [always, setAlways] = useState(false);
-  const answer = (allow: boolean) => void backend.answerAsk(ask.id, { allow, rights, always });
+  const shownSince = useRef(Infinity);
+  useEffect(() => {
+    shownSince.current = performance.now();
+  }, []);
+
+  const answer = (allow: boolean) => {
+    if (performance.now() - shownSince.current < TOO_SOON_MS) return;
+    void backend.answerAsk(ask.id, { allow, rights, always });
+  };
 
   return (
     <Dialog

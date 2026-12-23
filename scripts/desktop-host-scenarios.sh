@@ -47,6 +47,12 @@ phone_shows() {
   return 1
 }
 
+# The question does not accept an answer in its first half second.
+read_question() {
+  ui wait-shown "wants to connect"
+  sleep 1
+}
+
 passed=0
 scenario() {
   echo "--- $1"
@@ -125,6 +131,7 @@ ok
 scenario "Allow on the host, then the picture"
 start_phone
 phone_shows "^awaiting "
+read_question
 ui press "Allow"
 phone_shows "^live$"
 phone_shows "^picture$"
@@ -136,6 +143,7 @@ ok
 scenario "Decline on the host reads as declined on the phone"
 start_phone
 phone_shows "^awaiting "
+read_question
 ui press "Decline"
 phone_shows "^failed They said no$"
 ui wait-gone "wants to connect"
