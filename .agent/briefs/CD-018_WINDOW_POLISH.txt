@@ -1,0 +1,65 @@
+FEATURE BRIEF: CD-018, POLISH OF THE DESKTOP WINDOW
+
+Status: approved by the owner on 2026-12-23, with centred pages, option A of point 2 (Q-012).
+
+WHY
+  The owner's list "Minor" of 2026-12-23, five points about the desktop window.
+
+WHO USES IT
+  Everybody at a computer, Windows and Linux, in the main window and in a session window.
+
+USER FLOW AND SCREENS
+  1. Title bar: the Close button turns red with a white cross under the mouse. While the window is
+     maximised, the middle button shows two squares and is called "Restore". Also when the window was
+     maximised in another way, for example with a double click on the title bar or Win and Up.
+  2. Wide window: the page stands in the middle of the space beside the device list. Up to the size
+     in which the app opens (1120 wide) nothing changes. Option B: "This computer" gets two columns
+     from 1500 on.
+  3. Smallest window: 900 by 520 instead of 760 by 520, and 800 by 420 instead of 640 by 420 for a
+     session. The text in the empty connect field ends in "…" when it does not fit.
+  4. Keyboard focus: see "NOT PART OF THE QUESTION".
+  5. Right click: no menu, except in text fields, where cut, copy and paste stay. On Windows the
+     browser's own keys go too: F5 and Ctrl R (reload), Ctrl P (print), Ctrl S, Ctrl F.
+  Pictures: docs/design/screens/desktop-window/ (made with the running app and a few extra styles).
+
+BUSINESS RULES
+  - The red is the same in every company's brand, like amber for "connected": #C42B1C with white, the
+    red of Windows 11. It appears only under the mouse.
+  - In a session every key still goes to the other computer, F5 and Ctrl P included.
+
+EDGE CASES AND ERRORS
+  - If the app cannot find out whether the window is maximised, it shows the normal square.
+  - Two windows side by side: at 1920 by 1080 with 100 % scaling half a screen is 960, so the new
+    smallest window fits. With 125 % it is 768: there the window covers more than its half.
+  - With 200 % zoom everything can still be reached (DESIGN.md section 3).
+
+IN SCOPE
+  The five points on Windows and Linux; design source, canvas, DESIGN.md and tests.
+OUT OF SCOPE
+  The snap menu that Windows 11 shows on its own maximise button; the five "Major" points, which have
+  threads of their own.
+
+TECHNICAL IMPACT
+  apps/desktop: title bar, style sheet, window settings. cdrp-presentation: two colour roles, "close"
+  and "onClose". No new dependency, no change of the protocol, of stored data, logs or permissions.
+
+RISK LEVEL: R2, because screens change.
+
+ACCEPTANCE CRITERIA
+  - Given the mouse on Close, then it is red with a white cross, in light, dark and every brand.
+  - Given a maximised window, then the middle button shows two squares; after "Restore" one square.
+  - Given a window 1920 wide, then the space left and right of the page is the same.
+  - Given somebody drags the edge, then the window stops at 900 (session: 800).
+  - Given a right click outside a text field, then no menu opens. In a text field it does.
+
+TEST PLAN
+  Unit tests of the buttons and the right click; the real app on Linux (drag the edge, maximise, right
+  click); the checks of docs/design; clippy for Windows. By hand on Windows: Win and Up, F5, Ctrl P.
+
+SIZE: small. Main uncertainty: Windows can only be compiled here, not tried.
+
+NOT PART OF THE QUESTION: THE FOCUS RING (point 4)
+  A bug, so it is fixed without asking (standard 2.7). The colour of the ring was left to the web
+  view of the system. Only the connect field had its own colour. So the ring was white in one
+  place, blue in another (Linux), and black on a dark frame. Now it always has the colour of the
+  text around it: white on dark, black on light.

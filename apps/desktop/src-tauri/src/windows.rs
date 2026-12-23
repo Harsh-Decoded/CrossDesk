@@ -110,8 +110,11 @@ impl SessionWindows {
         let opened = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
             .title(title)
             .inner_size(1280.0, 800.0)
-            .min_inner_size(640.0, 420.0)
+            // Smaller, and the tools of a computer no longer fit on one line below the name.
+            .min_inner_size(800.0, 420.0)
             .decorations(false)
+            // Reload, print and find belong to a browser. The main window has this in its settings.
+            .browser_accelerator_keys(false)
             .center()
             .build();
         if opened.is_err() {

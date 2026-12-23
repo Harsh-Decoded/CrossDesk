@@ -15,14 +15,11 @@ DONE: Hiding the other computer's mouse pointer, in all apps, after the owner's 
   tests of the desktop's screens, and the logic of the Android session page (compiled without the SDK).
   Not tried: a real Windows PC, a real Ubuntu desktop, phones. Swift and all of Android: CI only.
 IN PROGRESS: nothing half done
-NEXT STEP: Read the CI of the pull request, then the owner's review and test. The steps to test by hand
-  are in docs/TESTING_STRATEGY.md. Merge only when the owner says so.
-BLOCKERS / WAITING ON: the owner's review
+NEXT STEP: After the merge of PR 35, a look on real devices with the points in docs/TESTING_STRATEGY.md.
+BLOCKERS / WAITING ON: real devices
 DECISIONS MADE: ADR-018
 NOTES: KI-33 is new: GNOME before 50.5 can stop recording while a window fills the screen. DMA-BUF
-  pictures would avoid it, and need a computer with a real graphics card. The canvas was published
-  again by the work on CD-018, from its drawings and these: when both are in main, keep the newer
-  version number in docs/design/DESIGN.md.
+  pictures would avoid it, and need a computer with a real graphics card.
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-019
@@ -37,6 +34,37 @@ NOTES: For the build on Wayland: an update of the pointer alone is a buffer with
   CORRUPTED, not a picture. GNOME 46 sends an empty shape (0 x 0) over the empty desktop when there is
   no real monitor, and the right one over a window. To move the pointer in a test, the switch "Allow
   Remote Interaction" in GNOME's dialog must be on; scripts/portal-dialog.py cannot do that yet.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-018
+DONE: The owner approved the brief with centred pages (Q-012). Points 1, 2, 3 and 5 are built: design
+  source, canvas, two colour roles in the core (close, onClose), app, tests, documents. Tried in the
+  real Linux app on X11 and in a headless GNOME: buttons, double click, smallest size, right click,
+  closing to the tray and opening again. The code review found ten things. Nine are fixed, among
+  them: Close stayed red after closing to the tray, and the new ring was cut off on one side when the
+  Tab key scrolled. The tenth is KI-27.
+IN PROGRESS: nothing half done.
+NEXT STEP: After the merge of PR 34 a look on Windows with the first points of
+  "Windows 10 and 11" in docs/TESTING_STRATEGY.md.
+BLOCKERS / WAITING ON: a Windows computer
+DECISIONS MADE: none
+NOTES: Never run on Windows, only compiled for it. The canvas shows this work and the proposal of
+  CD-019 and CD-023 together: whoever publishes it next must build from all of them until they are in
+  main.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-018
+DONE: All five points of the owner's list "Minor" were checked in the real Linux app and in a browser.
+  Point 4, the focus colour, is fixed on the desktop: the ring has the text colour of its ground, and
+  a test measures it in every example brand. Seen in Chromium and in WebKitGTK. In the code of the
+  phone apps nothing draws it black.
+IN PROGRESS: nothing. Points 1, 2, 3 and 5 were described with pictures (built later that day, see
+  above).
+NEXT STEP: see above
+BLOCKERS / WAITING ON: nothing (Q-012 is answered)
+DECISIONS MADE: none
+NOTES: Black in dark mode was not seen here, because there is no Windows. Seen were black on the dark
+  frame of two brands in light mode, and blue in WebKitGTK. The cause is the same for all of them.
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-020

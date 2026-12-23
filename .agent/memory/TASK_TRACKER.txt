@@ -11,8 +11,6 @@ CD-005 | Correct outdated documents | todo | - | 2026-12-23 | 2026-12-23 | KNOWN
 CD-006 | Prepare for Google Play | todo | - | 2026-12-05 | 2026-12-22 | docs/RELEASE_PROCESS.md "Google Play review" | Disclosure dialog before the accessibility settings (a feature: needs a brief), declarations with videos, data safety form, privacy policy.
 CD-007 | Settle the differences from the engineering standard | todo | - | 2026-12-23 | 2026-12-23 | addendum section 7, Q-003, Q-005, Q-006, Q-009 | Next step for an agent: put these questions to the owner in one message, with a recommendation for each.
 CD-013 | Adapt CI to the owner's self-hosted SonarQube (Community Build 26.12) | todo | - | 2026-12-10 | 2026-12-23 | docs/QUALITY_GATES.md, KI-10 | Only if the owner wants it. CI is written for SonarQube Cloud (sonar.organization, no SONAR_HOST_URL).
-CD-019 | Hide the other computer's mouse pointer | in review | Claude | 2026-12-23 | 2026-12-23 | .agent/briefs/CD-019_HIDE_OTHER_POINTER.txt, Q-013, ADR-018, PR 35 | Approved by the owner on 2026-12-23 (Q-013) and built. To try on real devices: docs/TESTING_STRATEGY.md. Known limit: KI-33.
-CD-020 | Clean picture while windows open and move | in review | Claude | 2026-12-23 | 2026-12-23 | ADR-019, KI-29, KI-32, PR 33 | The owner saw "very visual transition effects" from desktop to phone. Fixed for computers and phones that share. Merging is the owner's decision. Left: a look on real devices.
 
 DEFERRED BY THE OWNER FOR NOW (do not start; raise again only when a release needs it)
 CD-009 | iOS through TestFlight | deferred | owner | 2026-12-10 | 2026-12-10 | docs/RELEASE_PROCESS.md "iOS" | No Apple Developer account.
@@ -28,3 +26,6 @@ CD-014 | Merge the approved design into the default branch | done | Claude | 202
 CD-015 | Merge the eight Dependabot pull requests | done | Claude | 2026-12-22 | 2026-12-22 | PRs 18, 19, 22 to 27 | -
 CD-016 | Repair the weekly Fuzz workflow | done | Claude | 2026-12-22 | 2026-12-22 | ec75a3c, run 51056785120 | All three targets pass in CI.
 CD-017 | Design the new look of all apps | done | Claude | 2026-12-22 | 2026-12-22 | docs/design/ | Approved by the owner on 2026-12-22.
+CD-018 | Polish the desktop window: title bar, wide and small windows, focus colour, right click | done | Claude | 2026-12-23 | 2026-12-23 | .agent/briefs/CD-018_WINDOW_POLISH.txt, Q-012, branch claude/project-thread-0th9l3, PR 34 | Approved and built, pictures in docs/design/screens/desktop-window. Merged with PR 34. The look at it on Windows is part of CD-001.
+CD-019 | Hide the other computer's mouse pointer | done | Claude | 2026-12-23 | 2026-12-23 | .agent/briefs/CD-019_HIDE_OTHER_POINTER.txt, Q-013, ADR-018, KI-28, KI-33, PR 35 | Approved and built. Merged with PR 35. The look at it on real devices is part of CD-001.
+CD-020 | Clean picture while windows open and move | done | Claude | 2026-12-23 | 2026-12-23 | ADR-019, KI-29, KI-32, PR 33 | The owner saw "very visual transition effects" from desktop to phone. Fixed for computers and phones that share. Merged with PR 33. The look on real devices is part of CD-001.

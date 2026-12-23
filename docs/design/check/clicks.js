@@ -170,6 +170,19 @@ const TESTS = [
       ["see", "text=Visitor book"],
     ],
   },
+  ...["Main", "Session"].map((app) => ({
+    name: `the title bar of ${app}`,
+    app,
+    steps: [
+      ["click", 'button[aria-label="Maximise"]'],
+      ["click", 'button[aria-label="Restore"]'],
+      ["see", 'button[aria-label="Maximise"]'],
+      ["click", 'button[aria-label="Close"]'],
+      ["see", 'button[aria-label="Close"][style*="background: #C42B1C"]'],
+      ["click", 'button[aria-label="Maximise"]'],
+      ["gone", 'button[aria-label="Close"][style*="background: #C42B1C"]'],
+    ],
+  })),
   {
     name: "a phone with visitors",
     app: "Phone",

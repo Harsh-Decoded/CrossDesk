@@ -94,6 +94,7 @@ const brandOf = (props) => {
 // ---------------------------------------------------------------- colour arithmetic
 
 const LIVE = "#FFB21A"; // amber: someone is connected. The same in every brand.
+const CLOSE = "#C42B1C"; // the red that Windows has for closing a window. The same in every brand.
 const INK = "#1f1f1f";
 const WHITE = "#ffffff";
 const BLACK = "#000000";
@@ -214,6 +215,8 @@ const frameColors = (bg, screens, main, dark) => {
     onUnlit: bg,
     live: amberShows ? LIVE : INK, // a person who is connected
     onLive: amberShows ? INK : LIVE,
+    close: CLOSE, // the button that closes the window, under the pointer
+    onClose: WHITE,
   };
 };
 

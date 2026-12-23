@@ -147,6 +147,13 @@
 - Before a commit, search the diff for left-over prints (`eprintln!`, `dbg!`): no lint of this project finds them.
 - PipeWire pointer metadata: the shape comes only once, a buffer that only moves the pointer has no picture (size 0, flag CORRUPTED), and the colours are already multiplied by the alpha.
 - Two viewers that are compared in a test must be read in turn and until they agree, not one after the other: the desktop goes on animating in between.
+- A web view picks the colour of the focus ring by itself, and each one differently: near-white, black or blue (WebKitGTK). A style that sets only `outline-offset` leaves the colour to it. Set the whole `outline` with a colour of the ground it is on (`--ring` in app.css).
+- vitest gives an empty text for an imported style sheet, also with `?raw`, unless its config has `css: true`. A test of the styles then checks nothing.
+- GNOME opens a window maximised if it would cover more than about 80 % of the screen. On the small screen of the headless rig the app therefore starts maximised, and its button says "Restore".
+- `xdotool` clicks shorter than about 60 ms do not count as a double click on the title bar. That is the test, not the app.
+- `:hover` stays on when a click hides the window under the mouse (closing to the tray, minimising), and the button is still coloured when the window comes back. `blur` of the window comes after the hiding: forget the mouse there.
+- Tauri on Windows says "not maximised" while a maximised window is minimised. When it comes back, the page has its old size and gets no `resize`, but Tauri's `onResized` comes.
+- A focus ring outside an element (`outline-offset` above 0) is cut off when the Tab key scrolls, because the browser scrolls only to the element: give it `scroll-margin`.
 - A still screen sends nothing, so what is wrong in the last picture stays. OpenH264 for screens uses a quantiser of 26 to 35 unless `.qp()` limits it, and it leaves a block alone that did not change, however coarse it is.
 - To judge a video encoder, compare every decoded picture with its source, block by block, in a long sequence. One window that opens once looks perfect: the encoder gets coarse only after some motion.
 - Android encoders often count the keyframe interval in frames, seconds times `KEY_FRAME_RATE`, but a phone draws up to 120 a second. `KEY_MAX_FPS_TO_ENCODER` limits that, and only when the encoder is made.
@@ -154,3 +161,5 @@
 - `skip_frames(false)` in OpenH264 means that the bitrate is only a wish. With a narrow quantiser range it has almost no effect: measure the size of a full-screen video in every quality after such a change.
 - A slow network makes the picture late, not only rare: the QUIC stream holds 1.25 MB. The delay is that amount divided by the speed.
 - OpenH264 makes a keyframe by itself when the picture is a completely new one.
+- Do not push while the checks of the last push still start: "Supply chain and secrets" then fails, because gitleaks asks for a commit that its checkout does not have. The run of the new commit is right.
+- Rust (Windows) can fail with "os error 10055" when a test opens its network port (seen once in CI on 2026-12-23). It passed when it was started again.
