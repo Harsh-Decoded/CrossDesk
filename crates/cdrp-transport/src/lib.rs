@@ -144,16 +144,20 @@ impl QuicDialer {
         endpoint.set_default_client_config(config);
         Ok(Self { endpoint })
     }
-}
 
-#[async_trait]
-impl Dialer for QuicDialer {
-    async fn dial(&self, address: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError> {
+    async fn connect(&self, address: SocketAddr) -> Result<QuicConnection, TransportError> {
         let connecting = self
             .endpoint
             .connect(address, SERVER_NAME)
             .map_err(|error| TransportError::Connect(error.to_string()))?;
         let connection = connecting.await.map_err(connection::dial_error)?;
-        Ok(Arc::new(QuicConnection::new(connection)?))
+        QuicConnection::new(connection)
+    }
+}
+
+#[async_trait]
+impl Dialer for QuicDialer {
+    async fn dial(&self, address: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError> {
+        Ok(Arc::new(self.connect(address).await?))
     }
 }

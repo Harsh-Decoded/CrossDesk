@@ -30,7 +30,7 @@ Each QUIC stream starts with one byte that names its kind. After it come message
 | `0x03` | Video | Host → viewer | Host | 8 MiB |
 | `0x04` | File | Bidirectional | Sender | 512 KiB |
 
-A message larger than the limit, an unknown tag or a malformed protobuf closes the connection with `PROTOCOL_VIOLATION`.
+On the control stream, a message larger than the limit or a malformed protobuf ends the session with `PROTOCOL_VIOLATION`. On another stream it ends that stream. A stream with an unknown tag, or one that does not belong there, is ignored, so that a later version can add streams; after 100 of them that side accepts no more streams in this connection.
 
 ## Handshake
 

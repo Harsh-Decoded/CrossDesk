@@ -1,9 +1,11 @@
-//! A side that does not read must not keep the other one from ending the session.
+//! A peer that does not read, or that opens streams nobody knows. It must not keep this side from
+//! ending the session, or from going on.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc as std_mpsc;
 use std::time::Duration;
 
@@ -17,8 +19,9 @@ use cdrp_application::viewer::{
 use cdrp_domain::{
     CloseReason, DeviceFingerprint, DeviceName, InputEvent, PermissionSet, SessionId,
 };
+use cdrp_protocol::convert::input_to_wire;
 use cdrp_protocol::pb::control_message::Body;
-use cdrp_protocol::{StreamKind, pb};
+use cdrp_protocol::{StreamKind, pb, write_message};
 use cdrp_storage::FolderDownloadStore;
 use support::pipes::{OneHost, OneVisitor, PipeEnd, Talk, hello, pipe};
 use support::*;
@@ -155,6 +158,22 @@ async fn a_viewer_that_never_reads_does_not_stay() {
     assert_eq!(end_at(&mut host).await, CloseReason::NetworkLost);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_passes_over_a_stream_that_it_does_not_know() {
+    let mut host = friendly_host();
+    let visitor = Visitor::come(&host).await;
+    session_started(&mut host).await;
+    visitor.connection.open_strange_stream();
+
+    let input = visitor.connection.open_unidirectional(StreamKind::Input);
+    let typed = InputEvent::Text("a".to_owned());
+    let max = StreamKind::Input.max_message_bytes();
+    write_message(&mut input.await.unwrap(), &input_to_wire(&typed), max)
+        .await
+        .unwrap();
+    eventually(|| host.input.events.lock().unwrap().contains(&typed)).await;
+}
+
 // ---------- a host that does not read ----------
 
 /// The host's side of a session that started. It does nothing any more by itself.
@@ -286,4 +305,36 @@ async fn a_stuck_clipboard_does_not_hold_up_the_end() {
     session.disconnect();
     assert_eq!(end_of(&mut out).await, CloseReason::ViewerDisconnected);
     drop(release);
+}
+
+/// Sends one picture. Ends when the viewer took it.
+async fn show_a_picture(host: &DeafHost) {
+    let video = host.connection.open_unidirectional(StreamKind::Video);
+    let frame = pb::VideoFrame {
+        data: vec![0; 100],
+        ..pb::VideoFrame::default()
+    };
+    let max = StreamKind::Video.max_message_bytes();
+    write_message(&mut video.await.unwrap(), &frame, max)
+        .await
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_viewer_passes_over_a_stream_that_it_does_not_know() {
+    let (_session, out, host) = visit_a_deaf_host(None).await;
+    host.connection.open_strange_stream();
+    show_a_picture(&host).await;
+    eventually(|| out.sink.frames.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn nobody_can_flood_the_other_side_with_strange_streams() {
+    let (session, _out, host) = visit_a_deaf_host(None).await;
+    for _ in 0..MANY {
+        host.connection.open_strange_stream();
+    }
+    let shown = tokio::time::timeout(TOO_LONG, show_a_picture(&host)).await;
+    assert!(shown.is_err(), "no more streams are taken");
+    assert!(session.is_active());
 }

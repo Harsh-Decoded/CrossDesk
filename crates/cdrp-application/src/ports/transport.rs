@@ -21,8 +21,9 @@ pub enum TransportError {
     Busy,
     #[error("connection closed")]
     Closed,
-    #[error("peer opened a stream with unknown tag {0}")]
-    UnknownStream(u8),
+    /// Only this stream. The connection and its other streams go on.
+    #[error("the peer opened a stream that cannot be used: {0}")]
+    UnusableStream(String),
     #[error("transport error: {0}")]
     Other(String),
 }
@@ -64,6 +65,7 @@ pub trait PeerConnection: Send + Sync {
         kind: StreamKind,
     ) -> Result<(ByteSender, ByteReceiver), TransportError>;
     async fn open_unidirectional(&self, kind: StreamKind) -> Result<ByteSender, TransportError>;
+    /// Waits for the next stream that the peer opens.
     async fn accept_stream(&self) -> Result<IncomingStream, TransportError>;
     fn close(&self, reason: CloseReason);
     /// Resolves when the connection is gone for any reason.

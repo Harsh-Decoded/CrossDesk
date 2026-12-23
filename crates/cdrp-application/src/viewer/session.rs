@@ -19,6 +19,7 @@ use super::connect::Established;
 use crate::clipboard_sync::ClipboardSync;
 use crate::control::{ControlReader, ControlWriter, GOODBYE_TIME, WriterTask};
 use crate::error::SessionError;
+use crate::incoming::IncomingStreams;
 use crate::ports::{
     ByteReceiver, ClipboardPort, DownloadStore, IncomingStream, OutgoingFile, PeerConnection,
     VideoSink, ViewerEvent, ViewerObserver,
@@ -348,7 +349,7 @@ impl Runtime {
 
     fn accept_streams(&self) -> impl Future<Output = ()> + Send + 'static {
         let cancel = self.cancel.clone();
-        let connection = Arc::clone(&self.connection);
+        let mut streams = IncomingStreams::new(Arc::clone(&self.connection));
         let video = Arc::clone(&self.outputs.video);
         let context = TransferContext {
             session_id: self.session_id,
@@ -360,31 +361,26 @@ impl Runtime {
         let downloads = Arc::clone(&self.downloads);
         async move {
             let mut children = JoinSet::new();
-            loop {
-                let incoming = tokio::select! {
-                    () = cancel.cancelled() => break,
-                    incoming = connection.accept_stream() => incoming,
-                };
+            while let Some(Some(incoming)) = cancel.run_until_cancelled(streams.next()).await {
                 match incoming {
-                    Ok(IncomingStream::Unidirectional {
+                    IncomingStream::Unidirectional {
                         kind: StreamKind::Video,
                         recv,
-                    }) => {
+                    } => {
                         children.spawn(receive_video(recv, Arc::clone(&video)));
                     }
-                    Ok(IncomingStream::Bidirectional {
+                    IncomingStream::Bidirectional {
                         kind: StreamKind::File,
                         send,
                         recv,
-                    }) => {
+                    } => {
                         let downloads = Arc::clone(&downloads);
                         let context = context.clone();
                         children.spawn(async move {
                             let _ = receive_file(send, recv, downloads.as_ref(), &context).await;
                         });
                     }
-                    Ok(other) => tracing::debug!(?other, "ignoring unexpected stream"),
-                    Err(_) => break,
+                    other => streams.ignore(&other),
                 }
             }
             children.abort_all();

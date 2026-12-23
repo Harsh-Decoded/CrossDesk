@@ -26,12 +26,14 @@ struct Link {
     closed: OnceLock<(DeviceFingerprint, CloseReason)>,
 }
 
+type Opened = Result<IncomingStream, TransportError>;
+
 pub struct PipeEnd {
     me: DeviceFingerprint,
     peer: DeviceFingerprint,
     link: Arc<Link>,
-    to_peer: mpsc::UnboundedSender<IncomingStream>,
-    from_peer: Mutex<mpsc::UnboundedReceiver<IncomingStream>>,
+    to_peer: mpsc::UnboundedSender<Opened>,
+    from_peer: Mutex<mpsc::UnboundedReceiver<Opened>>,
 }
 
 /// The viewer's end and the host's end.
@@ -61,9 +63,15 @@ impl PipeEnd {
         self.link.over.cancel();
     }
 
+    /// Opens a stream that the other side does not know, as a later version may do.
+    pub fn open_strange_stream(&self) {
+        let strange = TransportError::UnusableStream("unknown tag 9".to_owned());
+        let _ = self.to_peer.send(Err(strange));
+    }
+
     fn open(&self, stream: IncomingStream) -> Result<(), TransportError> {
         self.to_peer
-            .send(stream)
+            .send(Ok(stream))
             .map_err(|_| TransportError::Closed)
     }
 }
@@ -107,7 +115,7 @@ impl PeerConnection for PipeEnd {
     async fn accept_stream(&self) -> Result<IncomingStream, TransportError> {
         let mut streams = self.from_peer.lock().await;
         tokio::select! {
-            stream = streams.recv() => stream.ok_or(TransportError::Closed),
+            stream = streams.recv() => stream.unwrap_or(Err(TransportError::Closed)),
             () = self.link.over.cancelled() => Err(TransportError::Closed),
         }
     }

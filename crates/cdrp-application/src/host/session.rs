@@ -22,6 +22,7 @@ use super::input::receive_input;
 use super::visit::Visit;
 use crate::clipboard_sync::ClipboardSync;
 use crate::control::{ControlReader, ControlWriter, WriterTask};
+use crate::incoming::IncomingStreams;
 use crate::ports::{
     AuditEvent, ByteReceiver, ByteSender, HostEvent, IncomingStream, MediaError, PeerConnection,
     VideoSource,
@@ -437,16 +438,13 @@ impl StreamAcceptor {
     ) {
         let mut input_started = false;
         let mut children = JoinSet::new();
-        loop {
-            let incoming = tokio::select! {
-                () = cancel.cancelled() => break,
-                incoming = self.connection.accept_stream() => incoming,
-            };
+        let mut streams = IncomingStreams::new(Arc::clone(&self.connection));
+        while let Some(Some(incoming)) = cancel.run_until_cancelled(streams.next()).await {
             match incoming {
-                Ok(IncomingStream::Unidirectional {
+                IncomingStream::Unidirectional {
                     kind: StreamKind::Input,
                     recv,
-                }) if !input_started => {
+                } if !input_started => {
                     input_started = true;
                     children.spawn(receive_input(
                         recv,
@@ -456,19 +454,18 @@ impl StreamAcceptor {
                         cancel.clone(),
                     ));
                 }
-                Ok(IncomingStream::Bidirectional {
+                IncomingStream::Bidirectional {
                     kind: StreamKind::File,
                     send,
                     recv,
-                }) => {
+                } => {
                     let upload = self.clone().receive_upload(send, recv);
                     let cancel = cancel.clone();
                     children.spawn(async move {
                         cancel.run_until_cancelled(upload).await;
                     });
                 }
-                Ok(other) => tracing::debug!(?other, "ignoring unexpected stream"),
-                Err(_) => break,
+                other => streams.ignore(&other),
             }
         }
         // They end by themselves, and leave no key down and no half file behind.

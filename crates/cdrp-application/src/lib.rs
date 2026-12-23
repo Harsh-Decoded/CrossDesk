@@ -7,6 +7,7 @@ mod clipboard_sync;
 mod control;
 mod error;
 pub mod host;
+mod incoming;
 pub mod media_pipeline;
 pub mod ports;
 mod transfer;
