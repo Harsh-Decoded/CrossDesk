@@ -9,7 +9,7 @@
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
-| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
+| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
 | Network (opt-in) | Real download and use of Cisco's OpenH264 | `cargo test -p cdrp-media -- --ignored` | No (needs internet) |
@@ -49,6 +49,8 @@ Run on real machines with the release build.
 - [ ] End one person from the list, from the tray menu and from the phone's notice; "End all" with two people
 - [ ] Connect to a device by its name; with two devices of the same name both are shown first
 - [ ] Cancel a large file on either side: both stop, no half file stays, the session goes on
+- [ ] Control a Windows computer (10 from version 2004, or 11) and Ubuntu on Wayland, from a computer and from a phone: View (on phones More) → hide the other mouse pointer. It is gone at once, only your own is left, and it stays away after choosing another screen, after the lock screen, and in the next session. A second person who is connected still sees it. Show it again
+- [ ] Take control away from a person who hides the pointer: they see it again and get no choice. No choice either for a phone, for Linux with X11 and for a computer with CrossDesk 1.4.0
 - [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
 - [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
@@ -82,7 +84,8 @@ Run on real machines with the release build.
 - [ ] First host start shows the portal dialog for screen and input; choosing "remember" skips it on the next start
 - [ ] Declining the portal dialog: the viewer reads "declined" instead of a protocol error
 - [ ] `sudo apt purge cross-desk` removes `~/.local/share/crossdesk` and the autostart entry; `~/Downloads/CrossDesk` is kept
-- [ ] Capture follows the chosen monitor; cursor visible
+- [ ] Capture follows the chosen monitor; the mouse pointer is visible with its right shape: over the empty desktop, over text, over the edge of a window, and with a large pointer set in the accessibility settings
+- [ ] Two people at once see the screen; when one leaves, the picture of the other goes on
 - [ ] Remote input through the RemoteDesktop portal: typing, clicks, scrolling
 - [ ] Clipboard with a Wayland-native app and with an XWayland app
 - [ ] Revoking the permission in system settings makes the next host start ask again

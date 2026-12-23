@@ -93,3 +93,4 @@ Public repository only (see above):
 ```bash
 gh attestation verify CrossDesk_1.2.3_x64_en-US.msi --repo Harsh-Decoded/CrossDesk
 ```
+| Next | not built yet | New: hide the mouse pointer of the computer you control, for Windows (10 from version 2004) and Ubuntu with Wayland; the choice is remembered. Fixed: on Ubuntu with Wayland the picture froze for everybody as soon as a second person connected. |
