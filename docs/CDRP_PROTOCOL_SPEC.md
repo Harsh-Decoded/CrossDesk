@@ -95,14 +95,16 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | `SelectMonitor` | Viewer | Switch the captured monitor |
 | `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host |
 | `RequestKeyframe` | Viewer | Decoder lost sync |
-| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard |
+| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so |
 | `PermissionsUpdate` | Host | New permission set |
 | `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
-| `Goodbye` | Either | Orderly close with a `CloseReason` |
+| `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening |
 
 ## Input
 
 `InputMessage` on the input stream. Pointer positions are normalized to 0…1 of the active monitor. Keys are Linux evdev codes (≤ 0x2FF), independent of keyboard layout; `TextInput` carries text from soft keyboards (max 256 characters). Wheel deltas are in lines (±100 max).
+
+When the viewer may not control any more, or the session ends, the host lets go of the keys and buttons that this viewer still holds down.
 
 ## Video
 
@@ -113,7 +115,8 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 1. Sender opens a file stream and sends `FileOffer{transfer_id, file_name, size}` (max 16 GiB, name sanitized by the receiver).
 2. Receiver answers `FileOfferReply`. A host never writes outside its download folder.
 3. Sender streams `FileMessage.chunk` (≤ 256 KiB) and ends with `FileMessage.end{sha256}`.
-4. Receiver writes to a `.part` file, checks size and SHA-256, renames, and answers `FileResult`.
+4. Receiver writes to a `.part` file, checks size and SHA-256, renames, and answers `FileResult`. However a file ends without that, the `.part` file is removed.
+5. Either side stops a file by ending early: the sender its stream, the receiver with a `FileResult`. Both do so when the file transfer permission is taken away.
 
 ## Versioning
 
