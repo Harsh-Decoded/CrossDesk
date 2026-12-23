@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "./Button";
+import { Problem } from "./Rows";
 
 const SHOW_COPIED_MS = 3000;
+const NOT_COPIED = "This could not be copied. Try again.";
 
 interface CopyButtonProps {
   text: string;
@@ -12,9 +14,10 @@ interface CopyButtonProps {
   width: number;
 }
 
-/** The answer appears where the action was: "Copy" turns into "Copied". */
+/** The answer appears where the action was: "Copy" turns into "Copied", or a line says why not. */
 export function CopyButton({ text, what, kind = "plain", width }: CopyButtonProps) {
   const [copied, setCopied] = useState("");
+  const [hasFailed, setHasFailed] = useState(false);
   const isCopied = copied !== "" && copied === text;
 
   useEffect(() => {
@@ -23,16 +26,24 @@ export function CopyButton({ text, what, kind = "plain", width }: CopyButtonProp
     return () => clearTimeout(timer);
   }, [copied]);
 
-  const copy = () =>
-    void navigator.clipboard
-      .writeText(text)
-      .then(() => setCopied(text))
-      .catch(() => undefined);
+  const copy = async () => {
+    setHasFailed(false);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(text);
+    } catch {
+      setCopied("");
+      setHasFailed(true);
+    }
+  };
 
   return (
-    <Button kind={kind} width={width} disabled={!text} onClick={copy}>
-      <span aria-live="polite">{isCopied ? "Copied" : "Copy"}</span>
-      <span className="visually-hidden"> {what}</span>
-    </Button>
+    <>
+      <Problem text={hasFailed ? NOT_COPIED : null} />
+      <Button kind={kind} width={width} disabled={!text} onClick={() => void copy()}>
+        <span aria-live="polite">{isCopied ? "Copied" : "Copy"}</span>
+        <span className="visually-hidden"> {what}</span>
+      </Button>
+    </>
   );
 }

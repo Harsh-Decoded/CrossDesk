@@ -407,3 +407,14 @@ describe("a company’s own app", () => {
     expect(button(/^Copied ?your ID$/)).toBeVisible();
   });
 });
+
+  it("says so when the ID could not be copied, until it worked", async () => {
+    const { user } = await open();
+    const refused = new DOMException("The clipboard is busy.", "NotAllowedError");
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(refused);
+    await user.click(button(/^Copy ?your ID$/));
+    expect(screen.getByRole("alert")).toHaveTextContent("This could not be copied. Try again.");
+    await user.click(button(/^Copy ?your ID$/));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(button(/^Copied ?your ID$/)).toBeVisible();
+  });
