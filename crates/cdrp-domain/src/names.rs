@@ -2,11 +2,12 @@
 
 use std::ops::RangeInclusive;
 
-const HIDDEN: [RangeInclusive<char>; 17] = [
+const HIDDEN: [RangeInclusive<char>; 21] = [
     // Hyphens, joiners and fillers that show nothing.
     '\u{ad}'..='\u{ad}',
     '\u{34f}'..='\u{34f}',
     '\u{115f}'..='\u{1160}',
+    '\u{17b4}'..='\u{17b5}',
     '\u{180e}'..='\u{180e}',
     '\u{200b}'..='\u{200b}',
     '\u{2060}'..='\u{2065}',
@@ -14,8 +15,11 @@ const HIDDEN: [RangeInclusive<char>; 17] = [
     '\u{3164}'..='\u{3164}',
     '\u{feff}'..='\u{feff}',
     '\u{ffa0}'..='\u{ffa0}',
-    '\u{fff9}'..='\u{fffb}',
-    '\u{e0000}'..='\u{e007f}',
+    '\u{fff0}'..='\u{fffb}',
+    '\u{1bca0}'..='\u{1bca3}',
+    '\u{1d173}'..='\u{1d17a}',
+    '\u{e0000}'..='\u{e00ff}',
+    '\u{e01f0}'..='\u{e0fff}',
     // Line and paragraph separators.
     '\u{2028}'..='\u{2029}',
     // Marks that turn the direction of the text.
@@ -57,9 +61,13 @@ fn is_joiner(c: char) -> bool {
     matches!(c, '\u{200c}' | '\u{200d}')
 }
 
-/// Chooses how the character before it is drawn, for example in colour.
+/// Chooses how the character before it is drawn, for example an emoji in colour, or the way in
+/// which a family writes its name in Japanese.
 fn is_variant_mark(c: char) -> bool {
-    matches!(c, '\u{fe00}'..='\u{fe0f}')
+    matches!(
+        c,
+        '\u{180b}'..='\u{180d}' | '\u{180f}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}'
+    )
 }
 
 fn can_be_joined(c: char) -> bool {
@@ -79,6 +87,7 @@ mod tests {
             "会议室",
             "Büro (links)",
             "👍🏽 Tab",
+            "葛\u{e0100}城",
         ] {
             assert_eq!(readable(name), name);
         }
@@ -111,6 +120,33 @@ mod tests {
             "\u{2800}",
         ] {
             assert_eq!(readable(name), "", "{name:?}");
+        }
+    }
+
+    /// Everything that Unicode calls "default ignorable": a screen draws nothing for it.
+    #[test]
+    fn nothing_that_is_drawn_as_nothing_makes_a_name() {
+        let drawn_as_nothing = [
+            '\u{ad}'..='\u{ad}',
+            '\u{34f}'..='\u{34f}',
+            '\u{61c}'..='\u{61c}',
+            '\u{115f}'..='\u{1160}',
+            '\u{17b4}'..='\u{17b5}',
+            '\u{180b}'..='\u{180f}',
+            '\u{200b}'..='\u{200f}',
+            '\u{202a}'..='\u{202e}',
+            '\u{2060}'..='\u{206f}',
+            '\u{3164}'..='\u{3164}',
+            '\u{fe00}'..='\u{fe0f}',
+            '\u{feff}'..='\u{feff}',
+            '\u{ffa0}'..='\u{ffa0}',
+            '\u{fff0}'..='\u{fff8}',
+            '\u{1bca0}'..='\u{1bca3}',
+            '\u{1d173}'..='\u{1d17a}',
+            '\u{e0000}'..='\u{e0fff}',
+        ];
+        for c in drawn_as_nothing.into_iter().flatten() {
+            assert_eq!(readable(&c.to_string()), "", "{c:?}");
         }
     }
 
