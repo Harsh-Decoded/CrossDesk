@@ -19,7 +19,7 @@ Q-016 | 2026-12-23 | Send all remote input on Windows through the CrossDesk serv
 Q-017 | 2026-12-23 | Build "hear the sound of the other device" as in briefs/CD-023_REMOTE_SOUND.txt? | build it on computers and phones / computers first, phones later / not now | answered | Build it for computers and phones. | 2026-12-23 | the brief
 
 WAITING FOR AN ANSWER
-nothing
+Q-020 | 2026-12-23 | Add the new Task Manager test (CD-022) to the automatic checks on GitHub? The Windows job takes about 2 minutes longer. | yes, add it / no, only by hand | waiting | - | - | -
 
 NOT ASKED YET
 Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.

@@ -10,12 +10,13 @@ DONE: While Task Manager or another administrator program is in front on a Windo
   can control it. The cause was a rule of Windows: it drops the input of a normal program there
   without an error. All remote input now goes through the SYSTEM agent of the service (ADR-016,
   Q-016). Found on the way and fixed: the agent put the pointer beside the target on scaled screens,
-  so clicks on the lock screen and on UAC prompts missed as well. A new CI step on Windows tests
-  it with the real service and the real Task Manager; the old code fails that test.
+  so clicks on the lock screen and on UAC prompts missed as well. A new test on Windows uses
+  the real service and the real Task Manager. It passed on GitHub's Windows; the old code fails it.
 IN PROGRESS: nothing half done.
 NEXT STEP: After the merge of PR 36, a look on a real PC (the point about Task Manager in
-  docs/TESTING_STRATEGY.md).
-BLOCKERS / WAITING ON: a real Windows computer
+  docs/TESTING_STRATEGY.md). After a yes to Q-020, the new test as a step of the Windows job in ci.yml,
+  in its own pull request: commit 9d7558d has the step.
+BLOCKERS / WAITING ON: a real Windows computer; Q-020
 DECISIONS MADE: ADR-016
 NOTES: Measured on Windows Server 2025, not on Windows 10 or 11. The lock screen and UAC prompts on a
   scaled screen have the same cause, but only the pointer was measured there.
