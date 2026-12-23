@@ -402,6 +402,21 @@ describe("during a session", () => {
     expect(bar()).toBeNull();
   });
 
+  it("in full screen the tools stay while a menu of them is open", async () => {
+    await open();
+    vi.useFakeTimers();
+    fireEvent.click(button("Full screen"));
+    const bar = () => document.querySelector(".floating-bar");
+    fireEvent.click(button("View"));
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(bar()).toHaveClass("floating-bar--shown");
+    expect(screen.getByRole("menu")).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Sharp text" }));
+    expect(remoteScreen()).toHaveFocus();
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(bar()).not.toHaveClass("floating-bar--shown");
+  });
+
   it("the line about a file that cannot be sent can be closed", async () => {
     const { backend, user } = await open();
     backend.sendFileToDevice.mockRejectedValueOnce("This file cannot be opened.");
