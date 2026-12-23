@@ -2,8 +2,9 @@ import UIKit
 
 /// Lets the core read and write the clipboard of the phone.
 ///
-/// The core looks twice a second, and iOS asks the person each time an app reads a text of another
-/// app. So a text is read only if it was copied while the session shares it, and only once.
+/// The core looks twice a second as soon as a session runs, which is before its page is there. iOS
+/// asks the person each time an app reads a text of another app. So a text is read only if it was
+/// copied while the page shares it, and only once.
 final class PasteboardBridge: ClipboardBridge, @unchecked Sendable {
     // Both are used on the main thread only.
     private var isShared = false

@@ -108,6 +108,24 @@ final class SessionModelTests: XCTestCase {
         XCTAssertEqual(model.note?.kind, .connecting)
     }
 
+    /// The core looks at the clipboard as soon as the session runs, before the page knows about it.
+    /// Whoever copied the password while waiting would be asked by iOS, and for nothing.
+    func testTextCopiedWhileConnectingIsNotRead() async {
+        let pasteboard = PasteboardBridge()
+        let heard = Heard()
+        core.onConnect = { _, _ in
+            pasteboard.writeText(text: "copied while waiting")
+            heard.clipboard = pasteboard.readText()
+            return .started(session: FakeSession(.computer))
+        }
+        let target = SessionTarget(id: "192.168.1.24", name: "192.168.1.24", platform: "unknown")
+        let model = SessionModel(core: core, target: target, pasteboard: pasteboard)
+        model.connect()
+        await wait(until: { model.live != nil })
+        XCTAssertNil(heard.clipboard)
+        XCTAssertNil(pasteboard.readText())
+    }
+
     func testAnErrorOfTheCoreIsShown() async {
         core.onConnect = { _, _ in throw FfiError.Failed(message: "The network is not there.") }
         let model = model()
@@ -124,6 +142,7 @@ final class SessionModelTests: XCTestCase {
 
 private final class Heard: @unchecked Sendable {
     var last: SessionScreen?
+    var clipboard: String?
 }
 
 private extension SessionModel {
