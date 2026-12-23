@@ -74,7 +74,8 @@ pub(crate) struct TransferContext {
 }
 
 /// One transfer in the list of running ones. It leaves the list when this value is dropped, also
-/// when the session ends in the middle.
+/// when the session ends in the middle. Drop it before the last report: whoever reads there that a
+/// file is over must not be able to stop it any more.
 struct Running<'a> {
     list: &'a RunningTransfers,
     id: TransferId,
@@ -156,6 +157,7 @@ pub(crate) async fn send_file(
 
     let sending = stream_file(connection, &mut file, &report);
     let result = running.unless_stopped(sending).await;
+    drop(running);
     match &result {
         Ok(()) => report.send(file.size, TransferState::Completed, None),
         Err(error) => report.send_end(0, error),
@@ -280,6 +282,7 @@ pub(crate) async fn receive_file(
 
     let receiving = receive_body(&mut recv, &mut progress, target.as_mut(), &report);
     let outcome = running.unless_stopped(receiving).await;
+    drop(running);
     let result = match outcome {
         Ok(()) => target.commit().await.map_err(SessionError::from),
         Err(error) => {
