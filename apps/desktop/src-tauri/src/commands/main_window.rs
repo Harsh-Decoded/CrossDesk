@@ -156,11 +156,26 @@ pub async fn change_setting(
     state: State<'_, AppState>,
     change: Change,
 ) -> CommandResult<()> {
-    if let Change::StartAtSignIn(on) = &change {
-        start_at_sign_in(&app, *on)?;
+    if let Change::StartAtSignIn(on) = change {
+        return save_start_at_sign_in(&state.app, on, |on| start_at_sign_in(&app, on));
     }
     save(&state.app, change, |theme| {
         let _ = app.emit(EVENT_THEME, theme);
+    })
+}
+
+/// Saves the choice first, and then tells the system. If one of them fails, both are as before.
+fn save_start_at_sign_in(
+    app: &App,
+    on: bool,
+    tell_system: impl FnOnce(bool) -> CommandResult<()>,
+) -> CommandResult<()> {
+    let before = app.settings().launch_at_startup;
+    app.change(Change::StartAtSignIn(on))?;
+    tell_system(on).inspect_err(|_| {
+        if let Err(error) = app.change(Change::StartAtSignIn(before)) {
+            tracing::warn!(%error, "the choice to start at sign-in could not be taken back");
+        }
     })
 }
 
@@ -205,6 +220,37 @@ mod tests {
 
     use super::*;
     use crate::test_devices::Device;
+
+    #[tokio::test]
+    async fn starting_at_sign_in_changes_in_the_settings_and_in_the_system_or_in_neither() {
+        let device = Device::new("Studio workstation", Handle::current());
+        let chosen = || device.app.overview(&[]).settings.start_at_sign_in;
+        let mut told = Vec::new();
+        save_start_at_sign_in(&device.app, true, |on| {
+            told.push(on);
+            Ok(())
+        })
+        .unwrap();
+        assert!(chosen());
+
+        let refused = save_start_at_sign_in(&device.app, false, |_| {
+            Err(CommandError::new("The system says no."))
+        });
+        assert!(refused.is_err());
+        assert!(chosen(), "the system refused, so the choice is as before");
+
+        device.block_settings_file();
+        let refused = save_start_at_sign_in(&device.app, false, |on| {
+            told.push(on);
+            Ok(())
+        });
+        assert!(refused.is_err());
+        assert_eq!(
+            told,
+            [true],
+            "nothing was saved, so the system hears nothing"
+        );
+    }
 
     #[tokio::test]
     async fn a_theme_that_could_not_be_saved_is_not_shown() {
