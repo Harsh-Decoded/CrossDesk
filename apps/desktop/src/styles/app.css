@@ -508,6 +508,13 @@ button[aria-disabled="true"] {
   background: var(--f-picked);
 }
 
+.window-button--close:hover {
+  --ring: var(--f-on-close);
+
+  background: var(--f-close);
+  color: var(--f-on-close);
+}
+
 /* The app could not start. */
 .start-problem {
   display: grid;
@@ -647,6 +654,8 @@ button[aria-disabled="true"] {
 }
 
 .connect-field {
+  --ring: var(--f-field-ink);
+
   display: flex;
   flex: none;
   align-items: center;
@@ -655,8 +664,6 @@ button[aria-disabled="true"] {
   border-radius: var(--corner);
   background: var(--f-field);
   color: var(--f-field-ink);
-
-  --ring: var(--f-field-ink);
 }
 
 .connect-field .icon {
@@ -671,6 +678,7 @@ button[aria-disabled="true"] {
   padding: 0 8px 0 10px;
   border: 0;
   background: transparent;
+  text-overflow: ellipsis;
 }
 
 /* The ring goes around the whole field, not around the part you type in. */
@@ -716,6 +724,15 @@ button[aria-disabled="true"] {
   flex-direction: column;
   gap: 24px;
   max-width: 760px;
+  margin: 0 auto;
+}
+
+/* Beside a page this wide there is room for a scroll bar on both sides. So the content stays where
+   it is when another page needs one. */
+@media (min-width: 1200px) {
+  .page {
+    scrollbar-gutter: stable both-edges;
+  }
 }
 
 .page-heading {
@@ -1296,7 +1313,7 @@ button[aria-disabled="true"] {
 
 /* ---------------------------------------------------------------- very little room */
 
-/* With 200 % zoom the smallest windows have the room of 380x260 and 320x210. Everything can still
+/* With 200 % zoom the smallest windows have the room of 450x260 and 400x210. Everything can still
    be reached then: names go on a second line, and the tools have words without pictures. */
 @media (max-width: 599px) {
   .window__body {

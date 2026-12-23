@@ -6,6 +6,7 @@ import { isTauri } from "./index";
 export interface AppWindow {
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
   close(): Promise<void>;
   setFullscreen(on: boolean): Promise<void>;
   setTitle(title: string): Promise<void>;
@@ -16,6 +17,7 @@ const SESSION_PREFIX = "session-";
 const tauriWindow: AppWindow = {
   minimize: () => getCurrentWindow().minimize(),
   toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+  isMaximized: () => getCurrentWindow().isMaximized(),
   close: () => getCurrentWindow().close(),
   setFullscreen: (on) => getCurrentWindow().setFullscreen(on),
   setTitle: (title) => getCurrentWindow().setTitle(title),
@@ -25,6 +27,7 @@ const tauriWindow: AppWindow = {
 const browserWindow: AppWindow = {
   minimize: async () => {},
   toggleMaximize: async () => {},
+  isMaximized: async () => false,
   close: async () => window.close(),
   setFullscreen: async (on) => {
     if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.();

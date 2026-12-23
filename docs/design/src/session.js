@@ -44,6 +44,7 @@ class Component extends DCLogic {
       framed: !(isLive && state.full),
       full: isLive && state.full,
       windowed: !state.full,
+      titleBar: windowButtons(state, set, c.f),
       isComputer: !isPhone,
       isPhone,
       there: picture(host.os, "lit", c.f, 22),

@@ -1,6 +1,6 @@
 FEATURE BRIEF: CD-018, POLISH OF THE DESKTOP WINDOW
 
-Status: waiting for the owner's answer (Q-012, asked 2026-12-23).
+Status: approved by the owner on 2026-12-23, with centred pages, option A of point 2 (Q-012).
 
 WHY
   The owner's list "Minor" of 2026-12-23, five points about the desktop window.

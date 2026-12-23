@@ -52,11 +52,11 @@ These are the same in every brand, language and version.
 
 ### Layout
 
-- **Computer:** a frame (title bar 44 high, device list 240 to 288 wide) and one page beside it with a rounded top left corner. The list shows, from top to bottom: the field to connect, Connected now, This computer, On your network, Saved; at the bottom an update that is ready, help and Settings. Window 1120 by 740, never smaller than 760 by 520. The content of a page is at most 760 wide.
+- **Computer:** a frame (title bar 44 high, device list 240 to 288 wide) and one page beside it with a rounded top left corner. The list shows, from top to bottom: the field to connect, Connected now, This computer, On your network, Saved; at the bottom an update that is ready, help and Settings. Window 1120 by 740, never smaller than 900 by 520: below that the rows break. The content of a page is at most 760 wide and in the middle, so in a wide window both sides have the same space.
 - **Phone:** the same things, one page at a time. Lists are blocks on a tinted page. Sheets slide up from below.
 - **Phone held sideways, and tablets:** the same pages, at most 600 wide, in the middle. During a session the tools move to the right side, so a wide screen gets the full height.
-- **Session:** the other screen gets all the space. One toolbar, every tool with an icon **and** a word. In full screen on a computer it slides in from the top edge.
-- **Zoom:** with 200 % zoom the smallest windows have the room of 380 by 260 and 320 by 210. Below a width of 600 the device list gets narrower, names go on a second line, and the tools of a session keep the word and lose the icon. The title bar always stays, and everything can be reached.
+- **Session:** the other screen gets all the space. One toolbar, every tool with an icon **and** a word. Window 1280 by 800, never smaller than 800 by 420: there the tools of a computer still fit on one line below the name. In full screen on a computer it slides in from the top edge.
+- **Zoom:** with 200 % zoom the smallest windows have the room of 450 by 260 and 400 by 210. Below a width of 600 the device list gets narrower, names go on a second line, and the tools of a session keep the word and lose the icon. The title bar always stays, and everything can be reached.
 - **Before and after a session:** one message in the middle: what happens, and one next step.
 
 ### Surfaces
@@ -79,6 +79,7 @@ Never write a colour into a screen. Write what it is for. `src/brand.js` works o
 | `c.unlit`, `c.track`, `c.rest` | Devices not seen now; switches that are off; empty days and progress |
 | `c.live` with `c.onLive` | A connected person. Always amber |
 | `c.danger` | Removing something, and problems. Not for ending a session |
+| `c.f.close` with `c.f.onClose` | The button that closes the window, while the pointer is on it. Always the red of Windows, in every brand |
 
 A text field differs from what it lies on: `c.group` on a page of the computer, in a dialog or a sheet, `c.sheet` inside a block, `c.card` on a phone's page.
 
@@ -129,6 +130,8 @@ No other sizes, and two weights only: 400 and 600. The text font is the one each
 - An answer appears where the action was: "Copy" turns into "Copied". No messages that fly in and vanish.
 - Someone who **asks** brings the window to the front. Someone who **is connected** does not: a notice and the tray icon are enough.
 - Escape closes a menu or dialog.
+- The title bar works like that of the system: Close turns red under the pointer, and while the window is maximised the button beside it shows two windows and is called "Restore".
+- A right click opens a menu only in a text field, with cut, copy and paste. The web view has a menu and keys of its own (reload, print, save, find), which have no place in an app. The canvas does not show this.
 - What has the keyboard always has a ring, 2 wide, and its colour is ours: `c.ink` on a page, `f.ink` on the frame, `f.fieldInk` on the field to connect. Left to the system it can be black in dark mode. It is inside the edge of rows, fields and tools, and around buttons, tick boxes and switches, which have a colour of their own.
 - Nothing moves by itself, except the bar while connecting.
 

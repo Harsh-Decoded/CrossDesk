@@ -23,6 +23,7 @@ const TEXT = {
   "f.fieldMuted": ["f.field"],
   "f.onMain": ["f.main"],
   "f.onLive": ["f.live"],
+  "f.onClose": ["f.close"],
 };
 const SHAPES = {
   lit: ["sheet", "group", "card"],
