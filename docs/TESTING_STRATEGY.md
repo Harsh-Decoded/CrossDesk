@@ -45,6 +45,7 @@ Run on real machines with the release build.
 
 **Every system**
 - [ ] A visit: the device appears under "Connected now" at once, on every page; the tray icon (computer) or the lasting notice (Android) shows the number; the main window does not come to the front
+- [ ] As a visitor, open, move, minimise and close windows on a computer, and scroll on a phone: text and colours are clean at once, and nothing turns soft and sharp again
 - [ ] Someone asks: the window comes to the front, Enter and Escape do not allow, the codes match on both screens
 - [ ] End one person from the list, from the tray menu and from the phone's notice; "End all" with two people
 - [ ] Connect to a device by its name; with two devices of the same name both are shown first

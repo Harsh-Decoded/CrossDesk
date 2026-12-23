@@ -5,6 +5,20 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-020
+DONE: The shared picture stays clean while windows open, move and fade, see ADR-019. Reproduced first:
+  with the pipeline of the desktop app and drawn pictures, and in a real X11 session under Xvfb
+  (168 to 301 wrong blocks before, 0 after). For phones only simulated with x264.
+IN PROGRESS: nothing half done.
+NEXT STEP: The owner merges the pull request and looks at it on real devices (the new lines in
+  docs/TESTING_STRATEGY.md).
+BLOCKERS / WAITING ON: the owner
+DECISIONS MADE: ADR-019
+NOTES: Kotlin was compiled and tested here without the Android SDK: a small Gradle project with
+  org.robolectric:android-all (API 29) from Maven Central, the files of host/ and the generated
+  bindings. Give Gradle one worker, or Maven Central answers 429.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004
 DONE: The owner started the Release workflow for 1.4.0 (run 51374467468, from 84764db). The draft has
   the same 12 files as 1.3.2. Checked in the container: version, update signatures, the Android key
