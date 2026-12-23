@@ -12,10 +12,16 @@ import uniffi.crossdesk_ffi.PhoneException
  * left button = touch, right button = long press, wheel = swipe.
  * Phone buttons (Back, Home, Recent apps...) arrive as key codes, see [PHONE_BUTTONS].
  */
-class GestureInput : InputSink {
+class GestureInput(
+    /** Nothing, while the accessibility service is off. */
+    private val phone: () -> PhoneHands? = { RemoteControlService.instance },
+    private val now: () -> Long = SystemClock::uptimeMillis,
+) : InputSink {
     private var pointer = 0.5f to 0.5f
-    private val stroke = mutableListOf<Pair<Float, Float>>()
-    private var pressedAt = 0L
+
+    /** Android does a touch only as a whole, so it is collected here until the button goes up. */
+    private val stroke = mutableListOf<ScreenPoint>()
+    private var pressedAt: Long? = null
 
     /** Several people can be connected, and each has a thread of its own in the core. */
     @Synchronized
@@ -24,60 +30,76 @@ class GestureInput : InputSink {
         screenWidth: UInt,
         screenHeight: UInt,
     ) {
-        val service =
-            RemoteControlService.instance
-                ?: throw PhoneException.Failed("The accessibility service is off.")
-        val (width, height) = service.screenSize()
+        val hands = phone() ?: throw PhoneException.Failed("The accessibility service is off.")
+        val screen = hands.screen()
 
-        fun pixel(point: Pair<Float, Float>) = point.first * width to point.second * height
+        fun touched() = ScreenPoint(pointer.first * screen.width, pointer.second * screen.height)
 
         when (event) {
             is FfiInputEvent.Pointer -> {
                 pointer = event.x to event.y
-                if (pressedAt != 0L) stroke += pixel(pointer)
+                if (pressedAt != null) stroke += touched()
             }
-            is FfiInputEvent.Button -> handleButton(service, event, ::pixel)
+            is FfiInputEvent.Button -> handleButton(hands, event, touched())
             is FfiInputEvent.Wheel -> {
-                val (x, y) = pixel(pointer)
-                val distance = event.dy * SCROLL_STEP_PX
-                service.stroke(listOf(x to y, x to (y - distance).coerceIn(0f, height.toFloat())), SCROLL_MS)
+                val start = touched()
+                val end = (start.y - event.dy * SCROLL_STEP_PX).coerceIn(0f, screen.height.toFloat())
+                hands.stroke(listOf(start, start.copy(y = end)), SCROLL_MS)
             }
-            is FfiInputEvent.Key -> if (event.pressed) handleKey(service, event.evdev.toInt())
-            is FfiInputEvent.Text -> service.editFocusedText { it + event.text }
+            is FfiInputEvent.Key -> if (event.pressed) handleKey(hands, event.evdev.toInt())
+            is FfiInputEvent.Text -> hands.editFocusedText { it + event.text }
         }
     }
 
+    /** Whoever was touching this phone may not do it any more, so the touch never happens. */
+    @Synchronized
+    override fun letGo(release: FfiInputEvent) {
+        if (release is FfiInputEvent.Button && release.button == FfiMouseButton.LEFT) forgetTouch()
+    }
+
+    private fun forgetTouch() {
+        stroke.clear()
+        pressedAt = null
+    }
+
     private fun handleButton(
-        service: RemoteControlService,
+        hands: PhoneHands,
         event: FfiInputEvent.Button,
-        pixel: (Pair<Float, Float>) -> Pair<Float, Float>,
+        at: ScreenPoint,
     ) {
         when (event.button) {
-            FfiMouseButton.LEFT ->
-                if (event.pressed) {
-                    pressedAt = SystemClock.uptimeMillis()
-                    stroke.clear()
-                    stroke += pixel(pointer)
-                } else if (pressedAt != 0L) {
-                    stroke += pixel(pointer)
-                    service.stroke(stroke.toList(), SystemClock.uptimeMillis() - pressedAt)
-                    pressedAt = 0L
-                }
-            FfiMouseButton.RIGHT -> if (event.pressed) service.stroke(listOf(pixel(pointer)), LONG_PRESS_MS)
-            FfiMouseButton.BACK -> if (event.pressed) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            FfiMouseButton.LEFT -> if (event.pressed) startTouch(at) else finishTouch(hands, at)
+            FfiMouseButton.RIGHT -> if (event.pressed) hands.stroke(listOf(at), LONG_PRESS_MS)
+            FfiMouseButton.BACK -> if (event.pressed) hands.press(AccessibilityService.GLOBAL_ACTION_BACK)
             FfiMouseButton.MIDDLE, FfiMouseButton.FORWARD -> Unit
         }
     }
 
+    private fun startTouch(at: ScreenPoint) {
+        forgetTouch()
+        pressedAt = now()
+        stroke += at
+    }
+
+    private fun finishTouch(
+        hands: PhoneHands,
+        at: ScreenPoint,
+    ) {
+        val start = pressedAt ?: return
+        val points = stroke + at
+        forgetTouch()
+        hands.stroke(points, now() - start)
+    }
+
     private fun handleKey(
-        service: RemoteControlService,
+        hands: PhoneHands,
         evdev: Int,
     ) {
-        val globalAction = PHONE_BUTTONS[evdev]
+        val phoneButton = PHONE_BUTTONS[evdev]
         when {
-            globalAction != null -> service.performGlobalAction(globalAction)
-            evdev == EVDEV_BACKSPACE -> service.editFocusedText(::withoutLastCharacter)
-            evdev == EVDEV_ENTER -> service.pressEnter()
+            phoneButton != null -> hands.press(phoneButton)
+            evdev == EVDEV_BACKSPACE -> hands.editFocusedText(::withoutLastCharacter)
+            evdev == EVDEV_ENTER -> hands.pressEnter()
         }
     }
 

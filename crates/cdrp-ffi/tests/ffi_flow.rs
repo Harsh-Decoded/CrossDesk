@@ -31,12 +31,12 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
     assert_eq!(session.remote().screens[0].label, "Screen 1, 1080 × 2400");
     wait_until(|| screen.frames.load(Ordering::SeqCst) >= 3);
 
-    assert!(
-        session
-            .send_input(FfiInputEvent::Pointer { x: 0.5, y: 0.5 })
-            .unwrap()
-    );
-    wait_until(|| !host.input.0.lock().unwrap().is_empty());
+    let press = FfiInputEvent::Button {
+        button: FfiMouseButton::Left,
+        pressed: true,
+    };
+    assert!(session.send_input(press).unwrap());
+    wait_until(|| host.input.done.lock().unwrap().len() == 1);
     let people = host.overview().people;
     assert_eq!(people.persons[0].name, "iPad");
     assert_eq!(host.told.connected(), ["iPad is connected"]);
@@ -47,6 +47,11 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
     host.core.allow(visit.clone(), only_watch).unwrap();
     wait_until(|| session.remote().rights == only_watch);
     wait_until(|| screen.news() == [SessionNews::Rights(only_watch)]);
+    // The press is over, but the phone must not carry it out.
+    let released =
+        |event: &FfiInputEvent| matches!(event, FfiInputEvent::Button { pressed: false, .. });
+    wait_until(|| host.input.let_go.lock().unwrap().iter().any(released));
+    assert_eq!(host.input.done.lock().unwrap().len(), 1);
 
     viewer.core.disconnect();
     wait_until(|| host.overview().people.persons.is_empty());

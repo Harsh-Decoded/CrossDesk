@@ -12,6 +12,12 @@ data class ScreenSize(
     val densityDpi: Int,
 )
 
+/** A point on the screen, in pixels. */
+data class ScreenPoint(
+    val x: Float,
+    val y: Float,
+)
+
 /** Hardware encoders of older phones cannot do more. */
 private const val LONGEST_EDGE = 1920
 

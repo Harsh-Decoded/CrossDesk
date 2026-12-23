@@ -10,7 +10,7 @@ use cdrp_protocol::{StreamKind, pb, read_message};
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::ports::{ByteReceiver, InputInjector};
+use crate::ports::{ByteReceiver, InputInjector, SystemError};
 
 const INPUT_QUEUE: usize = 512;
 const MAX_INVALID_INPUT: u32 = 100;
@@ -143,14 +143,18 @@ impl Hands {
     /// Lets go in the opposite order, as a hand does: the letter first, then Ctrl.
     fn let_go(&mut self) {
         while let Some((held, monitor)) = self.held.pop() {
-            self.inject(&held.release(), &monitor);
+            report(self.injector.let_go(&held.release(), &monitor));
         }
     }
 
     fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) {
-        if let Err(error) = self.injector.inject(event, monitor) {
-            tracing::debug!(%error, "input injection failed");
-        }
+        report(self.injector.inject(event, monitor));
+    }
+}
+
+fn report(result: Result<(), SystemError>) {
+    if let Err(error) = result {
+        tracing::debug!(%error, "input injection failed");
     }
 }
 
@@ -165,7 +169,6 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
-    use crate::ports::SystemError;
 
     const KEY_A: u32 = 30;
     const SHIFT: u32 = 42;
@@ -180,6 +183,22 @@ mod tests {
         }
     }
 
+    /// Does not do what is only let go, like a phone.
+    struct Phone {
+        does: Recorder,
+        forgets: Recorder,
+    }
+
+    impl InputInjector for Phone {
+        fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
+            self.does.inject(event, monitor)
+        }
+
+        fn let_go(&self, release: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
+            self.forgets.inject(release, monitor)
+        }
+    }
+
     struct Rig {
         viewer: DuplexStream,
         permissions: watch::Sender<PermissionSet>,
@@ -189,9 +208,17 @@ mod tests {
     }
 
     fn start() -> Rig {
+        let (injector, injected) = std_mpsc::channel();
+        start_with(Arc::new(Recorder(injector)), injected)
+    }
+
+    /// `injected` is what the injector does.
+    fn start_with(
+        injector: Arc<dyn InputInjector>,
+        injected: std_mpsc::Receiver<InputEvent>,
+    ) -> Rig {
         let (viewer, recv) = tokio::io::duplex(4096);
         let (permissions, allowed) = watch::channel(PermissionSet::all());
-        let (injector, injected) = std_mpsc::channel();
         let (_, monitor) = watch::channel(MonitorInfo {
             id: 1,
             name: "Main".to_owned(),
@@ -204,7 +231,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let task = tokio::spawn(receive_input(
             Box::new(recv),
-            Arc::new(Recorder(injector)),
+            injector,
             allowed,
             monitor,
             cancel.clone(),
@@ -281,6 +308,29 @@ mod tests {
         rig.send(key(SHIFT, true)).await;
         drop(rig.viewer);
         rig.task.await.unwrap();
+        assert_eq!(rig.injected.try_iter().count(), 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_phone_hears_that_a_press_is_let_go_and_not_done() {
+        let (does, done) = std_mpsc::channel();
+        let (forgets, forgotten) = std_mpsc::channel();
+        let phone = Phone {
+            does: Recorder(does),
+            forgets: Recorder(forgets),
+        };
+        let mut rig = start_with(Arc::new(phone), done);
+        let next_forgotten = || tokio::task::block_in_place(|| forgotten.recv_timeout(WAIT).ok());
+
+        rig.press(right_button(true)).await;
+        rig.permissions.send_replace(PermissionSet::view_only());
+        assert!(next_forgotten() == Some(right_button(false)));
+
+        rig.permissions.send_replace(PermissionSet::all());
+        rig.press(right_button(true)).await;
+        rig.cancel.cancel();
+        rig.task.await.unwrap();
+        assert!(next_forgotten() == Some(right_button(false)));
         assert_eq!(rig.injected.try_iter().count(), 0);
     }
 }

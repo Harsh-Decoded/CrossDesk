@@ -173,6 +173,8 @@ class AccessModelTest {
                             screenWidth: UInt,
                             screenHeight: UInt,
                         ) = Unit
+
+                        override fun letGo(release: FfiInputEvent) = Unit
                     },
                 screen =
                     object : HostScreen {

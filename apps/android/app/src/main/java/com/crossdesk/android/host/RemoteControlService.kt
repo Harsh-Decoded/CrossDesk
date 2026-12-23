@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * Accessibility service that performs remote taps, swipes and typing. Android allows
  * input injection only through this API; the user must turn it on in Settings.
  */
-class RemoteControlService : AccessibilityService() {
+class RemoteControlService :
+    AccessibilityService(),
+    PhoneHands {
     override fun onServiceConnected() {
         instance = this
         _isOn.value = true
@@ -30,14 +32,14 @@ class RemoteControlService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    fun screenSize(): Pair<Int, Int> = resources.displayMetrics.let { it.widthPixels to it.heightPixels }
+    override fun screen() = resources.displayMetrics.let { ScreenSize(it.widthPixels, it.heightPixels, it.densityDpi) }
 
-    fun stroke(
-        points: List<Pair<Float, Float>>,
+    override fun stroke(
+        points: List<ScreenPoint>,
         durationMs: Long,
     ) {
         val first = points.firstOrNull() ?: return
-        val path = Path().apply { moveTo(first.first, first.second) }
+        val path = Path().apply { moveTo(first.x, first.y) }
         points.drop(1).forEach { (x, y) -> path.lineTo(x, y) }
         val gesture =
             GestureDescription
@@ -47,8 +49,12 @@ class RemoteControlService : AccessibilityService() {
         dispatchGesture(gesture, null, null)
     }
 
+    override fun press(phoneButton: Int) {
+        performGlobalAction(phoneButton)
+    }
+
     /** Edits the focused text field: appends text, or removes the last character. */
-    fun editFocusedText(change: (String) -> String) {
+    override fun editFocusedText(change: (String) -> String) {
         val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
         if (!node.isEditable) return
         val current =
@@ -64,7 +70,7 @@ class RemoteControlService : AccessibilityService() {
         node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
     }
 
-    fun pressEnter() {
+    override fun pressEnter() {
         val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
         node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }

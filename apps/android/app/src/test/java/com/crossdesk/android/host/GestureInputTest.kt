@@ -1,13 +1,84 @@
 package com.crossdesk.android.host
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.crossdesk_ffi.FfiInputEvent
+import uniffi.crossdesk_ffi.FfiMouseButton
 
 class GestureInputTest {
+    private val hands = FakeHands()
+    private var time = 1000L
+    private val input = GestureInput(phone = { hands }, now = { time })
+
+    private val press = FfiInputEvent.Button(FfiMouseButton.LEFT, true)
+    private val release = FfiInputEvent.Button(FfiMouseButton.LEFT, false)
+
+    private fun send(vararg events: FfiInputEvent) = events.forEach { input.inject(it, 1000u, 2000u) }
+
+    @Test
+    fun aDragIsDoneOnceTheButtonGoesUp() {
+        send(FfiInputEvent.Pointer(0.5f, 0.5f), press)
+        time += 300
+        send(FfiInputEvent.Pointer(0.9f, 0.5f))
+        assertTrue(hands.done.isEmpty())
+
+        send(release)
+        assertEquals(listOf("finger 500,1000 900,1000 900,1000 for 300 ms"), hands.done)
+    }
+
+    @Test
+    fun aTouchThatWasStoppedIsNeverDone() {
+        send(FfiInputEvent.Pointer(0.5f, 0.5f), press, FfiInputEvent.Pointer(0.9f, 0.5f))
+        input.letGo(release)
+        send(FfiInputEvent.Pointer(0.1f, 0.5f), release)
+
+        assertTrue(hands.done.isEmpty())
+    }
+
+    @Test
+    fun aKeyThatIsLetGoDoesNotStopTheTouchOfSomeoneElse() {
+        send(FfiInputEvent.Pointer(0.5f, 0.5f), press)
+        input.letGo(FfiInputEvent.Key(42u, false))
+        send(release)
+
+        assertEquals(listOf("finger 500,1000 500,1000 for 0 ms"), hands.done)
+    }
+
+    @Test
+    fun theWheelNeverLeavesTheScreen() {
+        send(FfiInputEvent.Pointer(0.5f, 0.99f), FfiInputEvent.Wheel(0, -1))
+
+        assertEquals(listOf("finger 500,1980 500,2000 for 150 ms"), hands.done)
+    }
+
     @Test
     fun backspaceRemovesOneCharacterOrOneEmoji() {
         assertEquals("caf", withoutLastCharacter("café"))
         assertEquals("a", withoutLastCharacter("a😀"))
         assertEquals("", withoutLastCharacter(""))
+    }
+
+    /** A phone of 1000 x 2000 pixels, held upright. */
+    private class FakeHands : PhoneHands {
+        val done = mutableListOf<String>()
+
+        override fun screen() = ScreenSize(1000, 2000, densityDpi = 420)
+
+        override fun stroke(
+            points: List<ScreenPoint>,
+            durationMs: Long,
+        ) {
+            val way = points.joinToString(" ") { (x, y) -> "${x.toInt()},${y.toInt()}" }
+            done += "finger $way for $durationMs ms"
+        }
+
+        override fun press(phoneButton: Int) {
+            done += "button $phoneButton"
+        }
+
+        override fun editFocusedText(change: (String) -> String) = Unit
+
+        override fun pressEnter() = Unit
     }
 }

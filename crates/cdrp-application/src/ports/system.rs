@@ -16,6 +16,13 @@ pub enum SystemError {
 /// Replays remote mouse and keyboard events on the host.
 pub trait InputInjector: Send + Sync {
     fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError>;
+
+    /// Lets go of a key or button because control ended, not because the viewer did it.
+    /// `release` is the event for that. A phone does a touch only once it is over, so there
+    /// the touch must be forgotten instead.
+    fn let_go(&self, release: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
+        self.inject(release, monitor)
+    }
 }
 
 /// Reads and writes the local clipboard (text only).

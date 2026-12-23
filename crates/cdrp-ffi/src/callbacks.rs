@@ -174,6 +174,10 @@ pub trait InputSink: Send + Sync {
         screen_width: u32,
         screen_height: u32,
     ) -> Result<(), PhoneError>;
+
+    /// The person lost control while a button or key was down. `release` is the event that lets
+    /// go of it. A touch that is only carried out once it is over must be forgotten.
+    fn let_go(&self, release: FfiInputEvent) -> Result<(), PhoneError>;
 }
 
 pub(crate) struct ForeignInput(pub Arc<dyn InputSink>);
@@ -182,6 +186,12 @@ impl InputInjector for ForeignInput {
     fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
         self.0
             .inject(FfiInputEvent::from(event), monitor.width, monitor.height)
+            .map_err(|error| SystemError::Other(error.to_string()))
+    }
+
+    fn let_go(&self, release: &InputEvent, _: &MonitorInfo) -> Result<(), SystemError> {
+        self.0
+            .let_go(FfiInputEvent::from(release))
             .map_err(|error| SystemError::Other(error.to_string()))
     }
 }

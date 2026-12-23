@@ -145,11 +145,18 @@ impl FrameSource for Camera {
 }
 
 #[derive(Default)]
-pub struct Input(pub Mutex<Vec<FfiInputEvent>>);
+pub struct Input {
+    pub done: Mutex<Vec<FfiInputEvent>>,
+    pub let_go: Mutex<Vec<FfiInputEvent>>,
+}
 
 impl InputSink for Input {
     fn inject(&self, event: FfiInputEvent, _: u32, _: u32) -> Result<(), PhoneError> {
-        self.0.lock().unwrap().push(event);
+        self.done.lock().unwrap().push(event);
+        Ok(())
+    }
+    fn let_go(&self, release: FfiInputEvent) -> Result<(), PhoneError> {
+        self.let_go.lock().unwrap().push(release);
         Ok(())
     }
 }
