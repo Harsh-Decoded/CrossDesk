@@ -42,6 +42,16 @@ class TypedPasswordTest {
     }
 
     @Test
+    fun whatSomebodyElseTypedAfterTheFirstLettersIsNotDestroyed() {
+        type("abc")
+        content = "correct horse"
+        type("d")
+        change(change = ::withoutLastCharacter)
+
+        assertEquals("correct horse", content)
+    }
+
+    @Test
     fun aFieldThatTheAppEmptiedStartsAgain() {
         type("wrong")
         content = ""
@@ -55,6 +65,22 @@ class TypedPasswordTest {
         assertEquals("a", typed.edit("password", "") { it + "a" })
         assertEquals("ab", typed.edit("password", "") { it + "b" })
         assertEquals("abc", typed.edit("password", "•") { it + "c" })
+    }
+
+    @Test
+    fun backspacesInAFieldThatIsOneStepLateRemoveTheRightLetters() {
+        var before = ""
+
+        fun late(change: (String) -> String) {
+            val written = typed.edit("password", "•".repeat(before.length), change)
+            before = content
+            content = checkNotNull(written)
+        }
+        "secret1".forEach { letter -> late { it + letter } }
+        repeat(3) { late(::withoutLastCharacter) }
+        "XY".forEach { letter -> late { it + letter } }
+
+        assertEquals("secrXY", content)
     }
 
     @Test
