@@ -39,6 +39,22 @@ NOTES: For the build on Wayland: an update of the pointer alone is a buffer with
   Remote Interaction" in GNOME's dialog must be on; scripts/portal-dialog.py cannot do that yet.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-020
+DONE: The shared picture stays clean while windows open, move and fade, see ADR-019. Reproduced first:
+  with the pipeline of the desktop app and drawn pictures, and in a real X11 session under Xvfb
+  (168 to 301 wrong blocks before, 0 after). For phones only simulated with x264.
+  A second review by other agents found that a phone that cannot do 60 pictures a second ended every
+  session, and that a video with "Smooth motion" needed four times the data. Both are fixed.
+IN PROGRESS: nothing half done.
+NEXT STEP: The owner merges the pull request and looks at it on real devices (the new lines in
+  docs/TESTING_STRATEGY.md).
+BLOCKERS / WAITING ON: the owner
+DECISIONS MADE: ADR-019
+NOTES: Kotlin was compiled and tested here without the Android SDK: a small Gradle project with
+  org.robolectric:android-all (API 29) from Maven Central, the files of host/ and the generated
+  bindings. Give Gradle one worker, or Maven Central answers 429.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004
 DONE: The owner started the Release workflow for 1.4.0 (run 51374467468, from 84764db). The draft has
   the same 12 files as 1.3.2. Checked in the container: version, update signatures, the Android key

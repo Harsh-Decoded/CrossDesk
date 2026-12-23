@@ -109,7 +109,7 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | Message | Sender | Meaning |
 | --- | --- | --- |
 | `SelectMonitor` | Viewer | Switch the captured monitor |
-| `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host |
+| `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host. The bitrate is a wish: a computer sends what a clean picture needs, unless little is wished for (ADR-019) |
 | `RequestKeyframe` | Viewer | Decoder lost sync |
 | `ShowPointer` | Viewer | Whether this viewer's video has the mouse pointer in it. It has until told otherwise. Needs no permission. Sent only to a host that said `can_hide_pointer` in `SessionStarted`: hosts up to 1.4.0 end the session on a control message they do not know |
 | `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so |

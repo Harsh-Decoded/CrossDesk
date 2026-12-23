@@ -14,8 +14,6 @@ import uniffi.crossdesk_ffi.FfiMonitor
 import uniffi.crossdesk_ffi.FrameSource
 import uniffi.crossdesk_ffi.PhoneException
 import java.nio.ByteBuffer
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 
 /**
  * Encodes the screen with the hardware H.264 encoder. The [display] mirrors it and stays as long as the screen
@@ -25,7 +23,7 @@ class ScreenEncoder(
     private var display: VirtualDisplay?,
     private val size: ScreenSize,
 ) : FrameSource {
-    private val frames = LinkedBlockingQueue<FfiFrame>(QUEUE_SIZE)
+    private val frames = FrameQueue(QUEUE_SIZE, onLoss = ::requestKeyframe)
     private val thread = HandlerThread("crossdesk-encoder").apply { start() }
     private val handler = Handler(thread.looper)
 
@@ -71,8 +69,10 @@ class ScreenEncoder(
         setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         setInteger(MediaFormat.KEY_BIT_RATE, bitrateKbps * BITS_PER_KILOBIT)
         setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+        // The encoder shares out the data for this many frames, but a phone draws up to 120 a second.
+        setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, KEYFRAME_INTERVAL_SECONDS)
-        // Keeps frames coming while the screen is still, so new viewers get a picture.
+        // Repeats the last picture for a moment. A screen that stays still sends nothing more (KI-32).
         setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_AFTER_US)
     }
 
@@ -120,18 +120,10 @@ class ScreenEncoder(
         val keyframe = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         // Viewers need SPS/PPS in front of every keyframe to start decoding.
         val data = if (keyframe) config + bytes else bytes
-        enqueue(FfiFrame(data, keyframe, size.width.toUInt(), size.height.toUInt(), info.presentationTimeUs.toULong()))
+        frames.add(FfiFrame(data, keyframe, size.width.toUInt(), size.height.toUInt(), info.presentationTimeUs.toULong()))
     }
 
-    private fun enqueue(frame: FfiFrame) {
-        if (!frames.offer(frame)) {
-            frames.clear()
-            frames.offer(frame)
-            if (!frame.keyframe) requestKeyframe()
-        }
-    }
-
-    override fun nextFrame(): FfiFrame? = frames.poll(frameIntervalMs, TimeUnit.MILLISECONDS)
+    override fun nextFrame(): FfiFrame? = frames.next(frameIntervalMs)
 
     override fun requestKeyframe() = tellCodec(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
 
@@ -179,7 +171,10 @@ class ScreenEncoder(
     private companion object {
         const val QUEUE_SIZE = 4
         const val BITS_PER_KILOBIT = 1000
-        const val KEYFRAME_INTERVAL_SECONDS = 2
+
+        // Whoever needs a keyframe asks for it. One that comes on its own only makes the picture softer for a
+        // moment. This means never: some encoders do not start with the value for that, -1.
+        const val KEYFRAME_INTERVAL_SECONDS = 3600
         const val REPEAT_AFTER_US = 100_000L
         const val MILLIS_PER_SECOND = 1000L
         const val DEFAULT_INTERVAL_MS = 33L

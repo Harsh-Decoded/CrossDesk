@@ -212,7 +212,7 @@ impl Viewer {
 
     fn look(&mut self) {
         if let Some(frame) = self.source.next_frame().unwrap()
-            && let Some(picture) = self.decoder.decode(&frame.data).unwrap()
+            && let Some(picture) = self.decoder.decode(&frame).unwrap()
         {
             self.picture = Some(picture);
         }

@@ -100,7 +100,7 @@ mod tests {
         assert_eq!((encoded.width, encoded.height), (320, 240));
         assert_eq!(&encoded.data[..3], &[0, 0, 0][..]);
 
-        let image = decoder.decode(&encoded.data).unwrap().unwrap();
+        let image = decoder.decode(&encoded).unwrap().unwrap();
         assert_eq!((image.width, image.height), (320, 240));
         assert_eq!(image.rgba.len(), 320 * 240 * 4);
 
@@ -108,7 +108,7 @@ mod tests {
         let second = capture.next_frame(Duration::ZERO).unwrap().unwrap();
         let delta = encoder.encode(&second, 33_000, false).unwrap().unwrap();
         assert!(!delta.keyframe);
-        assert!(decoder.decode(&delta.data).unwrap().is_some());
+        assert!(decoder.decode(&delta).unwrap().is_some());
     }
 
     #[test]
