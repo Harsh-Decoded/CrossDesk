@@ -152,10 +152,12 @@ impl cdrp_app::HostScreen for ForeignHostScreen {
 #[uniffi::export(with_foreign)]
 pub trait FrameSource: Send + Sync {
     fn monitors(&self) -> Vec<FfiMonitor>;
+    /// Comes again, without a `stop`, for another screen or another frame rate.
     fn start(&self, monitor_id: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), PhoneError>;
     /// Waits up to one frame interval. `None` means nothing new.
     fn next_frame(&self) -> Option<FfiFrame>;
     fn request_keyframe(&self);
+    /// `max_fps` is the one of the last `start`.
     fn update_settings(&self, max_fps: u32, bitrate_kbps: u32);
     fn stop(&self);
 }

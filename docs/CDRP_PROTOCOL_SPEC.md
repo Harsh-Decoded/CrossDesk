@@ -109,7 +109,7 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | Message | Sender | Meaning |
 | --- | --- | --- |
 | `SelectMonitor` | Viewer | Switch the captured monitor |
-| `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host |
+| `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host. The bitrate is a wish: a computer sends what a clean picture needs, unless little is wished for (ADR-019) |
 | `RequestKeyframe` | Viewer | Decoder lost sync |
 | `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so |
 | `PermissionsUpdate` | Host | New permission set |

@@ -45,6 +45,7 @@ Run on real machines with the release build.
 
 **Every system**
 - [ ] A visit: the device appears under "Connected now" at once, on every page; the tray icon (computer) or the lasting notice (Android) shows the number; the main window does not come to the front
+- [ ] As a visitor, open, move, minimise and close windows on a computer, and scroll on a phone: text and colours are clean at once, and nothing turns soft and sharp again. The same after another quality was chosen on a shared phone
 - [ ] Someone asks: the window comes to the front, Enter and Escape do not allow, the codes match on both screens
 - [ ] End one person from the list, from the tray menu and from the phone's notice; "End all" with two people
 - [ ] Connect to a device by its name; with two devices of the same name both are shown first
@@ -97,7 +98,7 @@ Run on real machines with the release build.
 - [ ] Android 14 or newer: allow the sharing, wait ten minutes, then connect for the first time: the picture is there. End the session, wait again, connect again
 - [ ] Scroll a list on the phone from the touchpad of a laptop, also a little sideways: nothing is tapped. Turn the phone sideways: scrolling and clicking on the black border beside it does nothing
 - [ ] Android 15 or newer: lock the phone while it is shared. Newer versions of Android stop the sharing then: everybody is disconnected and the notice says so
-- [ ] Two to four people at once: all see the screen, and when one leaves the others still do
+- [ ] Two to four people at once: all see the screen, and when one leaves the others still do. One more joins while the phone has not moved for five seconds in a full-screen app: the picture comes too (KI-32)
 - [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
 - [ ] Restart the phone: it is back at "Nobody"
 - [ ] Accessibility input: tap, long press, drag, typing
