@@ -1,7 +1,9 @@
 package com.crossdesk.android
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -101,10 +103,16 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(access) {
             access.questions.collect {
                 askForNotices()
-                val projection = getSystemService(MediaProjectionManager::class.java)
-                askToShare.launch(projection.createScreenCaptureIntent())
+                askToShare.launch(questionForTheScreen())
             }
         }
+    }
+
+    /** Always about the whole screen: with a single app, the taps of a visitor would land in another one. */
+    private fun questionForTheScreen(): Intent {
+        val projection = getSystemService(MediaProjectionManager::class.java)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return projection.createScreenCaptureIntent()
+        return projection.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
     }
 
     /** Without them nobody sees who asks to connect while another app is open. */
