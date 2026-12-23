@@ -329,6 +329,8 @@ export interface RemoteScreen {
   isPhone: boolean;
   rights: Rights;
   screens: { id: number; label: string }[];
+  /** The ID of the screen that a session shows at the start. */
+  firstScreen: number | null;
   keys: KeyAction[];
   buttons: KeyAction[];
 }

@@ -9,7 +9,7 @@ import uniffi.crossdesk_ffi.RemoteScreen
 import uniffi.crossdesk_ffi.RemoteSession
 import uniffi.crossdesk_ffi.ScreenChoice
 
-/** A computer with two screens, without the library of the Rust core. */
+/** A computer with two screens, the right one is the main one. Without the library of the Rust core. */
 class FakeSession : RemoteSession(NoHandle) {
     val calls = mutableListOf<String>()
     val sent = mutableListOf<FfiInputEvent>()
@@ -22,6 +22,7 @@ class FakeSession : RemoteSession(NoHandle) {
             platform = "windows",
             isPhone = false,
             screens = listOf(ScreenChoice(3u, "Left"), ScreenChoice(4u, "Right")),
+            firstScreen = 4u,
             rights = EVERYTHING,
             keys = emptyList(),
             buttons = emptyList(),

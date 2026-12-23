@@ -5589,6 +5589,7 @@
     "computer": {
       "buttons": [],
       "deviceId": "AEAQ-CAIB-AEAQ",
+      "firstScreen": 1,
       "isPhone": false,
       "keys": [
         {
@@ -5710,6 +5711,7 @@
         }
       ],
       "deviceId": "AQCA-IBAE-AQCA",
+      "firstScreen": 1,
       "isPhone": true,
       "keys": [
         {
@@ -5762,6 +5764,7 @@
     "watching": {
       "buttons": [],
       "deviceId": "AEAQ-CAIB-AEAQ",
+      "firstScreen": 1,
       "isPhone": false,
       "keys": [
         {

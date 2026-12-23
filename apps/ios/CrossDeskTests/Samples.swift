@@ -33,7 +33,7 @@ extension RemoteScreen {
         RemoteScreen(
             deviceId: "K7QM-2XAD-4FTR", name: "Workshop", platform: platform, isPhone: isPhone,
             screens: [ScreenChoice(id: 7, label: "Screen 1"), ScreenChoice(id: 8, label: "Screen 2")],
-            rights: rights, keys: [], buttons: []
+            firstScreen: 8, rights: rights, keys: [], buttons: []
         )
     }
 }

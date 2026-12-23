@@ -73,15 +73,15 @@ final class LiveSessionTests: XCTestCase {
     func testTheChoicesOfMoreReachTheOtherDevice() {
         let session = FakeSession(.computer)
         let live = live(session)
-        XCTAssertEqual(live.screenId, 7)
+        XCTAssertEqual(live.screenId, 8, "the main screen, which is the second one")
         live.press(KeyAction(id: "task", label: "Task Manager", keys: "", codes: [29, 42, 1]))
         live.pick(.sharp)
-        live.pickScreen(8)
+        live.pickScreen(7)
         live.shareClipboard(false)
         live.disconnect()
         XCTAssertEqual(session.pressed, [[29, 42, 1]])
         XCTAssertEqual(session.quality, .sharp)
-        XCTAssertEqual(session.screenId, 8)
+        XCTAssertEqual(session.screenId, 7)
         XCTAssertEqual(session.sharesClipboard, false)
         XCTAssertTrue(session.isEnded)
     }

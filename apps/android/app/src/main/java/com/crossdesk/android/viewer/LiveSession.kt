@@ -34,7 +34,7 @@ class LiveSession(
     val input = RemoteInputController(::send, inputModes.mode.value)
     val keys = SpecialKeys(::send)
 
-    private val _tools = MutableStateFlow(SessionTools(remote.rights, screenId = remote.screens.firstOrNull()?.id))
+    private val _tools = MutableStateFlow(SessionTools(remote.rights, screenId = remote.firstScreen))
     val tools: StateFlow<SessionTools> = _tools.asStateFlow()
 
     /** Never waits: the core puts it in a queue. Called in order, so that clicks stay in order. */

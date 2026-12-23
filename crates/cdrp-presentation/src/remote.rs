@@ -57,6 +57,8 @@ pub struct RemoteScreen {
     /// It has Back and Home instead of a keyboard.
     pub is_phone: bool,
     pub screens: Vec<ScreenChoice>,
+    /// The ID of the screen that a session shows at the start.
+    pub first_screen: Option<u32>,
     pub rights: Rights,
     /// For the menu "Keys", or "Phone".
     pub keys: Vec<KeyAction>,
@@ -84,6 +86,7 @@ impl RemoteScreen {
                     label: format!("Screen {number}, {} × {}", monitor.width, monitor.height),
                 })
                 .collect(),
+            first_screen: first_screen(monitors),
             rights: permissions.into(),
             keys: key_actions(host.platform, here),
             buttons: phone_buttons(host.platform),
@@ -91,10 +94,31 @@ impl RemoteScreen {
     }
 }
 
+/// The main screen, or the first one if none is marked. The other device chooses the same way.
+fn first_screen(monitors: &[MonitorInfo]) -> Option<u32> {
+    monitors
+        .iter()
+        .find(|monitor| monitor.primary)
+        .or_else(|| monitors.first())
+        .map(|monitor| monitor.id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use cdrp_domain::{DeviceFingerprint, DeviceName};
+
+    fn monitor(id: u32, width: u32, height: u32) -> MonitorInfo {
+        MonitorInfo {
+            id,
+            name: String::new(),
+            x: 0,
+            y: 0,
+            width,
+            height,
+            primary: false,
+        }
+    }
 
     #[test]
     fn seeing_the_screen_cannot_be_taken_away() {
@@ -109,15 +133,6 @@ mod tests {
 
     #[test]
     fn screens_are_counted_from_one() {
-        let monitor = |id, width, height| MonitorInfo {
-            id,
-            name: String::new(),
-            x: 0,
-            y: 0,
-            width,
-            height,
-            primary: id == 4,
-        };
         let host = DeviceInfo {
             fingerprint: DeviceFingerprint::from_bytes([1; 32]),
             name: DeviceName::new("Front desk PC").unwrap(),
@@ -132,5 +147,17 @@ mod tests {
         assert_eq!(screen.screens[0].label, "Screen 1, 1920 × 1080");
         assert_eq!(screen.screens[1].id, 7);
         assert!(!screen.is_phone && !screen.rights.control);
+    }
+
+    #[test]
+    fn a_session_starts_with_the_main_screen() {
+        let left = monitor(4, 1920, 1080);
+        let main = MonitorInfo {
+            primary: true,
+            ..monitor(7, 1280, 1024)
+        };
+        assert_eq!(first_screen(&[left.clone(), main]), Some(7));
+        assert_eq!(first_screen(&[left, monitor(7, 1280, 1024)]), Some(4));
+        assert_eq!(first_screen(&[]), None);
     }
 }

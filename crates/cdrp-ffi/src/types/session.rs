@@ -76,6 +76,8 @@ pub struct RemoteScreen {
     /// It has Back and Home instead of a keyboard.
     pub is_phone: bool,
     pub screens: Vec<ScreenChoice>,
+    /// The ID of the screen that a session shows at the start.
+    pub first_screen: Option<u32>,
     pub rights: Rights,
     /// For the menu "Keys", or "Phone".
     pub keys: Vec<KeyAction>,

@@ -13,10 +13,10 @@ class LiveSessionTest {
     private val live = LiveSession(session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it })
 
     @Test
-    fun startsWithTheFirstScreenAndTheSharedClipboard() {
+    fun startsWithTheMainScreenAndTheSharedClipboard() {
         val tools = live.tools.value
 
-        assertEquals(3u, tools.screenId)
+        assertEquals(4u, tools.screenId)
         assertEquals(Quality.BALANCED, tools.quality)
         assertTrue(tools.sharesClipboard)
         assertFalse(tools.showsKeys)
@@ -25,11 +25,11 @@ class LiveSessionTest {
     @Test
     fun tellsTheOtherDeviceWhatIsChosen() {
         live.pickQuality(Quality.SHARP)
-        live.pickScreen(4u)
+        live.pickScreen(3u)
         live.shareClipboard(false)
 
-        assertEquals(listOf("quality SHARP", "screen 4", "clipboard false"), session.calls)
-        assertEquals(4u, live.tools.value.screenId)
+        assertEquals(listOf("quality SHARP", "screen 3", "clipboard false"), session.calls)
+        assertEquals(3u, live.tools.value.screenId)
         assertFalse(live.tools.value.sharesClipboard)
     }
 

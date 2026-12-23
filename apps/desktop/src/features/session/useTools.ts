@@ -14,7 +14,7 @@ export function useTools(session: StartedSession) {
   const backend = useBackend();
   const [size, setSize] = useState<ScreenSize>("fit");
   const [quality, setQuality] = useState<Quality>("balanced");
-  const [screenId, setScreenId] = useState(session.screens[0]?.id ?? 0);
+  const [screenId, setScreenId] = useState(session.firstScreen);
   const [sharesClipboard, setSharesClipboard] = useState(true);
   const [isFull, setIsFull] = useState(false);
   const [isPinned, setIsPinned] = useState(false);

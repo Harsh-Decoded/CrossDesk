@@ -226,6 +226,20 @@ describe("during a session", () => {
     expect(backend.selectScreen).toHaveBeenCalledWith(2);
   });
 
+  it("ticks the screen that the other device shows first", async () => {
+    const { backend, user } = await open({ note: "noAnswer" });
+    const { backend: other } = createSampleCore();
+    backend.connect.mockImplementationOnce(async (...request) => {
+      const answer = await other.connect(...request);
+      if (answer.kind === "started") answer.value.firstScreen = 2;
+      return answer;
+    });
+    await user.click(button("Ask again"));
+    await user.click(button("View"));
+    expect(screen.getByRole("menuitemradio", { name: /^Screen 1/ })).not.toBeChecked();
+    expect(screen.getByRole("menuitemradio", { name: /^Screen 2/ })).toBeChecked();
+  });
+
   it("a phone has its own buttons", async () => {
     const { backend, user } = await open({ remote: "phone" });
     await user.click(button("Back"));

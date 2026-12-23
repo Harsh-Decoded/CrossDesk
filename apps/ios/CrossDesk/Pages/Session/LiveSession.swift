@@ -43,7 +43,7 @@ final class LiveSession: ObservableObject {
         remote = session.remote()
         code = session.code()
         self.rights = rights ?? remote.rights
-        screenId = remote.screens.first?.id
+        screenId = remote.firstScreen
         send = { event in _ = try? session.sendInput(event: event) }
         // On a phone the finger is a finger.
         input = RemoteInputController(mode: remote.isPhone ? .touch : .saved, send: send)
