@@ -1,0 +1,33 @@
+KNOWN ISSUES
+
+Limits, gaps, debt and risks. "Nobody" means that nobody is working on it.
+Format: ID | ISSUE | IMPACT | WORKAROUND | OWNER
+
+LIMITS OF THE APP
+KI-01 | Local network only: no rendezvous or relay (not needed yet, by the blueprint). A device ID is found only among devices on the network and saved ones. | No use over the internet. | none | nobody
+KI-02 | Phones cannot send files. The core has send_file (cdrp-ffi), but neither phone app calls it. | Files go only to phones, not from them. | Send from a computer. | nobody
+KI-03 | iOS is in no release: the Release workflow does not build it. It is only built and unit tested in CI; no test on a real iPhone is recorded. | No iPhone app for users. | Build it in Xcode on a Mac. | deferred, CD-009
+KI-04 | Windows: Ctrl+Alt+Del cannot be sent (needs SendSAS). | PCs that ask for it before sign-in cannot be unlocked remotely. | none | nobody
+KI-05 | Connecting before sign-in exists only on Windows. Signing in ends that session. | The viewer has to connect again. | Reconnect after the sign-in. | nobody
+KI-06 | The Wayland portal is tested on GNOME only (headless GNOME 46 in CI, Ubuntu 24.04). | KDE Plasma may not work. | none | nobody
+KI-07 | A viewer that disappears without closing (app killed, network lost) keeps the host's prompt or GNOME dialog open until the 30 s QUIC idle timeout. | A stale question for up to 30 s. Expected behaviour. | Wait, or decline. | nobody
+KI-08 | X11 capture uses GetImage, without MIT-SHM. | Slower capture on X11. | Use Wayland. | nobody
+
+RELEASE AND CI
+KI-09 | Auto-update and build attestations do not work while the repository is private, and auto-update finds nothing until a release is published. Installers are not signed for Windows. | No updates; SmartScreen warns. | Publish, and keep the repository or another server public. | Q-003, CD-012
+KI-10 | The SonarQube job is green without scanning: no SONAR_TOKEN is set, so sonarqube-scan-action 9 (PR 23) has never run. GitHub Action references use major tags, not commit SHAs. Kotlin and Swift are compiled first by CI when the container has no Android SDK or Xcode. | No Sonar results; later feedback for phones. | Read the CI results for phone changes. | CD-013
+
+OUTDATED DOCUMENTS
+KI-11 | See the list below. | Misleads readers. | This list. | CD-005
+  - docs/CONTRIBUTING.md: "Branch from main". main is empty: use the default branch.
+  - README.md: iPhone builds "go through TestFlight" (not set up), and the Releases page (nothing
+    is published).
+  - docs/SECURITY.md: the lock screen fix and connecting before sign-in "not yet" tested on a real
+    Windows PC. The owner tested both with 1.3.0 on 2026-12-10.
+  - docs/QUALITY_GATES.md: "The repository is private". It is public since 2026-12-05, for now.
+  - docs/ARCHITECTURE.md: calls cdrp-security and cdrp-discovery adapters that implement ports.
+    They implement none; the application layer calls cdrp-security directly.
+  - docs/design/DESIGN.md section 7: names canvas version 1797944486-f4b5. The live number is newer
+    with the same content (compared on 2026-12-23). Always take it from get_artifact.
+  - Decision records are not edited (standard 20.2). ADR-013 says "not yet run on a real Windows
+    PC": see DECISIONS_INDEX.txt. ADR-009 says KDE Plasma 6 works: untested, see KI-06.

@@ -1,0 +1,158 @@
+PROJECT ADDENDUM: CROSSDESK
+
+Project rules on top of the engineering standard (01_ENGINEERING_STANDARD_FOR_AI_AGENTS.txt).
+Where the two differ, this file wins, except where section 7 says that the owner has not decided
+yet.
+
+Section index
+  1. Architecture and code rules
+  2. How the owner wants work done
+  3. Commands
+  4. CI
+  5. Releases and branches
+  6. Where things are
+  7. Differences from the standard that the owner has not decided
+
+
+1. ARCHITECTURE AND CODE RULES
+
+  - Clean + Hexagonal architecture. Domain has no I/O. Application talks to the world only through
+    port traits in cdrp-application::ports. Adapters live in cdrp-platform, cdrp-media,
+    cdrp-storage and cdrp-transport.
+  - SOLID, DRY, KISS, YAGNI. Code must be easy for a beginner to read. Only necessary comments.
+  - No unwrap()/expect() in production paths (clippy enforces unwrap_used, expect_used).
+  - Never log secrets (passwords, keys, PAKE material, clipboard text, file contents).
+  - Every host-side message handler checks the session's PermissionSet before acting.
+  - Screens, colours, wording and company branding: read docs/design/DESIGN.md first. The apps do
+    not have that design yet; change no app code for it until the owner asks.
+  - Conventional Commits. Do not push to main without asking.
+
+
+2. HOW THE OWNER WANTS WORK DONE
+
+  Said by the owner. Add new standing preferences here, with their date.
+
+  - Only necessary Markdown; product docs live in docs/.
+  - Follow SOLID and Sonar best practices.
+  - Code must be beginner friendly and easy to read.
+  - Only necessary comments.
+  - Ask clarifying questions only before prototyping (2026-12-04). The standard of 2026-12-14 also
+    asks before each feature, each screen and every R2 or R3 change (2.2, 2.7, 17.0).
+  - Test every reported scenario in the cloud container before delivering; a bug seen on one
+    platform may exist on all of them (2026-12-10).
+  - Business logic stays common in the shared core; only platform-specific code differs; no quick
+    or dirty fixes (2026-12-10).
+  - Finish each round of work with a complete code review (2026-12-10).
+  - Short waits (30 s), with the other side closing its dialogs when one side gives up, rather
+    than long timeouts (2026-12-10).
+  - Uninstall removes all CrossDesk data: always on phones; desktops ask with a tick box
+    (2026-12-10).
+
+  Project rule that follows from them: reproduce a reported bug before fixing it, test every
+  reported scenario (Linux hosts: the headless GNOME rig; phones: FFI tests), and review the code
+  at the end of a round.
+
+
+3. COMMANDS
+
+  # first, in a new container
+  sudo ./scripts/install-linux-deps.sh
+
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo test --workspace
+
+  # after a change in docs/design
+  docs/design/check/all.sh
+
+  # desktop UI
+  cd apps/desktop && pnpm install && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
+
+  # Windows code, checked from Linux (needs mingw-w64, rustup target add x86_64-pc-windows-gnu,
+  # and apps/desktop/dist from pnpm build)
+  cargo clippy --target x86_64-pc-windows-gnu -p cdrp-platform -p cdrp-media -p crossdesk-service -p crossdesk-desktop --all-targets -- -D warnings
+
+  # Android (needs JDK 21, cargo-ndk, the SDK and NDK of docs/CONTRIBUTING.md with ANDROID_HOME
+  # and ANDROID_NDK_HOME set, and the three Android Rust targets of ci.yml). Without the SDK only
+  # CI compiles Kotlin: say so in the report.
+  cd apps/android && ./gradlew detekt ktlintCheck testDebugUnitTest assembleDebug
+
+  # fuzzing
+  cd fuzz && cargo +nightly fuzz run -O --target x86_64-unknown-linux-gnu wire_messages -- -max_total_time=60
+
+  # X11 adapter test
+  xvfb-run -a cargo test -p cdrp-platform --lib -- --ignored
+
+  # Wayland tests in a headless GNOME (packages: docs/TESTING_STRATEGY.md)
+  scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
+
+  # host scenarios against the real desktop app
+  (cd apps/desktop && pnpm build) && cargo build -p crossdesk-desktop --features tauri/custom-protocol && cargo build -p cdrp-ffi --example phone
+  scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
+
+  In the cloud container python3 has no Atspi bindings: set CROSSDESK_PYTHON=/usr/bin/python3.12
+  for the GNOME commands.
+
+
+4. CI
+
+  - Failures appear as check annotations:
+      gh api repos/Harsh-Decoded/CrossDesk/check-runs/<id>/annotations
+    Full job logs (worked on 2026-12-10 while the repository was public; earlier sessions got no
+    access):
+      gh api repos/Harsh-Decoded/CrossDesk/actions/jobs/<check run id>/logs
+  - A push to a branch starts CI and cancels the running CI of that branch. Push follow-up commits,
+    such as a version bump, only after CI is green.
+  - A pull request starts a second CI run beside the one of the push.
+  - Re-run failed jobs (worked on 2026-12-10 and 2026-12-23):
+      gh api -X POST repos/Harsh-Decoded/CrossDesk/actions/runs/<run id>/rerun-failed-jobs
+  - iOS failing with "Unable to find a device ... iPhone 16" means the runner had no simulators.
+    iOS cancelled with "The job was not acquired by Runner" means no macOS runner was free
+    (2026-12-22). Both: re-run the failed job, the code is not at fault.
+
+
+5. RELEASES AND BRANCHES
+
+  - The owner starts tags and workflows in the Actions tab. Releases: GitHub -> Actions -> Release
+    -> Run workflow (it creates the tag). Release shows there only if the default branch has
+    release.yml. See docs/RELEASE_PROCESS.md.
+  - main was reset to one empty commit at the owner's request. The code lives on the default
+    branch, see memory/PROJECT_CONTEXT.txt. Ask before pushing to main.
+
+
+6. WHERE THINGS ARE
+
+  - Decision records: docs/adr/ (the standard calls this docs/decisions).
+  - Product docs: docs/. Design source, checks and rules: docs/design/.
+  - Lessons learned: .agent/memory/LESSONS.txt. Read it before you write or debug code; add a
+    lesson when something broke. (A file this project has in addition to the standard's list.)
+  - Coding rules per language: docs/CODING_STANDARDS.md. Definition of Done: section 21 of the
+    standard and docs/DEFINITION_OF_DONE.md, both apply.
+  - Scope: .agent/instructions/ORIGINAL_PROMPT.txt.
+
+
+7. DIFFERENCES FROM THE STANDARD THAT THE OWNER HAS NOT DECIDED
+
+  Seen so far, not a full comparison. The questions are in memory/OPEN_QUESTIONS.txt.
+
+  Until the owner decides: work on a branch and open a pull request against the default branch;
+  write release notes into the table in docs/RELEASE_PROCESS.md; put decision records into
+  docs/adr/; ask before adding any dependency, MPL-2.0 included; leave rust-toolchain.toml as it
+  is.
+
+  - Commits and pushes (15.7): the standard allows them only when the owner asks. In the cloud,
+    work that is not pushed is lost with the container, and earlier sessions pushed on their own.
+    Always ask before a merge.
+  - Pull requests (15.1, 15.3, 15.4): until PR 28 (2026-12-22) sessions pushed straight to the
+    default branch. main is empty and unprotected instead of the releasable branch.
+  - Pull request template and docs/DEFINITION_OF_DONE.md (15.3, 21.1): no risk level, brief,
+    preview, rollback or memory.
+  - CHANGELOG (15.5, 23.2): the release history is a table in docs/RELEASE_PROCESS.md.
+  - Documents (20.2): decision records are in docs/adr/, not docs/decisions/; ADR-001 to ADR-013
+    have no date or "decided by" (dates: memory/DECISIONS_INDEX.txt). There are no runbooks and
+    no config reference.
+  - Toolchain (7.2): rust-toolchain.toml says "stable", not a fixed version.
+  - Licences (7.1): this project forbids LGPL and allows MPL-2.0 (docs/DEPENDENCY_POLICY.md,
+    deny.toml). The standard asks first for both.
+  - Screen previews (17.0): the new design was approved on 2026-12-22 as one canvas, not as one
+    preview per screen under docs/design/screens/.

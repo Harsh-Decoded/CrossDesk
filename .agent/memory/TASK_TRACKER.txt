@@ -1,0 +1,28 @@
+TASK TRACKER
+
+Status: todo | in progress | blocked | in review | done | deferred (by the owner)
+"owner" is the person this project belongs to. An agent writes its name when it takes a task.
+Format: ID | TITLE | STATUS | OWNER | CREATED | UPDATED | LINKS | NOTES
+
+OPEN
+CD-001 | Test the 1.3.2 draft on real devices | blocked | owner | 2026-12-11 | 2026-12-22 | draft release v1.3.2, docs/TESTING_STRATEGY.md | On Windows and Android hosts: cancel at "Allow?" (in 1.3.1 this closed the prompt only on Linux). On Ubuntu: cancel during GNOME's dialog. Everywhere: password connect several times in a row; cancel, then reconnect at once (one session only). A prompt that stays open after the viewer app was swiped away or lost its network is KI-07, not a bug.
+CD-002 | Publish a first release | blocked | owner | 2026-12-04 | 2026-12-23 | docs/RELEASE_PROCESS.md, Q-003 | After CD-001. A release of today's code needs a new version number, because the 1.3.2 draft is older than the Dependabot updates.
+CD-003 | Bring the code into main | blocked | owner | 2026-12-05 | 2026-12-23 | Q-004 | Ask before pushing to main.
+CD-004 | Build the approved design into the apps | blocked | owner | 2026-12-22 | 2026-12-22 | docs/design/DESIGN.md section 9, ADR-012, Q-007 | Only when the owner asks. Order: brand file and colour roles in the core, then words, then screen by screen on every platform.
+CD-005 | Correct outdated documents | todo | - | 2026-12-23 | 2026-12-23 | KNOWN_ISSUES.txt KI-11 | Documents only.
+CD-006 | Prepare for Google Play | todo | - | 2026-12-05 | 2026-12-22 | docs/RELEASE_PROCESS.md "Google Play review" | Disclosure dialog before the accessibility settings (a feature: needs a brief), declarations with videos, data safety form, privacy policy.
+CD-007 | Settle the differences from the engineering standard | todo | - | 2026-12-23 | 2026-12-23 | addendum section 7, Q-003 to Q-006 | Next step for an agent: put these questions to the owner in one message, with a recommendation for each.
+CD-013 | Adapt CI to the owner's self-hosted SonarQube (Community Build 26.12) | todo | - | 2026-12-10 | 2026-12-23 | docs/QUALITY_GATES.md, KI-10 | Only if the owner wants it. CI is written for SonarQube Cloud (sonar.organization, no SONAR_HOST_URL).
+
+DEFERRED BY THE OWNER FOR NOW (do not start; raise again only when a release needs it)
+CD-009 | iOS through TestFlight | deferred | owner | 2026-12-10 | 2026-12-10 | docs/RELEASE_PROCESS.md "iOS" | No Apple Developer account.
+CD-010 | External penetration test | deferred | owner | 2026-12-10 | 2026-12-10 | docs/SECURITY.md | Still required before general availability.
+CD-011 | Lawyer review of LICENSE | deferred | owner | 2026-12-10 | 2026-12-10 | LICENSE | -
+CD-012 | Windows code signing (Authenticode) | deferred | owner | 2026-12-04 | 2026-12-04 | docs/RELEASE_PROCESS.md "Windows code signing" | Until then SmartScreen warns about the installers.
+
+DONE (recent; older work is in archive/PROGRESS_LOG_2026-12.txt)
+CD-008 | Move agent instructions and memory to .agent/ | done | Claude | 2026-12-22 | 2026-12-23 | ADR-014, PR 29 | Move and merge approved by the owner on 2026-12-23.
+CD-014 | Merge the approved design into the default branch | done | Claude | 2026-12-22 | 2026-12-22 | PR 28 | Documents and checks only.
+CD-015 | Merge the eight Dependabot pull requests | done | Claude | 2026-12-22 | 2026-12-22 | PRs 18, 19, 22 to 27 | -
+CD-016 | Repair the weekly Fuzz workflow | done | Claude | 2026-12-22 | 2026-12-22 | ec75a3c, run 51056785120 | All three targets pass in CI.
+CD-017 | Design the new look of all apps | done | Claude | 2026-12-22 | 2026-12-22 | docs/design/ | Approved by the owner on 2026-12-22.

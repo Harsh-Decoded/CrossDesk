@@ -1,0 +1,24 @@
+GLOSSARY
+
+Words used in code, documents and today's apps. The new design uses other words on its screens
+(docs/design/DESIGN.md section 4). Do not change today's apps for that until the owner asks.
+
+CDRP              CrossDesk Remote Protocol: our protobuf messages over QUIC. First called RXP.
+Host              The device that is seen and controlled.
+Viewer            The device (or app) that sees and controls the host.
+Session           One viewer connected to one host, from "Session started" to "Session ended".
+Device ID         Short ID made from the device's fingerprint. People type it to connect.
+Fingerprint       SHA-256 of a device's public key. This is the device's identity.
+Attended          Someone at the host answers the question and compares the 6-digit code.
+Unattended        Nobody is at the host: the viewer proves a password (SPAKE2, a PAKE).
+Trusted device    A device the host lets in without asking.
+Consent prompt    The host's "Allow?" question (port ConsentPrompt).
+PermissionSet     What a session may do: view, control, clipboard, files. Can change at any time.
+Port, adapter     A port is a trait in cdrp-application; an adapter implements it for one system.
+Portal            The XDG desktop portal: how Wayland apps ask for screen and input access.
+Secure desktop    The Windows lock screen and UAC prompts, reached through the SYSTEM agent.
+SYSTEM agent      Helper of crossdesk-service that works on the secure desktop (ADR-011).
+Sign-in host      The host that runs on Windows while nobody is signed in (ADR-013).
+Viewing           The part of cdrp-ffi that keeps one connection at a time on phones.
+Rig               scripts/headless-gnome.sh: a real GNOME without a screen, for tests.
+Draft             A GitHub release that is built but not published.

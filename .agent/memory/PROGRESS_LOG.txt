@@ -1,0 +1,29 @@
+PROGRESS LOG
+
+Newest entry first. When this file gets long, move old entries to archive/, one file per month.
+Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-12.txt. That is the
+old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-008
+DONE: Agent instructions and memory moved from .claude/ to .agent/. The old progress file was split
+  into PROJECT_CONTEXT, TASK_TRACKER, OPEN_QUESTIONS and KNOWN_ISSUES. AGENTS.md and CLAUDE.md in
+  the root point here; a new Claude Code session loaded the files through them. No app code changed.
+IN PROGRESS: nothing
+NEXT STEP: CD-007: ask the owner Q-003 to Q-006.
+BLOCKERS / WAITING ON: the owner, for CD-001
+DECISIONS MADE: ADR-014
+NOTES: The old .claude/CLAUDE.md is now instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt. The section
+  "User standing preferences" moved there from ORIGINAL_PROMPT (section 2); the prompt and the
+  answers are unchanged. CI on the default branch (run 51143276593): all jobs green on
+  2026-12-23, after iOS was started again because no macOS runner had been free.
+
+------------------------------------------------------------------------------------------
+DATE: 2026-12-22   AGENT/PERSON: Claude   TASKS: CD-014 to CD-017
+DONE: Eight Dependabot pull requests merged and the result verified. Fuzz workflow repaired and
+  green. New design made and approved, then merged into the default branch with PR 28.
+IN PROGRESS: nothing
+NEXT STEP: The owner tests the 1.3.2 draft (CD-001).
+BLOCKERS / WAITING ON: the owner
+DECISIONS MADE: none with a number. The design is built later, only when the owner asks.
+NOTES: CI on all 10 jobs was green for the merged files (run 51135444855).
