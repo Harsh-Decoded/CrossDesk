@@ -120,7 +120,15 @@ async fn the_last_place_is_given_only_once() {
         opening.chosen.store(true, Ordering::SeqCst);
     };
     let viewers: [Viewer; 5] = std::array::from_fn(|_| new_viewer());
-    let come = |viewer| connect(viewer, request(host.address, password(PASSWORD)));
+    for viewer in &viewers {
+        host.trust.trust(viewer);
+    }
+    let come = |viewer| {
+        connect(
+            viewer,
+            request(host.address, ViewerCredentials::TrustedDevice),
+        )
+    };
     let [a, b, c, d, e] = &viewers;
     let (a, b, c, d, e, ()) = tokio::join!(come(a), come(b), come(c), come(d), come(e), choosing);
 
