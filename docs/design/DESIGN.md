@@ -56,6 +56,7 @@ These are the same in every brand, language and version.
 - **Phone:** the same things, one page at a time. Lists are blocks on a tinted page. Sheets slide up from below.
 - **Phone held sideways, and tablets:** the same pages, at most 600 wide, in the middle. During a session the tools move to the right side, so a wide screen gets the full height.
 - **Session:** the other screen gets all the space. One toolbar, every tool with an icon **and** a word. In full screen on a computer it slides in from the top edge.
+- **Zoom:** with 200 % zoom the smallest windows have the room of 380 by 260 and 320 by 210. Below a width of 600 the device list gets narrower, names go on a second line, and the tools of a session keep the word and lose the icon. The title bar always stays, and everything can be reached.
 - **Before and after a session:** one message in the middle: what happens, and one next step.
 
 ### Surfaces

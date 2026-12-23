@@ -512,6 +512,7 @@ button[aria-disabled="true"] {
 }
 
 .device-list__groups {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -682,7 +683,9 @@ button[aria-disabled="true"] {
   color: var(--ink);
 }
 
+/* The texts for a screen reader are placed in it, so that they scroll with it. */
 .page__content {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -1201,6 +1204,7 @@ button[aria-disabled="true"] {
 }
 
 .note {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1260,4 +1264,168 @@ button[aria-disabled="true"] {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+
+/* ---------------------------------------------------------------- very little room */
+
+/* With 200 % zoom the smallest windows have the room of 380x260 and 320x210. Everything can still
+   be reached then: names go on a second line, and the tools have words without pictures. */
+@media (max-width: 599px) {
+  .window__body {
+    grid-template-columns: max(140px, 36%) minmax(0, 1fr);
+  }
+
+  .device-list {
+    padding: 4px 6px 6px;
+  }
+
+  .device-list .one-line {
+    white-space: normal;
+  }
+
+  .device-row {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    padding: 4px 6px;
+  }
+
+  .device-row__text {
+    flex: 1 1 60px;
+  }
+
+  .device-row__when {
+    flex: 1 1 100%;
+    padding-left: 36px;
+  }
+
+  .person-row {
+    flex-wrap: wrap;
+  }
+
+  .person-row .device-row {
+    flex: 1 1 100%;
+  }
+
+  .person-row .button {
+    margin: 0 6px 6px 42px;
+  }
+
+  .connected-now__head,
+  .connect-field {
+    flex-wrap: wrap;
+  }
+
+  .caption,
+  .connected-now__end-all,
+  .device-list__groups > .problem,
+  .device-list__note {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  .connect-field input {
+    flex: 1 1 60px;
+  }
+
+  .connect-field .button {
+    flex: 1 1 100%;
+    margin-bottom: 3px;
+  }
+
+  .foot-row {
+    padding: 6px 10px;
+  }
+
+  .page {
+    padding: 16px;
+  }
+
+  .page-heading__text {
+    flex-basis: 120px;
+  }
+
+  .own-id {
+    white-space: normal;
+  }
+
+  .table table {
+    min-width: 480px;
+  }
+
+  .dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100% - 16px);
+  }
+
+  .dialog__content {
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .dialog__buttons {
+    margin-bottom: -16px;
+    padding-bottom: 16px;
+  }
+
+  .title-bar {
+    flex-wrap: wrap;
+  }
+
+  /* The name is beside the buttons of the window, and the tools have the next line. */
+  .title-bar__tools {
+    display: contents;
+  }
+
+  .title-bar .other-device {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 10px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 8px 0 12px;
+  }
+
+  .title-bar .other-device__name {
+    flex: 1 1 60px;
+  }
+
+  .title-bar .other-device__code {
+    flex: 1 1 100%;
+    padding-left: 32px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .toolbar {
+    position: relative;
+  }
+
+  .title-bar .toolbar {
+    flex: 1 1 100%;
+    order: 1;
+    padding: 0 4px 4px;
+  }
+
+  /* A list opens below its tool, but starts at the edge: beside it there is no room. */
+  .menu {
+    position: static;
+  }
+
+  .menu__list {
+    top: auto;
+    left: 4px;
+    max-width: calc(100% - 8px);
+    max-height: calc(100vh - 116px);
+  }
+
+  .tool {
+    min-height: 28px;
+    padding: 2px 8px;
+  }
+
+  .tool > .icon:first-child,
+  .toolbar__watching .icon {
+    display: none;
+  }
 }
