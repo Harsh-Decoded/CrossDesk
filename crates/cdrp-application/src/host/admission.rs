@@ -1,5 +1,6 @@
 //! Host side of the handshake: decides whether a viewer may start a session.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cdrp_domain::{
@@ -23,9 +24,28 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const PAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(60);
 
-pub(crate) struct Admission {
+/// Why a viewer may come in. See [`HostContext::check_still_welcome`].
+pub(super) enum Entry {
+    TrustedDevice,
+    /// The password that the viewer proved to know.
+    Password(Arc<PasswordVerifier>),
+    /// The person here said yes.
+    Allowed,
+}
+
+impl Entry {
+    pub(super) const fn method(&self) -> AuthMethod {
+        match self {
+            Self::TrustedDevice => AuthMethod::TrustedDevice,
+            Self::Password(_) => AuthMethod::Password,
+            Self::Allowed => AuthMethod::Attended,
+        }
+    }
+}
+
+pub(super) struct Admission {
     pub viewer: DeviceInfo,
-    pub method: AuthMethod,
+    pub entry: Entry,
     pub permissions: PermissionSet,
 }
 
@@ -68,11 +88,11 @@ pub(super) async fn admit(
         AuthMethod::Attended => false,
     };
     let outcome = match (trusted, hello.method) {
-        (Some(device), _) => Ok((AuthMethod::TrustedDevice, device.permissions)),
+        (Some(device), _) => Ok((Entry::TrustedDevice, device.permissions)),
         (None, AuthMethod::Password) => match password {
             Some(verifier) => password_login(context, connection, reader, writer, &verifier)
                 .await
-                .map(|()| (AuthMethod::Password, policy.unattended_permissions)),
+                .map(|()| (Entry::Password(verifier), policy.unattended_permissions)),
             None => Err(CloseReason::AuthenticationFailed),
         },
         (None, AuthMethod::Attended) if policy.allow_attended => {
@@ -82,7 +102,11 @@ pub(super) async fn admit(
     };
 
     match outcome {
-        Ok((method, granted)) => {
+        Ok((entry, granted)) => {
+            // Nobody has to choose a screen for somebody who may not come in any more.
+            if let Err(reason) = context.check_still_welcome(&hello.viewer, &entry) {
+                return deny(writer, reason, 0).await;
+            }
             // Read again: a setting can change while the person here thinks about the answer.
             let cap = context.policy().permission_cap();
             let permissions = granted
@@ -101,7 +125,7 @@ pub(super) async fn admit(
                 .map_err(|e| e.close_reason())?;
             Ok(Admission {
                 viewer: hello.viewer,
-                method,
+                entry,
                 permissions,
             })
         }
@@ -229,7 +253,7 @@ async fn password_login(
 async fn attended_login(
     visit: &Visit,
     hello: &Hello,
-) -> Result<(AuthMethod, PermissionSet), CloseReason> {
+) -> Result<(Entry, PermissionSet), CloseReason> {
     let (context, connection) = (visit.context.as_ref(), visit.connection.as_ref());
     // One question at a time, so that they cannot pile up on the screen.
     let Ok(_prompt) = context.consent_prompt.try_lock() else {
@@ -279,7 +303,7 @@ async fn attended_login(
             if trust_device {
                 enroll(context, &hello.viewer, permissions);
             }
-            Ok((AuthMethod::Attended, permissions))
+            Ok((Entry::Allowed, permissions))
         }
     }
 }
@@ -323,6 +347,30 @@ pub(crate) fn unix_now() -> u64 {
 }
 
 impl HostContext {
+    /// Signing in takes a while, longest when a screen has to be chosen. Meanwhile the device can
+    /// be removed from the list, or the password changed. Then the reason to let it in is gone.
+    pub(super) fn check_still_welcome(
+        &self,
+        viewer: &DeviceInfo,
+        entry: &Entry,
+    ) -> Result<(), CloseReason> {
+        match entry {
+            Entry::TrustedDevice if self.deps.trust.find(&viewer.fingerprint).is_none() => {
+                Err(CloseReason::DeviceRevoked)
+            }
+            Entry::Password(proved) if !self.has_password(proved) => {
+                Err(CloseReason::AuthenticationFailed)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn has_password(&self, password: &PasswordVerifier) -> bool {
+        let policy = self.policy.borrow();
+        let current = policy.unattended_password.as_ref();
+        current.is_some_and(|current| current.is_same_as(password))
+    }
+
     /// Ends when the person here is not asked any more.
     async fn asking_switched_off(&self) {
         let mut policy = self.policy.subscribe();

@@ -49,7 +49,7 @@ impl HostPolicy {
         let had_password = self.unattended_password.is_some();
         let has_password = new.unattended_password.is_some();
         let same_password = match (&self.unattended_password, &new.unattended_password) {
-            (Some(old), Some(new)) => old.settings().salt == new.settings().salt,
+            (Some(old), Some(new)) => old.is_same_as(new),
             _ => true,
         };
         [

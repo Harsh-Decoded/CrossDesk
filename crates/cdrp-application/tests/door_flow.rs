@@ -147,7 +147,7 @@ async fn a_right_switched_off_while_the_screen_is_chosen_is_not_given() {
     let connecting = connect(&viewer, request(host.address, password(PASSWORD)));
     let service = host.service.clone();
     let choosing = async {
-        eventually(|| opening.asked.load(Ordering::SeqCst)).await;
+        eventually(|| opening.asked.load(Ordering::SeqCst) > 0).await;
         service.update_policy(HostPolicy {
             clipboard_enabled: false,
             ..service.policy()
@@ -177,7 +177,7 @@ async fn a_door_that_closes_stops_the_choice_of_a_screen() {
 
     let connecting = connect(&viewer, request(host.address, password(PASSWORD)));
     let closing = async {
-        eventually(|| opening.asked.load(Ordering::SeqCst)).await;
+        eventually(|| opening.asked.load(Ordering::SeqCst) > 0).await;
         host.closing.cancel();
     };
     let ((result, _), ()) = tokio::join!(connecting, closing);

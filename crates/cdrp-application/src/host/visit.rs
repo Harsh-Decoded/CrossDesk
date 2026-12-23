@@ -82,11 +82,10 @@ impl Visit {
         if self.closing.is_cancelled() {
             return close_with_goodbye(writer, CloseReason::HostDisconnected).await;
         }
-        if self.context.registry.count() >= MAX_SESSIONS {
-            return close_with_goodbye(writer, CloseReason::Busy).await;
+        match self.start_session(admission) {
+            Ok(session) => session.run(reader, writer, screen).await,
+            Err(reason) => close_with_goodbye(writer, reason).await,
         }
-        let session = self.start_session(admission);
-        session.run(reader, writer, screen).await
     }
 
     /// The viewer did sign in: that belongs in the activity log even without a session.
@@ -95,18 +94,20 @@ impl Visit {
             viewer: admission.viewer.fingerprint,
             viewer_name: admission.viewer.name.as_str().to_owned(),
             address: self.connection.peer_address().to_string(),
-            method: admission.method,
+            method: admission.entry.method(),
             reason,
         });
     }
 
-    /// Puts the session into the live list, logs it and tells the UI.
-    fn start_session(&self, admission: Admission) -> HostSession {
+    /// Puts the session into the live list, logs it and tells the UI. Returns why not, if this
+    /// viewer may not come in any more.
+    fn start_session(&self, admission: Admission) -> Result<HostSession, CloseReason> {
         let Admission {
             viewer,
-            method,
+            entry,
             permissions,
         } = admission;
+        let method = entry.method();
         let context = &self.context;
         let session_id = SessionId::new();
         let (permissions_tx, mut permissions_rx) = watch::channel(permissions);
@@ -119,13 +120,21 @@ impl Visit {
             address: self.connection.peer_address().to_string(),
             started_unix: unix_now(),
         };
-        context.registry.insert(SessionHandle {
+        let handle = SessionHandle {
             info: info.clone(),
             connection: Arc::clone(&self.connection),
             permissions: permissions_tx,
             close: close_tx,
-        });
-        // A setting that changed since the answer reached only sessions that were in the list.
+        };
+        if !context.registry.insert(handle, MAX_SESSIONS) {
+            return Err(CloseReason::Busy);
+        }
+        // What changed since the answer reached only sessions that were in the list. From here on
+        // this one is in it, so nothing is missed.
+        if let Err(reason) = context.check_still_welcome(&viewer, &entry) {
+            context.registry.remove(&session_id);
+            return Err(reason);
+        }
         context.registry.cap_all(context.policy().permission_cap());
         info.permissions = *permissions_rx.borrow_and_update();
 
@@ -146,7 +155,7 @@ impl Visit {
         let started = HostEvent::SessionStarted(info);
         context.deps.observer.on_host_event(started);
 
-        HostSession {
+        Ok(HostSession {
             context: Arc::clone(context),
             connection: Arc::clone(&self.connection),
             session_id,
@@ -154,6 +163,6 @@ impl Visit {
             permissions: permissions_rx,
             close_requests: close_rx,
             closing: self.closing.clone(),
-        }
+        })
     }
 }

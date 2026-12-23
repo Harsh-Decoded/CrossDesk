@@ -34,10 +34,17 @@ pub(crate) struct SessionRegistry {
 }
 
 impl SessionRegistry {
-    pub(crate) fn insert(&self, handle: SessionHandle) {
-        if let Ok(mut sessions) = self.sessions.lock() {
+    /// Returns `false` when as many sessions as may be are running already.
+    #[must_use]
+    pub(crate) fn insert(&self, handle: SessionHandle, most: usize) -> bool {
+        let Ok(mut sessions) = self.sessions.lock() else {
+            return false;
+        };
+        let has_room = sessions.len() < most;
+        if has_room {
             sessions.insert(handle.info.session_id, handle);
         }
+        has_room
     }
 
     pub(crate) fn remove(&self, id: &SessionId) {

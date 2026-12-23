@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -48,7 +48,8 @@ pub struct FakeVideo {
 /// What happened while a [`FakeVideo`] was opening.
 #[derive(Default)]
 pub struct OpeningWatch {
-    pub asked: AtomicBool,
+    /// How many viewers a screen was asked for.
+    pub asked: AtomicUsize,
     pub chosen: AtomicBool,
     pub cancelled: AtomicBool,
 }
@@ -108,7 +109,7 @@ impl VideoSourceFactory for FakeVideo {
             return Err(MediaError::CaptureUnavailable("no display".to_owned()));
         }
         if self.ask_which_screen {
-            self.opening.asked.store(true, Ordering::SeqCst);
+            self.opening.asked.fetch_add(1, Ordering::SeqCst);
             let started = std::time::Instant::now();
             while !self.opening.chosen.load(Ordering::SeqCst) {
                 if cancel.is_cancelled() {

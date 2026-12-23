@@ -49,7 +49,7 @@ Viewer                                         Host
 
 Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s), `SessionStarted` 30 s.
 
-Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. A session is announced on the host only after `SessionStarted`.
+Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. Then the host looks again at why it let the viewer in: if the device was removed or the password changed meanwhile, it says `Goodbye` with `DEVICE_REVOKED` or `AUTHENTICATION_FAILED`. A session is announced on the host only after that.
 
 A viewer that gives up (Cancel, or a timeout) closes the connection. The host then stops waiting at once: the core dismisses its consent question, and on Wayland the host withdraws its screen-sharing request (portal `Request.Close`; closing the portal session leaves GNOME's dialog on screen). A later attempt never meets a stale question.
 

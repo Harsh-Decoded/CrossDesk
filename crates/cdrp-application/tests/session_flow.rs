@@ -668,7 +668,7 @@ async fn leaving_while_the_host_chooses_a_screen_stops_the_question() {
 
     let connecting = connect_until(&viewer, request(host.address, password(PASSWORD)), &cancel);
     let press_cancel = async {
-        eventually(|| opening.asked.load(Ordering::SeqCst)).await;
+        eventually(|| opening.asked.load(Ordering::SeqCst) > 0).await;
         cancel.cancel();
     };
     let ((result, _), ()) = tokio::join!(connecting, press_cancel);
