@@ -113,3 +113,21 @@
 - Compile the Android app against the lowest Android version that it supports too (its `android.jar`): a constant such as `ACTION_IME_ENTER` compiles, and crashes only on the old phone.
 - XcodeGen writes its own version keys (1.0) into Info.plist unless `project.yml` sets `CFBundleShortVersionString` and `CFBundleVersion`.
 - iOS never says that the person refused the local network. The sign is a Bonjour browser that waits with the error `kDNSServiceErr_PolicyDenied` (-65570).
+- What ends a session must be awaited beside the whole loop that reads and handles messages, never as one arm of a `select!` whose other arm can wait for the peer. Otherwise a peer that reads nothing keeps the session alive.
+- Tell the screen first that a session is over, and clean up afterwards: the goodbye can take a second when the network is gone.
+- After an `await`, check again whether the reason to let somebody in still holds, and do it after the session is in the list that removing a device or changing a password goes through.
+- Write the file first, then change the memory. Otherwise a failed save leaves a screen that lies until the next start.
+- `accept` must not wait for a handshake: one slow device keeps everybody else out.
+- quinn: `endpoint.close()` only orders the last packets, and the port stays taken for about 100 ms. `QuicListener::shutdown` waits for both. Dropping a `RecvStream` tells the peer to stop. A peer can close without a message, so read the close code too.
+- Do not hash several passwords at once in a test. Argon2 is slow on purpose, and the test fails on a busy computer.
+- News of an mDNS search can arrive after it was stopped: number the searches and ignore old ones. Android can open the new page before it closes the old one, so count starts and stops.
+- Test a typed address also with another device that announces the same address.
+- A page sends what changed (`Right`, on or off), not the whole state that it last saw. Otherwise two quick clicks undo each other.
+- SVG: `fill`, `stroke` and `fill-rule` are inherited and can also stand in `style="..."`. Reading only the attributes of the path is wrong.
+- WebKitGTK sends no `blur` when the focused element is removed, Chromium does. In both, disabling the focused button loses the focus: use `aria-disabled` while it is busy.
+- A `<dialog>` can give the focus back only while it is in the page: close it in a layout effect. Chromium closes it by itself after several quick Escapes, also if `cancel` is prevented.
+- While one mouse button is down, the others arrive only as `pointermove`: compare `event.buttons` with what is held.
+- On Windows, tauri-plugin-updater ends the process itself. `RunEvent::Exit` does not come, so say goodbye in `on_before_exit`.
+- Win L from `SendInput` may be ignored by Windows. `LockWorkStation` is the documented way. Let the keys go before it: their release would only reach the lock screen.
+- `docs/design/check/clicks.js` has short time limits and fails on a busy computer. Run it alone before you look for a bug.
+- Do not start a trial merge or revert in the folder where tests are being built at that moment.
