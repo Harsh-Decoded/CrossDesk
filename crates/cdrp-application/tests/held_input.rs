@@ -84,7 +84,7 @@ async fn end_with_keys_down(end: End) {
     match end {
         End::ByTheViewer => session.disconnect(),
         End::ByTheHost => assert!(host.service.end_session(&id)),
-        End::ConnectionLost => host.listener.shutdown(),
+        End::ConnectionLost => host.listener.shutdown().await,
     }
 
     let let_go = [left_button(false), key(SHIFT, false)];

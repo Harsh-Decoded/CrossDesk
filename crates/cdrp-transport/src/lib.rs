@@ -28,6 +28,7 @@ use crate::handshakes::Handshakes;
 const SERVER_NAME: &str = "crossdesk.device";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
+const LAST_PACKETS_TIME: Duration = Duration::from_millis(150);
 const MAX_STREAMS: u32 = 16;
 
 fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
@@ -122,8 +123,11 @@ impl Listener for QuicListener {
         self.endpoint.local_addr().map_err(other)
     }
 
-    fn shutdown(&self) {
+    async fn shutdown(&self) {
         self.endpoint.close(0u32.into(), b"shutdown");
+        // A task sends the last packets. If the program ends before that, the others wait for an
+        // answer until they give up.
+        let _ = tokio::time::timeout(LAST_PACKETS_TIME, self.endpoint.wait_idle()).await;
     }
 }
 
@@ -159,5 +163,37 @@ impl QuicDialer {
 impl Dialer for QuicDialer {
     async fn dial(&self, address: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError> {
         Ok(Arc::new(self.connect(address).await?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Much shorter than [`IDLE_TIMEOUT`].
+    const SOON: Duration = Duration::from_secs(5);
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn whoever_is_cut_off_by_a_program_that_ends_knows_it_soon() {
+        let any_port = "127.0.0.1:0".parse().unwrap();
+        let (tell_address, address) = tokio::sync::oneshot::channel();
+        let program = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            runtime.block_on(async {
+                let identity = DeviceIdentity::generate().unwrap();
+                let listener = QuicListener::bind_to(&identity, any_port).unwrap();
+                tell_address
+                    .send(listener.local_address().unwrap())
+                    .unwrap();
+                let _visitor = listener.accept().await.unwrap().unwrap();
+                listener.shutdown().await;
+            });
+        });
+
+        let dialer = QuicDialer::new(&DeviceIdentity::generate().unwrap()).unwrap();
+        let connection = dialer.dial(address.await.unwrap()).await.unwrap();
+        let told = tokio::time::timeout(SOON, connection.closed()).await;
+        assert!(told.is_ok(), "nobody told the visitor");
+        program.join().unwrap();
     }
 }

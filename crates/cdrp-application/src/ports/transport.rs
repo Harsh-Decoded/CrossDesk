@@ -85,5 +85,7 @@ pub trait Listener: Send + Sync {
     /// Waits for the next incoming connection. `None` once the listener is shut down.
     async fn accept(&self) -> Option<Result<Arc<dyn PeerConnection>, TransportError>>;
     fn local_address(&self) -> Result<SocketAddr, TransportError>;
-    fn shutdown(&self);
+    /// Closes every connection and takes no more. Returns when that is on its way to everybody,
+    /// so that the program may end.
+    async fn shutdown(&self);
 }

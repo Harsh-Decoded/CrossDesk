@@ -158,7 +158,7 @@ impl Listener for OneVisitor {
     fn local_address(&self) -> Result<SocketAddr, TransportError> {
         Err(TransportError::Closed)
     }
-    fn shutdown(&self) {}
+    async fn shutdown(&self) {}
 }
 
 /// Always gets the same connection.

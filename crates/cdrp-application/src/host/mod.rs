@@ -156,7 +156,7 @@ impl HostService {
         let _ = tokio::time::timeout(GOODBYE_TIME, everybody_left).await;
         // Whoever does not listen is cut off below. What is left to clean up still runs.
         visits.detach_all();
-        listener.shutdown();
+        listener.shutdown().await;
     }
 
     fn start_visit(
