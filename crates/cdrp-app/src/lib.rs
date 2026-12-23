@@ -18,8 +18,9 @@ mod sign_in;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use cdrp_application::ports::{ClipboardPort, TrustStore};
-use cdrp_application::viewer::{ViewerDependencies, ViewerService};
+use cdrp_application::ports::{ClipboardPort, SoundPlayer, TrustStore};
+use cdrp_application::sound::SoundPartners;
+use cdrp_application::viewer::{ViewerDependencies, ViewerService, ViewerSound};
 use cdrp_discovery::LanDiscovery;
 use cdrp_domain::{DeviceFingerprint, DeviceName, TrustedDevice};
 use cdrp_presentation::{FileRow, Presenter};
@@ -60,6 +61,8 @@ pub struct AppConfig {
     pub paths: AppPaths,
     pub presenter: Arc<Presenter>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Lets the person here hear other devices.
+    pub sound_player: Option<Arc<dyn SoundPlayer>>,
     /// The name of this device where the system decides it, as on a phone. It wins every time.
     pub device_name: Option<String>,
     /// Windows: the service that lets people in before anyone signs in.
@@ -86,6 +89,8 @@ pub struct App {
     sign_in_service: Option<Arc<dyn SignInService>>,
     identity: DeviceIdentity,
     clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Whom this device hears, and who hears it.
+    sound_partners: Arc<SoundPartners>,
     downloads: Arc<Downloads>,
     saved: SavedHostStore,
     trust: Arc<JsonTrustStore>,
@@ -117,6 +122,7 @@ impl App {
             paths,
             presenter,
             clipboard,
+            sound_player,
             device_name,
             sign_in_service,
             listener,
@@ -143,10 +149,15 @@ impl App {
             let _inside = runtime.enter();
             QuicDialer::new(&identity).map_err(|e| cannot(&e))?
         };
+        let sound_partners = SoundPartners::new(identity.fingerprint());
         let viewer = ViewerService::new(ViewerDependencies {
             dialer: Arc::new(dialer),
             device_name: DeviceName::sanitize_or_default(&settings.device_name),
             clipboard: clipboard.clone(),
+            sound: sound_player.map(|player| ViewerSound {
+                player,
+                partners: Arc::clone(&sound_partners),
+            }),
             downloads: downloads.clone(),
         });
         let discovery = LanDiscovery::new()
@@ -169,6 +180,7 @@ impl App {
             runtime,
             identity,
             clipboard,
+            sound_partners,
             downloads,
             saved,
             viewer,

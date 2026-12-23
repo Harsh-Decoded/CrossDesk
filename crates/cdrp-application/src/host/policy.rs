@@ -18,6 +18,7 @@ pub struct HostPolicy {
     /// Global switches. When off, no session gets these permissions.
     pub clipboard_enabled: bool,
     pub file_transfer_enabled: bool,
+    pub sound_enabled: bool,
 }
 
 impl HostPolicy {
@@ -29,6 +30,7 @@ impl HostPolicy {
             unattended_permissions: PermissionSet::all(),
             clipboard_enabled: true,
             file_transfer_enabled: true,
+            sound_enabled: true,
         }
     }
 
@@ -40,6 +42,9 @@ impl HostPolicy {
         }
         if !self.file_transfer_enabled {
             cap = cap.without(Permission::FileTransfer);
+        }
+        if !self.sound_enabled {
+            cap = cap.without(Permission::Sound);
         }
         cap
     }
@@ -65,6 +70,10 @@ impl HostPolicy {
             (
                 self.file_transfer_enabled != new.file_transfer_enabled,
                 ChangedSetting::Files,
+            ),
+            (
+                self.sound_enabled != new.sound_enabled,
+                ChangedSetting::Sound,
             ),
             (
                 self.device_name != new.device_name,
@@ -100,6 +109,7 @@ mod tests {
         let more = HostPolicy {
             clipboard_enabled: false,
             file_transfer_enabled: false,
+            sound_enabled: false,
             device_name: DeviceName::new("other pc").unwrap(),
             ..old.clone()
         };
@@ -108,6 +118,7 @@ mod tests {
             [
                 ChangedSetting::Clipboard,
                 ChangedSetting::Files,
+                ChangedSetting::Sound,
                 ChangedSetting::DeviceName
             ]
         );
@@ -119,9 +130,11 @@ mod tests {
         assert_eq!(policy.permission_cap(), PermissionSet::all());
         policy.clipboard_enabled = false;
         policy.file_transfer_enabled = false;
+        policy.sound_enabled = false;
         let cap = policy.permission_cap();
         assert!(!cap.allows(Permission::Clipboard));
         assert!(!cap.allows(Permission::FileTransfer));
+        assert!(!cap.allows(Permission::Sound));
         assert!(cap.allows(Permission::ControlInput));
     }
 }

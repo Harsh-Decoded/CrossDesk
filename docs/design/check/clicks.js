@@ -157,6 +157,9 @@ const TESTS = [
       ["click", button("Keys")],
       ["click", "text=Task Manager"],
       ["gone", "text=Task Manager"],
+      ["see", 'button[aria-pressed="true"]:has-text("Sound")'],
+      ["click", button("Sound")],
+      ["see", 'button[aria-pressed="false"]:has-text("Sound")'],
       ["click", button("Full screen")],
       ["click", button("Keep")],
       ["see", 'button[aria-pressed="true"]:has-text("Keep")'],
@@ -286,6 +289,15 @@ const TESTS = [
     ],
   },
   {
+    name: "a computer without a sound output",
+    app: "Session-No-Sound",
+    steps: [
+      ["see", "text=No sound"],
+      ["gone", 'button[aria-pressed]:has-text("Sound")'],
+      ["see", button("Clipboard")],
+    ],
+  },
+  {
     name: "a phone held sideways",
     app: "Phone",
     values: { people: 2, sideways: true },
@@ -343,6 +355,15 @@ const TESTS = [
     ],
   },
   {
+    name: "Android did not allow the sound",
+    app: "Phone-Sound-Refused",
+    steps: [
+      ["see", "text=Android did not allow it"],
+      ["click", button("Open Android’s settings")],
+      ["gone", "text=Android did not allow it"],
+    ],
+  },
+  {
     name: "only watching, on a phone",
     app: "Phone-Watching",
     steps: [
@@ -350,6 +371,7 @@ const TESTS = [
       ["gone", button("Keyboard")],
       ["click", button("More")],
       ["gone", "text=Task Manager"],
+      ["see", 'label:has-text("Sound")'],
       ["see", 'select[aria-label="Quality"]'],
       ["gone", "text=Show the other mouse pointer"],
     ],

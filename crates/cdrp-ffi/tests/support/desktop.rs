@@ -34,6 +34,7 @@ impl Desktop {
             paths: cdrp_storage::AppPaths::in_folder(folder.path()),
             presenter: Arc::new(presenter),
             clipboard: None,
+            sound_player: None,
             device_name: Some("Desktop".to_owned()),
             sign_in_service: None,
             listener: Arc::new(Told::default()),
@@ -55,6 +56,7 @@ impl Desktop {
         self.app.share_with(HostPorts {
             video: Arc::new(Pictures(self.pointer.clone())),
             input: Arc::new(NoInput),
+            sound: None,
             screen: Arc::new(Nobody),
         });
         let password = NewPassword {

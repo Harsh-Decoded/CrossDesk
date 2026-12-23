@@ -9,14 +9,17 @@ pub enum Permission {
     ControlInput,
     Clipboard,
     FileTransfer,
+    /// Hears what the host plays. Never its microphone.
+    Sound,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 4] = [
+    pub const ALL: [Permission; 5] = [
         Permission::ViewScreen,
         Permission::ControlInput,
         Permission::Clipboard,
         Permission::FileTransfer,
+        Permission::Sound,
     ];
 
     const fn bit(self) -> u32 {
@@ -25,6 +28,7 @@ impl Permission {
             Permission::ControlInput => 1 << 1,
             Permission::Clipboard => 1 << 2,
             Permission::FileTransfer => 1 << 3,
+            Permission::Sound => 1 << 4,
         }
     }
 }
@@ -34,7 +38,7 @@ impl Permission {
 pub struct PermissionSet(u32);
 
 impl PermissionSet {
-    const VALID_BITS: u32 = 0b1111;
+    const VALID_BITS: u32 = 0b1_1111;
 
     pub const fn empty() -> Self {
         Self(0)
@@ -128,6 +132,23 @@ mod tests {
     fn unknown_wire_bits_are_dropped() {
         let set = PermissionSet::from_bits_truncate(u32::MAX);
         assert_eq!(set, PermissionSet::all());
+    }
+
+    #[test]
+    fn the_bits_of_earlier_versions_do_not_change() {
+        let before_sound = PermissionSet::from_bits_truncate(0b1111);
+        assert_eq!(
+            before_sound,
+            PermissionSet::all().without(Permission::Sound)
+        );
+        assert_eq!(PermissionSet::all().bits(), 0b1_1111);
+    }
+
+    #[test]
+    fn hearing_is_usual_and_files_are_not() {
+        assert!(PermissionSet::usual().allows(Permission::Sound));
+        assert!(!PermissionSet::usual().allows(Permission::FileTransfer));
+        assert!(!PermissionSet::view_only().allows(Permission::Sound));
     }
 
     #[test]

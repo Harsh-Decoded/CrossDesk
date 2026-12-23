@@ -1,10 +1,16 @@
 // The notice for the last person who came, by the number of people who are connected.
 const NOTICES = {
   0: { title: "COMPANY is running", text: "It started when you signed in. Open it from the tray." },
-  1: { title: "Ana’s laptop is connected", text: "It can use the mouse and keyboard." },
+  1: {
+    title: "Ana’s laptop is connected",
+    text: "It can use the mouse and keyboard, and hear this computer.",
+  },
   2: { title: "Front desk PC is connected", text: "It can only watch." },
-  3: { title: "Priya’s Pixel is connected", text: "It can only watch." },
-  4: { title: "Home office is connected", text: "It can use the mouse and keyboard." },
+  3: { title: "Priya’s Pixel is connected", text: "It can watch and hear." },
+  4: {
+    title: "Home office is connected",
+    text: "It can use the mouse and keyboard, and hear this computer.",
+  },
 };
 
 class Component extends DCLogic {
@@ -62,7 +68,7 @@ class Component extends DCLogic {
     if (guests.length === 1)
       return {
         title: guests[0].name + " is connected",
-        text: guests[0].controls ? "It can tap and type." : "It can only watch.",
+        text: guests[0].controls ? "It can tap, type and hear." : "It can only watch.",
         action: "End session",
         act: guests[0].end,
       };

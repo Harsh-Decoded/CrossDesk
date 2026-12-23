@@ -63,7 +63,7 @@ const DEVICES = [
     addr: "203.0.113.24",
     when: "Mon",
     last: "Monday at 19:10",
-    may: "See, control and files",
+    may: "See, hear, control and files",
   },
   {
     id: "ana",
@@ -74,7 +74,7 @@ const DEVICES = [
     addr: "192.168.1.77",
     when: "9 Dec",
     last: "9 December at 14:30",
-    may: "See, control and clipboard",
+    may: "See, hear, control and clipboard",
   },
   {
     id: "till",
@@ -111,7 +111,7 @@ const STUDIO = {
 // prettier-ignore
 const LOG = [
   // day,       time,    kind,      who,             device,  note,                              how long
-  ["Today",     "09:14", "visit",   "Ana’s laptop",  "ana",   "See and control, without asking", "27 min"],
+  ["Today",     "09:14", "visit",   "Ana’s laptop",  "ana",   "See, hear and control, without asking", "27 min"],
   ["Yesterday", "17:52", "failed",  "203.0.113.77",  "",      "Wrong password",                  ""],
   ["Yesterday", "11:22", "file",    "Front desk PC", "front", "84 KB",                           ""],
   ["Yesterday", "11:20", "visit",   "Front desk PC", "front", "See and control, you allowed it", "4 min"],
@@ -135,10 +135,15 @@ const MINUTES = {
 
 // People connected right now. The app allows four at the same time.
 const GUESTS = [
-  { id: "ana", since: "09:14", has: { control: true, clipboard: true }, how: "Without asking" },
+  {
+    id: "ana",
+    since: "09:14",
+    has: { sound: true, control: true, clipboard: true },
+    how: "Without asking",
+  },
   { id: "front", since: "10:02", has: {}, how: "You allowed it at 10:02" },
-  { id: "pixel", since: "10:20", has: {}, how: "You allowed it at 10:20" },
-  { id: "home", since: "10:31", has: { control: true }, how: "Without asking" },
+  { id: "pixel", since: "10:20", has: { sound: true }, how: "You allowed it at 10:20" },
+  { id: "home", since: "10:31", has: { sound: true, control: true }, how: "Without asking" },
 ];
 const PHONE_GUESTS = [
   { ...GUESTS[0], id: "studio" },

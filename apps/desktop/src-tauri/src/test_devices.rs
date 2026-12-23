@@ -45,6 +45,7 @@ impl Device {
                 Arc::new(SystemClock),
             )),
             clipboard: None,
+            sound_player: None,
             sign_in_service: None,
             device_name: Some(name.to_owned()),
             listener: Arc::new(Nobody),
@@ -68,6 +69,7 @@ impl Device {
         self.app.share_with(HostPorts {
             video: Arc::new(StillScreen),
             input: Arc::new(Nobody),
+            sound: None,
             screen: Arc::new(Nobody),
         });
         self.app.set_access(Access::Ask, None).unwrap();

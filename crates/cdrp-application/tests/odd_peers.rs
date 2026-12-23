@@ -14,11 +14,12 @@ use cdrp_application::ports::{
     ByteSender, ClipboardPort, ConsentDecision, HostEvent, IncomingStream, PeerConnection,
     SystemError,
 };
+use cdrp_application::sound::SoundPartners;
 use cdrp_application::viewer::{
-    ViewerCredentials, ViewerDependencies, ViewerService, ViewerSession,
+    ViewerCredentials, ViewerDependencies, ViewerService, ViewerSession, ViewerSound,
 };
 use cdrp_domain::{
-    CloseReason, DeviceFingerprint, DeviceName, InputEvent, PermissionSet, SessionId,
+    CloseReason, DeviceFingerprint, DeviceName, InputEvent, Permission, PermissionSet, SessionId,
 };
 use cdrp_protocol::convert::input_to_wire;
 use cdrp_protocol::pb::control_message::Body;
@@ -195,6 +196,29 @@ async fn the_host_passes_over_a_stream_that_it_does_not_know() {
     eventually(|| host.input.events.lock().unwrap().contains(&typed)).await;
 }
 
+/// The app of the viewer looks at its rights itself, but the host must not depend on that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_that_may_not_hear_gets_no_sound_when_it_asks() {
+    let without_sound = ConsentDecision::Accept {
+        permissions: PermissionSet::all().without(Permission::Sound),
+        trust_device: false,
+    };
+    let mut host = start_host(|_| {}, without_sound);
+    let mut visitor = Visitor::come(&host).await;
+    let session = session_started(&mut host).await;
+    let on = pb::SoundSwitch { on: true };
+    visitor.talk.say(Body::SoundSwitch(on)).await;
+    visitor.talk.say(Body::Ping(pb::Ping { nonce: 1 })).await;
+    while !matches!(visitor.talk.hear().await, Body::Pong(_)) {}
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(host.music.recordings.load(Ordering::SeqCst), 0);
+
+    // It asked already, so the right is all that is missing.
+    let everything = PermissionSet::all();
+    assert!(host.service.set_session_permissions(&session, everything));
+    eventually(|| host.music.is_recorded.load(Ordering::SeqCst)).await;
+}
+
 // ---------- a host that does not read ----------
 
 /// The host's side of a session that started. It does nothing any more by itself.
@@ -215,16 +239,17 @@ async fn let_in(connection: Arc<PipeEnd>) -> DeafHost {
         ..pb::HelloAck::default()
     };
     talk.say(Body::HelloAck(ack)).await;
-    let everything = PermissionSet::all().bits();
+    // All that hosts from before sound know.
+    let permissions = PermissionSet::all().without(Permission::Sound).bits();
     let granted = pb::AuthResult {
         granted: true,
-        permissions: everything,
+        permissions,
         ..pb::AuthResult::default()
     };
     talk.say(Body::AuthResult(granted)).await;
     let started = pb::SessionStarted {
         session_id: vec![1; 16],
-        permissions: everything,
+        permissions,
         ..pb::SessionStarted::default()
     };
     talk.say(Body::SessionStarted(started)).await;
@@ -239,6 +264,10 @@ async fn visit_a_deaf_host(
         dialer: Arc::new(OneHost(viewer_end)),
         device_name: DeviceName::new("Test Viewer").unwrap(),
         clipboard,
+        sound: Some(ViewerSound {
+            player: Arc::new(Loudspeaker::default()),
+            partners: SoundPartners::new(DeviceFingerprint::from_bytes(VIEWER)),
+        }),
         downloads: Arc::new(FolderDownloadStore::new(std::env::temp_dir())),
     });
     let out = outputs();
@@ -252,10 +281,12 @@ async fn visit_a_deaf_host(
 
 /// Versions up to 1.4.0 end the session when they get a message that they do not know.
 #[tokio::test(start_paused = true)]
-async fn an_older_host_never_hears_about_the_mouse_pointer() {
+async fn an_older_host_never_hears_about_the_mouse_pointer_or_sound() {
     let (session, _out, mut host) = visit_a_deaf_host(None).await;
     assert!(!session.can_hide_pointer());
     session.show_pointer(false);
+    session.set_sound(false);
+    session.set_sound(true);
     // Longer than it would take to say it.
     tokio::time::sleep(Duration::from_secs(1)).await;
     session.request_keyframe();

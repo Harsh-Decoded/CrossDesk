@@ -5,10 +5,11 @@
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, the mouse pointer of the host (each viewer hides it for itself, who only watches sees it, a host that cannot or will not hide it, an older host), what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`, `pointer_flow.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, sound (the right to hear, the switch, two listeners, no sound output, devices that show each other, versions without sound), the mouse pointer of the host (each viewer hides it for itself, who only watches sees it, a host that cannot or will not hide it, an older host), what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`, `pointer_flow.rs`, `sound_flow.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
+| Adapter | Recording and playing sound with a real PipeWire and with WASAPI | `crates/cdrp-platform/tests/pipewire_sound.rs`, `wasapi_sound.rs` | Only what needs no output: Windows without loudspeakers. The rest by hand, see below |
 | Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer, two viewers on two screens, the sharing ends with the last viewer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
@@ -24,12 +25,25 @@
 ```bash
 sudo apt-get install -y gnome-shell xdg-desktop-portal-gnome pipewire wireplumber at-spi2-core python3-pyatspi
 scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
+scripts/headless-gnome.sh cargo test -p cdrp-platform --test pipewire_sound -- --ignored
 (cd apps/desktop && pnpm build) && cargo build -p crossdesk-desktop --features tauri/custom-protocol
 cargo build -p cdrp-ffi --example phone
 scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
 ```
 
 If `python3` has no Atspi bindings, point `CROSSDESK_PYTHON` at a Python that has them (in the cloud container: `/usr/bin/python3.12`). The phone-like viewer stays open after Cancel, as the app does: a viewer that quits at once may never send its QUIC close, and the host then waits for the 30 s idle timeout.
+
+`pipewire_sound` makes its own outputs and microphones that exist only in memory, and records and plays a tone with them. CI does not run it yet, so run it by hand after a change in `crates/cdrp-platform/src/linux/sound`.
+
+## Sound on Windows
+
+No computer of ours in CI has loudspeakers. On a Windows PC that is not muted, with nothing else playing:
+
+```bash
+cargo test -p cdrp-platform --test wasapi_sound -- --ignored --nocapture
+```
+
+It plays a tone for three seconds, records it, and says how loud it was heard. Run it again while the PC is muted, to see whether a muted PC is still heard.
 
 ## Rules
 
@@ -55,6 +69,22 @@ Run on real machines with the release build.
 - [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
 - [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
+
+**Sound** (play a video, or a test tone, on the shared device)
+- [ ] Connect to Windows and to Ubuntu from the other computer: the sound is there at once, without cracks, and on a fast network it fits the lips in a video. After half an hour it still does
+- [ ] "Sound" off: silence here, the shared computer goes on playing. On again, several times in a row: it comes back each time
+- [ ] At the shared computer: take "Hear what this computer plays" away on the visitor's page, give it back, then switch "Share the sound" off in the settings. The visitor's "Sound" goes and comes with it, and picture and control go on
+- [ ] Mute the shared computer: on Ubuntu the visitor still hears it. On Windows nobody has tried it yet, so note what happens, also at a low volume (ADR-021)
+- [ ] Nothing that is said beside the shared computer is ever heard, also with a headset as its output
+- [ ] Plug headphones in and out on both sides, and change the output in the settings of the system: the sound follows
+- [ ] A Windows PC without any output (all disabled in the sound settings): "No sound" with the reason; enable one again: "Sound" is back
+- [ ] The keys louder, quieter and mute act on the computer whose keys they are, also on Windows and with a keyboard that has them as extra buttons
+- [ ] The volume mixer of Windows and the sound settings of Ubuntu show CrossDesk with a name that a person understands. A call on Windows does not make the other computer quieter
+- [ ] Windows, with two users: connect to the first one and hear a video there. Then "Switch user", and play something as the second one: the visitor hears nothing of it. Back to the first user: the sound is back
+- [ ] Windows: the sound during a UAC question, on the lock screen, and with a player that takes the sound card for itself (exclusive mode): it may stop, but it comes back by itself
+- [ ] A very slow network (weak Wi-Fi at the edge of its range): the picture goes on, and "No sound" says that the network is too slow
+- [ ] Two computers that show each other: one hears, the other says why it does not
+- [ ] A device that was let in without asking before 1.5.0, and an old password: no "Sound" until it is allowed again
 
 **Windows 10 and 11**
 - [ ] The title bar: Close is red under the mouse. The button beside it shows two windows and says "Restore" while the window is maximised: with the button, a double click on the bar, Win+Up, and dragging the window to the top edge. The same in a session window

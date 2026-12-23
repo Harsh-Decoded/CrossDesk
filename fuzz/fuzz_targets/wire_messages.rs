@@ -2,8 +2,11 @@
 //! conversion into domain types. Must never panic or allocate beyond the stream limit.
 #![no_main]
 
-use cdrp_protocol::convert::{frame_from_wire, input_from_wire, monitor_from_wire};
+use cdrp_protocol::convert::{
+    frame_from_wire, input_from_wire, monitor_from_wire, sound_from_wire, sound_problem_from_wire,
+};
 use cdrp_protocol::pb;
+use cdrp_protocol::pb::control_message::Body;
 use cdrp_protocol::StreamKind;
 use cdrp_protocol::framing::decode_frame;
 use libfuzzer_sys::fuzz_target;
@@ -18,12 +21,19 @@ fuzz_target!(|data: &[u8]| {
     let max = kind.max_message_bytes();
     match kind {
         StreamKind::Control => {
-            if let Ok((message, _)) = decode_frame::<pb::ControlMessage>(rest, max)
-                && let Some(pb::control_message::Body::SessionStarted(started)) = message.body
-            {
-                started.monitors.into_iter().for_each(|monitor| {
-                    monitor_from_wire(monitor);
-                });
+            let Ok((message, _)) = decode_frame::<pb::ControlMessage>(rest, max) else {
+                return;
+            };
+            match message.body {
+                Some(Body::SessionStarted(started)) => {
+                    started.monitors.into_iter().for_each(|monitor| {
+                        monitor_from_wire(monitor);
+                    });
+                }
+                Some(Body::SoundStatus(status)) => {
+                    sound_problem_from_wire(&status);
+                }
+                _ => {}
             }
         }
         StreamKind::Input => {
@@ -34,6 +44,11 @@ fuzz_target!(|data: &[u8]| {
         StreamKind::Video => {
             if let Ok((frame, _)) = decode_frame::<pb::VideoFrame>(rest, max) {
                 frame_from_wire(frame);
+            }
+        }
+        StreamKind::Sound => {
+            if let Ok((packet, _)) = decode_frame::<pb::SoundPacket>(rest, max) {
+                let _ = sound_from_wire(&packet);
             }
         }
         StreamKind::File => {

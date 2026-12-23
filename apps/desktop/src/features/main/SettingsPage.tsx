@@ -55,6 +55,15 @@ export function SettingsPage({ overview, renew }: PageProps) {
       </Section>
       <Section title="Sharing">
         <Group>
+          {look.canBeSeen && (
+            <Switch
+              title="Share the sound"
+              hint={words.soundHint}
+              problem={saving.problemOf("shareSound")}
+              on={saving.valueOf("shareSound", settings.shareSound)}
+              onChange={(value) => void saving.save({ kind: "shareSound", value })}
+            />
+          )}
           <Switch
             title={words.mayClipboard}
             hint="Text copied on one device can be pasted on the other"

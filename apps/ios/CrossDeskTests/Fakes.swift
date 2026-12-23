@@ -25,7 +25,7 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
     }
 
     override func overview(addresses: [String]) -> Overview {
-        let nobody = Rights(control: false, clipboard: false, files: false)
+        let nobody = Rights(hear: false, control: false, clipboard: false, files: false)
         return Overview(
             here: ThisDevice(id: "AAAA-BBBB-CCCC", name: "iPhone", platform: "ios", about: "", addresses: []),
             access: AccessState(
@@ -35,7 +35,7 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
             ask: nil, people: People(persons: [], title: "", summary: ""), devices: devices, files: [],
             activity: ActivityLog(rows: [], recent: [], days: [], caption: "", total: ""),
             settings: SettingsState(
-                shareClipboard: true, shareFiles: true, downloadFolder: "", port: 0, theme: theme,
+                shareClipboard: true, shareFiles: true, shareSound: false, downloadFolder: "", port: 0, theme: theme,
                 startAtSignIn: false
             )
         )

@@ -103,9 +103,12 @@ export interface Words {
   logFilters: Choice<LogFilter>[];
   qualities: Choice<Quality>[];
   themes: Choice<Theme>[];
+  mayHear: string;
   mayControl: string;
   mayClipboard: string;
   mayFiles: string;
+  /** Below "Share the sound" in the settings. */
+  soundHint: string;
   firstStart: string;
   noNetwork: string;
   notSaved: string;
@@ -135,6 +138,8 @@ export interface Notice {
 
 /** What a connected person may do. Seeing the screen is always part of it. */
 export interface Rights {
+  /** Hear what the device plays. Never its microphone. */
+  hear: boolean;
   control: boolean;
   clipboard: boolean;
   files: boolean;
@@ -161,6 +166,8 @@ export interface Ask {
   code: string;
   codeHint: string;
   rights: Rights;
+  /** Its app can play the sound, and this device shares its own. Only then is hearing offered. */
+  canHear: boolean;
 }
 
 export interface Person {
@@ -173,6 +180,8 @@ export interface Person {
   address: string;
   how: string;
   rights: Rights;
+  /** Its app can play the sound of this device. Older ones cannot. */
+  canHear: boolean;
   /** It really can use the mouse and keyboard here now, not only was allowed to. */
   controls: boolean;
   endLabel: string;
@@ -241,6 +250,7 @@ export interface Activity {
 }
 
 export interface SettingsState {
+  shareSound: boolean;
   shareClipboard: boolean;
   shareFiles: boolean;
   downloadFolder: string;
@@ -279,6 +289,7 @@ export interface Overview {
 /** One setting and its new value. */
 export type Change =
   | { kind: "deviceName"; value: string }
+  | { kind: "shareSound"; value: boolean }
   | { kind: "shareClipboard"; value: boolean }
   | { kind: "shareFiles"; value: boolean }
   | { kind: "downloadFolder"; value: string }
@@ -366,6 +377,8 @@ export type SessionNews =
   | { kind: "waiting"; value: Note }
   | { kind: "rights"; value: Rights }
   | { kind: "clipboardReceived" }
+  /** Why nothing is heard, although the sound is on. Nothing if it can be heard. */
+  | { kind: "noSound"; value: string | null }
   | { kind: "ended"; value: Note };
 
 export type MouseButtonName = "left" | "right" | "middle" | "back" | "forward";

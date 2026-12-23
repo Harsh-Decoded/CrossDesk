@@ -34,10 +34,11 @@ impl Notice {
 
     /// On a computer, when someone connects.
     pub(crate) fn connected(person: &Person) -> Self {
-        let text = if person.controls {
-            "It can use the mouse and keyboard."
-        } else {
-            "It can only watch."
+        let text = match (person.controls, person.rights.hear) {
+            (true, true) => "It can use the mouse and keyboard, and hear this computer.",
+            (true, false) => "It can use the mouse and keyboard.",
+            (false, true) => "It can watch and hear.",
+            (false, false) => "It can only watch.",
         };
         Self::new(format!("{} is connected", person.name), text)
     }
@@ -83,10 +84,11 @@ impl Notice {
                 "Turn off",
             ),
             [person] => {
-                let text = if person.controls {
-                    "It can tap and type."
-                } else {
-                    "It can only watch."
+                let text = match (person.controls, person.rights.hear) {
+                    (true, true) => "It can tap, type and hear.",
+                    (true, false) => "It can tap and type.",
+                    (false, true) => "It can watch and hear.",
+                    (false, false) => "It can only watch.",
                 };
                 (
                     Self::new(format!("{} is connected", person.name), text),
@@ -236,7 +238,7 @@ impl TrayMenu {
 mod tests {
     use super::*;
     use crate::people::tests::{people, session};
-    use cdrp_domain::PermissionSet;
+    use cdrp_domain::{Permission, PermissionSet};
 
     fn brand() -> Brand {
         Brand::named("Oakfen Health")
@@ -271,7 +273,7 @@ mod tests {
             lasting(1, 0),
             is(
                 "Ana's laptop is connected",
-                "It can tap and type.",
+                "It can tap, type and hear.",
                 "End session"
             )
         );
@@ -307,8 +309,21 @@ mod tests {
     #[test]
     fn a_computer_says_what_the_new_person_can_do() {
         let text = |people: People| Notice::connected(&people.persons[0]).text;
-        assert_eq!(text(crowd(1, 0)), "It can use the mouse and keyboard.");
+        assert_eq!(
+            text(crowd(1, 0)),
+            "It can use the mouse and keyboard, and hear this computer."
+        );
         assert_eq!(text(crowd(0, 1)), "It can only watch.");
+        let one = |permissions| people(&[session("Studio", permissions)]);
+        let see = PermissionSet::view_only();
+        assert_eq!(
+            text(one(see.with(Permission::Sound))),
+            "It can watch and hear."
+        );
+        assert_eq!(
+            text(one(see.with(Permission::ControlInput))),
+            "It can use the mouse and keyboard."
+        );
     }
 
     #[test]

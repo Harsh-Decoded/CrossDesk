@@ -83,6 +83,7 @@ export function AccessRows({ overview, onOpen, renew }: PageProps) {
         <PasswordDialog
           access={passwordFor}
           now={access}
+          canHear={overview.settings.shareSound}
           onClose={() => setPasswordFor(null)}
           onSaved={async () => {
             await renew().catch(() => undefined);

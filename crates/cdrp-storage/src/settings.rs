@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cdrp_application::host::HostPolicy;
 use cdrp_application::ports::StorageError;
-use cdrp_domain::{DeviceName, PermissionSet};
+use cdrp_domain::{DeviceName, Permission, PermissionSet, Platform};
 use cdrp_presentation::{Access, AccessSettings, Theme};
 use cdrp_protocol::DEFAULT_PORT;
 use cdrp_security::PasswordVerifier;
@@ -25,6 +25,8 @@ pub struct AppSettings {
     pub unattended_permissions: PermissionSet,
     pub clipboard_enabled: bool,
     pub file_transfer_enabled: bool,
+    /// Others can be allowed to hear what this device plays.
+    pub sound_enabled: bool,
     pub download_folder: Option<PathBuf>,
     pub launch_at_startup: bool,
     /// Windows: people with the password, and trusted devices, may also connect while
@@ -49,6 +51,8 @@ impl Default for AppSettings {
             unattended_permissions: PermissionSet::usual(),
             clipboard_enabled: true,
             file_transfer_enabled: true,
+            // Android asks the person first, when they switch it on.
+            sound_enabled: Platform::current() != Platform::Android,
             download_folder: None,
             launch_at_startup: false,
             sign_in_access: false,
@@ -100,6 +104,7 @@ impl AppSettings {
         policy.unattended_permissions = self.unattended_permissions;
         policy.clipboard_enabled = self.clipboard_enabled;
         policy.file_transfer_enabled = self.file_transfer_enabled;
+        policy.sound_enabled = self.sound_enabled;
         policy
     }
 }
@@ -119,7 +124,22 @@ impl SettingsStore {
         // Before 1.4.0 nobody noted the copies, and there did not have to be a password.
         settings.sign_in_copies |= settings.sign_in_access;
         settings.sign_in_access &= settings.unattended_password.is_some();
+        // Who knows an old password was never allowed to hear. Without one nobody is meant yet, so
+        // a first password is offered with the same ticks as in a new app.
+        if settings.unattended_password.is_none() && self.is_from_before_sound()? {
+            let rights = settings.unattended_permissions;
+            settings.unattended_permissions = rights.with(Permission::Sound);
+        }
         Ok(settings)
+    }
+
+    fn is_from_before_sound(&self) -> Result<bool, StorageError> {
+        #[derive(Deserialize)]
+        struct Sound {
+            sound_enabled: Option<bool>,
+        }
+        let file: Option<Sound> = read_json(&self.path)?;
+        Ok(file.is_some_and(|sound| sound.sound_enabled.is_none()))
     }
 
     pub fn save(&self, settings: &AppSettings) -> Result<(), StorageError> {
@@ -188,6 +208,45 @@ mod tests {
         store.save(&settings).unwrap();
         let loaded = store.load().unwrap();
         assert!(loaded.sign_in_access && loaded.sign_in_copies);
+    }
+
+    /// What 1.4.0 writes when everything is ticked.
+    fn settings_from_before_sound(password: &str) -> AppSettings {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let file =
+            format!(r#"{{"unattended_permissions": 15, "unattended_password": {password}}}"#);
+        std::fs::write(&path, file).unwrap();
+        SettingsStore::new(path).load().unwrap()
+    }
+
+    #[test]
+    fn a_password_from_before_sound_does_not_let_anyone_hear() {
+        let password = PasswordVerifier::create("long enough pw").unwrap();
+        let password = serde_json::to_string(&password).unwrap();
+        let settings = settings_from_before_sound(&password);
+        assert!(settings.unattended_password.is_some());
+        assert!(settings.sound_enabled);
+        assert!(!settings.unattended_permissions.allows(Permission::Sound));
+    }
+
+    #[test]
+    fn a_first_password_after_an_update_offers_to_hear() {
+        let settings = settings_from_before_sound("null");
+        assert!(settings.unattended_permissions.allows(Permission::Sound));
+    }
+
+    #[test]
+    fn hearing_that_was_not_ticked_stays_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path().join("settings.json"));
+        let rights = PermissionSet::usual().without(Permission::Sound);
+        let settings = AppSettings {
+            unattended_permissions: rights,
+            ..AppSettings::default()
+        };
+        store.save(&settings).unwrap();
+        assert_eq!(store.load().unwrap().unattended_permissions, rights);
     }
 
     #[test]

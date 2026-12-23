@@ -30,6 +30,8 @@ pub enum SessionNews {
     Rights(Rights),
     /// Text came from the clipboard of the other device.
     ClipboardReceived,
+    /// Why nothing of the other device is heard, although it is on. Nothing if it can be heard.
+    NoSound(Option<String>),
     Ended(Note),
 }
 
@@ -322,6 +324,10 @@ impl ViewerObserver for Reporter {
                 SessionNews::Rights(permissions.into())
             }
             ViewerEvent::ClipboardReceived => SessionNews::ClipboardReceived,
+            ViewerEvent::SoundChanged { problem } => {
+                let why = problem.map(|it| self.presenter.no_sound(it, &self.device()));
+                SessionNews::NoSound(why)
+            }
             ViewerEvent::Disconnected { reason } => SessionNews::Ended(self.end(reason)),
         };
         if !self.cancel.is_cancelled() {
