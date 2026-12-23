@@ -829,6 +829,8 @@ button[aria-disabled="true"] {
   max-width: 440px;
   max-height: calc(100% - 48px);
   padding: 0;
+  /* The height of .dialog__buttons, so that the keyboard never goes to something behind them. */
+  scroll-padding-bottom: 64px;
   border: 0;
   border-radius: var(--outer);
   background: var(--sheet);
