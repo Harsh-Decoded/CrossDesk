@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
 use cdrp_application::viewer::ViewerSession;
-use cdrp_presentation::{Access, FileRow, NoteKind, Rights};
+use cdrp_presentation::{Access, FileAction, FileRow, NoteKind, Rights};
 use support::{ALL_RIGHTS, Device, PASSWORD, Screen, eventually, free_port};
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
@@ -132,6 +132,55 @@ fn why(failure: ConnectFailure) -> NoteKind {
         ConnectFailure::Note(note) => note.kind,
         ConnectFailure::Cancelled => panic!("cancelled"),
     }
+}
+
+// ---------------------------------------------------------------- a session ends during a file
+
+async fn a_session_ends_during_a_file(way: Way) {
+    let visit = Visit::start().await;
+    let sending = visit.send_a_film(way).await;
+
+    visit.desk.app.end_person(&visit.person()).unwrap();
+    end_of(&visit.screen).await;
+    let _ = sending.await.unwrap();
+
+    visit.no_half_file_stays().await;
+    for device in [&visit.desk, &visit.laptop] {
+        assert_eq!(device.overview().files, [], "the line came back");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_ends_while_a_file_comes_in_leaves_nothing_behind() {
+    a_session_ends_during_a_file(Way::ToTheDesk).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_ends_while_a_file_goes_out_leaves_nothing_behind() {
+    a_session_ends_during_a_file(Way::FromTheDesk).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_finished_keeps_its_line_until_the_session_ends() {
+    let visit = Visit::start().await;
+    let plan = visit.laptop.folder.path().join("floor-plan.pdf");
+    std::fs::write(&plan, b"not really a plan").unwrap();
+    send_file(&visit.session, &plan).await.unwrap();
+
+    let shown = |device: &Device, action| {
+        let files = device.overview().files;
+        files.iter().any(|file| file.action == action)
+    };
+    eventually(|| shown(&visit.desk, FileAction::Show)).await;
+    assert!(shown(&visit.laptop, FileAction::Close));
+
+    visit.session.disconnect();
+    for device in [&visit.desk, &visit.laptop] {
+        eventually(|| device.overview().files.is_empty()).await;
+    }
+    // Too late: that session is over.
+    send_file(&visit.session, &plan).await.unwrap();
+    assert_eq!(visit.laptop.overview().files, []);
 }
 
 // ---------------------------------------------------------------- a right is taken away

@@ -266,6 +266,7 @@ impl ViewerObserver for Reporter {
                     *device = host.name.to_string();
                     *started = Some((session_id, Instant::now()));
                 }
+                self.files.session_started(session_id);
                 return;
             }
             ViewerEvent::Transfer(update) => return self.files.update(&update, Side::Viewer),

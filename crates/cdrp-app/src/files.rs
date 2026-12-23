@@ -1,5 +1,6 @@
 //! Files on their way in the sessions that are running, in both directions.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -18,8 +19,16 @@ use crate::{App, AppListener};
 pub(crate) struct Files {
     presenter: Arc<Presenter>,
     listener: Arc<dyn AppListener>,
+    lines: Mutex<Lines>,
+}
+
+/// One line per file.
+#[derive(Default)]
+struct Lines {
     /// The oldest first.
-    rows: Mutex<Vec<FileRow>>,
+    rows: Vec<FileRow>,
+    /// Only their files have a line. The last news of a file can come after its session ended.
+    running: HashSet<SessionId>,
 }
 
 impl Files {
@@ -27,36 +36,56 @@ impl Files {
         Self {
             presenter,
             listener,
-            rows: Mutex::default(),
+            lines: Mutex::default(),
+        }
+    }
+
+    pub fn session_started(&self, session: SessionId) {
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.running.insert(session);
         }
     }
 
     pub fn update(&self, update: &TransferUpdate, side: Side) {
         let row = self.presenter.file(update, side);
-        if let Ok(mut rows) = self.rows.lock() {
-            match rows.iter_mut().find(|known| known.id == row.id) {
-                Some(known) => *known = row.clone(),
-                None => rows.push(row.clone()),
-            }
+        if self.show(update.session_id, &row) {
+            self.listener.file(&row);
         }
-        self.listener.file(&row);
+    }
+
+    /// Returns whether the file has a line now.
+    fn show(&self, session: SessionId, row: &FileRow) -> bool {
+        let Ok(mut lines) = self.lines.lock() else {
+            return false;
+        };
+        if !lines.running.contains(&session) {
+            return false;
+        }
+        match lines.rows.iter_mut().find(|known| known.id == row.id) {
+            Some(known) => *known = row.clone(),
+            None => lines.rows.push(row.clone()),
+        }
+        true
     }
 
     pub fn list(&self) -> Vec<FileRow> {
-        self.rows
+        self.lines
             .lock()
-            .map(|rows| rows.clone())
+            .map(|lines| lines.rows.clone())
             .unwrap_or_default()
     }
 
     pub fn forget_session(&self, session: SessionId) {
-        let session = session.to_string();
-        self.keep_only(|row| row.session_id != session);
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.running.remove(&session);
+            let session = session.to_string();
+            lines.rows.retain(|row| row.session_id != session);
+        }
     }
 
-    fn keep_only(&self, wanted: impl Fn(&FileRow) -> bool) {
-        if let Ok(mut rows) = self.rows.lock() {
-            rows.retain(wanted);
+    fn close(&self, file_id: &str) {
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.rows.retain(|row| row.id != file_id);
         }
     }
 }
@@ -64,7 +93,7 @@ impl Files {
 impl App {
     /// Takes the line of a file that is no longer on its way off the screen.
     pub fn close_file(&self, file_id: &str) {
-        self.files.keep_only(|row| row.id != file_id);
+        self.files.close(file_id);
         self.listener.changed();
     }
 

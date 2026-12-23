@@ -372,6 +372,7 @@ impl HostObserver for Visitors {
         match event {
             HostEvent::Transfer(update) => return self.files.update(&update, Side::Host),
             HostEvent::SessionStarted(session) => {
+                self.files.session_started(session.session_id);
                 let person = self.presenter.person(&session);
                 let notice = self.presenter.connected_notice(&person);
                 self.screen.connected(&person, &notice);
