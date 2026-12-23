@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useBackend } from "../../api";
 import type { Access } from "../../api/types";
@@ -22,6 +22,8 @@ export function AccessRows({ overview, onOpen, renew }: PageProps) {
   const [passwordFor, setPasswordFor] = useState<Access | null>(null);
   /** What was just picked, until the core says the same. */
   const [picked, setPicked] = useState<Access | null>(null);
+  /** The last pick, while the core is busy with it or with the one before. */
+  const lastPick = useRef<Access | null>(null);
   const { problem, run } = useAction();
 
   const choice = picked ?? access.choice;
@@ -34,8 +36,21 @@ export function AccessRows({ overview, onOpen, renew }: PageProps) {
       return;
     }
     setPicked(next);
-    await run(() => backend.setAccess(next), next);
+    const isSaving = lastPick.current !== null;
+    lastPick.current = next;
+    if (!isSaving) await saveLastPick();
+  };
+
+  /** One after the other: the core promises no order to those who ask at the same time. */
+  const saveLastPick = async () => {
+    let saved: Access | null = null;
+    while (lastPick.current !== null && lastPick.current !== saved) {
+      const next: Access = lastPick.current;
+      await run(() => backend.setAccess(next));
+      saved = next;
+    }
     await renew().catch(() => undefined);
+    lastPick.current = null;
     setPicked(null);
   };
 

@@ -327,6 +327,21 @@ describe("who can connect", () => {
     expect(choice()).toHaveValue("nobody");
   });
 
+  it.each([
+    { picks: ["nobody", "ask", "nobody"], saved: [["nobody"]] },
+    { picks: ["nobody", "ask"], saved: [["nobody"], ["ask"]] },
+  ])("the last of $picks counts while the first is still saved", async ({ picks, saved }) => {
+    const { backend, user } = await open();
+    let firstIsSaved = () => {};
+    const saving = new Promise<void>((resolve) => (firstIsSaved = resolve));
+    backend.setAccess.mockImplementationOnce(() => saving);
+    for (const pick of picks) await user.selectOptions(choice(), pick);
+    expect(choice()).toHaveValue(picks.at(-1));
+    expect(backend.setAccess).toHaveBeenCalledOnce();
+    await act(async () => firstIsSaved());
+    expect(backend.setAccess.mock.calls).toEqual(saved);
+  });
+
   it("asks for a password first, and changes nothing when that is cancelled", async () => {
     const { backend, user } = await open();
     await user.selectOptions(choice(), "onlyPassword");
