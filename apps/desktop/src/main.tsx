@@ -12,6 +12,7 @@ import { StartProblem } from "./features/StartProblem";
 import { StartContext } from "./look";
 import { PageLook } from "./look/applyLook";
 import { loadFonts } from "./look/loadFonts";
+import { takeOverOldTheme } from "./look/oldTheme";
 
 const HEARTBEAT_MS = 1000;
 
@@ -35,7 +36,7 @@ async function run() {
 
   const start = await backend.getStart();
   const look = new PageLook(start.look);
-  look.apply(start.theme);
+  look.apply(await takeOverOldTheme(backend, start));
   void backend.onThemeChanged((theme) => look.apply(theme));
   void loadFonts(backend, start.fonts);
   if (!isSessionWindow()) void currentWindow().setTitle(start.look.company);
