@@ -2,6 +2,7 @@ import { useEffect } from "react";
 
 import { currentWindow } from "../../api/appWindow";
 import { WindowButtons } from "../../components/WindowButtons";
+import { useTitleFocus } from "../../lib/useTitleFocus";
 import { useStart } from "../../look";
 import { LiveSession } from "./LiveSession";
 import { NotePage } from "./NotePage";
@@ -12,6 +13,7 @@ import { useSession } from "./useSession";
 export function SessionWindow() {
   const { look } = useStart();
   const session = useSession();
+  useTitleFocus();
   const { target, view, passwordField, files, closeFile, showPictures, disconnect } = session;
   // A typed address turns into a device with a name once it has answered.
   const device = view?.kind === "live" ? view.session : target;

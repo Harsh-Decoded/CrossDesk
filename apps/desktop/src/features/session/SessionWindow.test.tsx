@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSampleCore, sampleNote, type SampleOptions } from "../../api/sampleBackend";
@@ -53,6 +53,30 @@ describe("connecting", () => {
     const { user } = await open({ note: "wrongPassword" });
     await user.type(screen.getByLabelText("Password of Front desk PC"), "wrong{Enter}");
     expect(screen.getByLabelText("Password of Front desk PC")).toHaveValue("");
+  });
+
+  it.each(["needsPassword", "wrongPassword"])(
+    "the password can be typed at once when only that helps (%s)",
+    async (note) => {
+      const { user } = await open({ note });
+      const field = () => screen.getByLabelText("Password of Front desk PC");
+      expect(field()).toHaveFocus();
+      await user.keyboard("wrong{Enter}");
+      expect(field()).toHaveFocus();
+      expect(field()).toHaveValue("");
+    },
+  );
+
+  it.each(["waiting", "noAnswer"])("nobody is led to the password otherwise (%s)", async (note) => {
+    await open({ note });
+    expect(screen.getByLabelText("Password of Front desk PC")).not.toHaveFocus();
+  });
+
+  it("a new message has the focus when the button that led to it is gone", async () => {
+    const { backend, user } = await open({ note: "noAnswer" });
+    backend.connect.mockImplementationOnce(() => new Promise(() => undefined));
+    await user.click(button("Ask again"));
+    await waitFor(() => expect(heading("Connecting to Front desk PC")).toHaveFocus());
   });
 
   it("asks again", async () => {
@@ -441,6 +465,7 @@ describe("during a session", () => {
   it("says that it ended, and connects again", async () => {
     const { backend, tell, user } = await open();
     await tell({ kind: "ended", value: sampleNote("lost") });
+    expect(heading(sampleNote("lost").title)).toHaveFocus();
     const note = sampleNote("lost");
     expect(heading(note.title)).toBeVisible();
     await user.click(button(note.again ?? "no such button"));

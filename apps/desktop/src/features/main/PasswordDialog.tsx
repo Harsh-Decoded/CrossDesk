@@ -65,7 +65,7 @@ export function PasswordDialog({ access, now, onClose, onSaved }: PasswordDialog
           <Button width={BUTTON_WIDTH} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" kind="main" width={BUTTON_WIDTH} disabled={isSaving}>
+          <Button type="submit" kind="main" width={BUTTON_WIDTH} isBusy={isSaving}>
             Save password
           </Button>
         </>

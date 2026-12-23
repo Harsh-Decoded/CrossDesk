@@ -395,7 +395,48 @@ describe("who can connect", () => {
   });
 });
 
-describe("pages", () => {
+describe("pages and the keyboard", () => {
+  it.each([
+    { press: "Show", from: "self", title: "Let in without asking" },
+    { press: "All activity", from: "self", title: "Activity" },
+  ])("“$press” leads to the title of the page", async ({ press, title }) => {
+    const { user } = await open();
+    await user.click(button(press));
+    await waitFor(() => expect(heading(title)).toHaveFocus());
+    await user.click(button("Back to this computer"));
+    await waitFor(() => expect(heading("Studio workstation")).toHaveFocus());
+  });
+
+  it("the end of a session leads to the title too", async () => {
+    const { user } = await open({ overview: "one" });
+    await user.click(list().getByTitle("Ana’s laptop"));
+    await user.click(button("End session"));
+    await waitFor(() => expect(heading("Ana’s laptop")).toHaveFocus());
+  });
+
+  it("a click in the list leaves it there", async () => {
+    const { user } = await open();
+    await user.click(list().getByTitle("Warehouse till"));
+    expect(list().getByRole("button", { name: /Warehouse till/ })).toHaveFocus();
+  });
+
+  it("“Check now” keeps it while the update server is asked", async () => {
+    const { backend, user } = await open();
+    await user.click(button("Settings"));
+    let answer: () => void = () => undefined;
+    backend.checkForUpdate.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    await user.click(button("Check now"));
+    // In a browser a disabled button would lose it.
+    expect(button("Checking…")).toBeEnabled();
+    expect(button("Checking…")).toHaveAttribute("aria-disabled", "true");
+    await user.click(button("Checking…"));
+    expect(backend.checkForUpdate).toHaveBeenCalledOnce();
+    await act(async () => answer());
+    expect(button("Check now")).toHaveFocus();
+  });
+
   it("each page starts at its top", async () => {
     const { user } = await open();
     await user.click(button("Settings"));

@@ -34,11 +34,7 @@ export function UpdateRow({ update, renew }: UpdateRowProps) {
         hint="Its signature is checked before it is installed"
         problem={problem}
       >
-        <Button
-          kind="main"
-          disabled={isBusy}
-          onClick={() => void act(() => backend.installUpdate())}
-        >
+        <Button kind="main" isBusy={isBusy} onClick={() => void act(() => backend.installUpdate())}>
           {isBusy ? "Installing…" : "Install and restart"}
         </Button>
       </Row>
@@ -51,7 +47,7 @@ export function UpdateRow({ update, renew }: UpdateRowProps) {
       hint="Only updates with a valid signature are installed"
       problem={problem}
     >
-      <Button disabled={isBusy} onClick={() => void act(() => backend.checkForUpdate())}>
+      <Button isBusy={isBusy} onClick={() => void act(() => backend.checkForUpdate())}>
         {isBusy ? "Checking…" : "Check now"}
       </Button>
     </Row>

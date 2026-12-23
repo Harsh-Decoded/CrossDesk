@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type RefObject } from "react";
+import { useLayoutEffect, useState, type FormEvent, type RefObject } from "react";
 
 import { currentWindow } from "../../api/appWindow";
 import type { Note, SessionTarget } from "../../api/types";
@@ -19,6 +19,11 @@ interface NotePageProps {
 export function NotePage({ target, note, passwordField, onConnect }: NotePageProps) {
   const [isForgetting, setIsForgetting] = useState(false);
   const close = () => void currentWindow().close();
+  // Then there is nothing else to do than to type it.
+  const needsOnlyPassword = note.password !== null && !note.again && !note.code;
+  useLayoutEffect(() => {
+    if (needsOnlyPassword) passwordField.current?.focus();
+  }, [needsOnlyPassword, passwordField]);
 
   return (
     <main className="note-page">
@@ -29,7 +34,10 @@ export function NotePage({ target, note, passwordField, onConnect }: NotePagePro
           size={64}
         />
         <div>
-          <h2 className="title">{note.title}</h2>
+          {/* It takes the keyboard only from code, see `useTitleFocus`. */}
+          <h2 className="title" tabIndex={-1}>
+            {note.title}
+          </h2>
           <p className="note__text">{note.text}</p>
         </div>
         {note.busy && <progress className="note__busy" aria-label="Connecting" />}

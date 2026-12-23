@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Overview } from "../../api/types";
 import { Company } from "../../components/Company";
 import { WindowButtons } from "../../components/WindowButtons";
+import { useTitleFocus } from "../../lib/useTitleFocus";
 import { useStart } from "../../look";
 import { ActivityPage } from "./ActivityPage";
 import { AskDialog } from "./AskDialog";
@@ -23,6 +24,7 @@ export function MainWindow() {
   const [place, setPlace] = useState<Place>({ page: "self" });
   const [search, setSearch] = useState(NO_SEARCH);
   const shown = overview && shownPage(place, overview, look);
+  useTitleFocus();
 
   return (
     <div className="window">
