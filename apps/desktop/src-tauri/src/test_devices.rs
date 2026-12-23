@@ -44,7 +44,7 @@ impl Device {
             )),
             clipboard: None,
             sign_in_service: None,
-        device_name: Some(name.to_owned()),
+            device_name: Some(name.to_owned()),
             listener: Arc::new(Nobody),
             runtime,
         })
