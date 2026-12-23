@@ -6,6 +6,7 @@
 
 mod address;
 mod connection;
+mod handshakes;
 mod tls;
 
 use std::net::{Ipv6Addr, SocketAddr, UdpSocket};
@@ -17,9 +18,12 @@ use cdrp_application::ports::{Dialer, Listener, PeerConnection, TransportError};
 use cdrp_security::DeviceIdentity;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use socket2::{Domain, Protocol, Socket, Type};
+use tokio::sync::Mutex;
 
 pub use address::resolve_address;
 pub use connection::QuicConnection;
+
+use crate::handshakes::Handshakes;
 
 const SERVER_NAME: &str = "crossdesk.device";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -68,19 +72,27 @@ fn endpoint_on_all_interfaces(
 #[derive(Debug)]
 pub struct QuicListener {
     endpoint: quinn::Endpoint,
+    handshakes: Mutex<Handshakes>,
 }
 
 impl QuicListener {
     /// Binds to all interfaces, IPv4 and IPv6.
     pub fn bind(identity: &DeviceIdentity, port: u16) -> Result<Self, TransportError> {
         let endpoint = endpoint_on_all_interfaces(Some(server_config(identity)?), port)?;
-        Ok(Self { endpoint })
+        Ok(Self::on(endpoint))
     }
 
     /// Binds to one address only (used by tests).
     pub fn bind_to(identity: &DeviceIdentity, address: SocketAddr) -> Result<Self, TransportError> {
         let endpoint = quinn::Endpoint::server(server_config(identity)?, address).map_err(other)?;
-        Ok(Self { endpoint })
+        Ok(Self::on(endpoint))
+    }
+
+    fn on(endpoint: quinn::Endpoint) -> Self {
+        Self {
+            endpoint,
+            handshakes: Mutex::default(),
+        }
     }
 }
 
@@ -95,13 +107,15 @@ fn server_config(identity: &DeviceIdentity) -> Result<quinn::ServerConfig, Trans
 #[async_trait]
 impl Listener for QuicListener {
     async fn accept(&self) -> Option<Result<Arc<dyn PeerConnection>, TransportError>> {
-        let incoming = self.endpoint.accept().await?;
-        let result = match incoming.await {
-            Ok(connection) => QuicConnection::new(connection)
-                .map(|connection| Arc::new(connection) as Arc<dyn PeerConnection>),
-            Err(error) => Err(TransportError::Connect(error.to_string())),
-        };
-        Some(result)
+        let mut handshakes = self.handshakes.lock().await;
+        loop {
+            tokio::select! {
+                Some(finished) = handshakes.next() => {
+                    return Some(finished.map(|connection| Arc::new(connection) as _));
+                }
+                incoming = self.endpoint.accept() => handshakes.start(incoming?),
+            }
+        }
     }
 
     fn local_address(&self) -> Result<SocketAddr, TransportError> {
