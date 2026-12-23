@@ -96,6 +96,7 @@ Run on real machines with the release build.
 - [ ] Android 10 or 11: an app that shows itself over others (a screen dimmer, a chat bubble) lies over "wants to connect": "Allow" does nothing and the question says why; without that app it works. Android 12 or newer: the other app is hidden while the question is open and comes back after it. A small video window (picture in picture) over the question stays, and "Allow" does nothing until it is closed
 - [ ] The question can be answered with TalkBack, and while a notice of Android slides in from above
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
+- [ ] Viewer: "Back" during a session, also as a swipe from the edge of the picture: the app goes to the background and the session is still there after opening it again. With a sheet open, only the sheet closes
 - [ ] Viewer: watch without touching the phone for longer than the time after which its screen goes dark. It stays on while there is a picture, and goes dark as always on every other page
 - [ ] Viewer with a real keyboard: arrows, Home, End, Page up and down, Delete, Ctrl+C, Ctrl+V and Alt+F do on the computer what they say; letters, punctuation and @ arrive once
 - [ ] The same while someone asks to connect to this phone: hold Ctrl when the question opens; on the computer Ctrl is up, and after the answer the real keyboard goes on typing

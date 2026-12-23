@@ -30,6 +30,9 @@ interface PhoneActions {
 
     fun showBars(bars: SystemBars)
 
+    /** The app stays open, but another one is in front. */
+    fun goToBackground()
+
     /** While the question of someone who wants to connect is open, no other app may lie over it. */
     fun protectQuestion(isOpen: Boolean)
 

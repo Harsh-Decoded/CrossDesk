@@ -181,17 +181,21 @@ fun SessionPageOf(
     people: People,
     video: VideoView,
     openSheet: (OpenSheet) -> Unit,
-) = SessionPage(
-    live = live,
-    peopleHere = people.persons.size,
-    actions =
-        SessionActions(
-            onDisconnect = app.sessions::disconnect,
-            onShowPeople = { openSheet(OpenSheet.People) },
-            onMore = { openSheet(OpenSheet.More) },
-        ),
-    video = video,
-)
+) {
+    // A finger that starts at the edge of the picture is "Back" for Android. That must not end the session.
+    OnBack(action = LocalPhone.current::goToBackground)
+    SessionPage(
+        live = live,
+        peopleHere = people.persons.size,
+        actions =
+            SessionActions(
+                onDisconnect = app.sessions::disconnect,
+                onShowPeople = { openSheet(OpenSheet.People) },
+                onMore = { openSheet(OpenSheet.More) },
+            ),
+        video = video,
+    )
+}
 
 fun peopleActions(app: AppModels) =
     PeopleActions(

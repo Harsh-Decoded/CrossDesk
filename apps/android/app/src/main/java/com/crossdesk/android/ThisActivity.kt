@@ -59,6 +59,11 @@ class ThisActivity(
         }
     }
 
+    override fun goToBackground() {
+        // True: also if this activity was not the first one of the task.
+        activity.moveTaskToBack(true)
+    }
+
     override fun showBars(bars: SystemBars) {
         val window = activity.window
         with(WindowCompat.getInsetsController(window, window.decorView)) {
