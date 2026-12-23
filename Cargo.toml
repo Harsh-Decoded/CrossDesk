@@ -18,6 +18,7 @@ cdrp-security = { path = "crates/cdrp-security" }
 cdrp-transport = { path = "crates/cdrp-transport" }
 cdrp-application = { path = "crates/cdrp-application" }
 cdrp-discovery = { path = "crates/cdrp-discovery" }
+cdrp-presentation = { path = "crates/cdrp-presentation" }
 cdrp-storage = { path = "crates/cdrp-storage" }
 cdrp-media = { path = "crates/cdrp-media" }
 cdrp-platform = { path = "crates/cdrp-platform" }

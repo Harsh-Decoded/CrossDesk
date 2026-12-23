@@ -2,17 +2,21 @@
 //!
 //! Sender: `FileOffer` -> (wait `FileOfferReply`) -> `FileMessage::Chunk`* ->
 //! `FileMessage::End { sha256 }` -> (wait `FileResult`).
+//!
+//! Either side can stop. A sender that stops ends its stream early. A receiver that stops sends
+//! its `FileResult` early. Both ways an older version sees a failed transfer.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cdrp_domain::transfer::{SafeFileName, TransferDirection, TransferProgress};
 use cdrp_domain::{SessionId, TransferId};
 use cdrp_protocol::pb::file_message::Body as FileBody;
-use cdrp_protocol::{StreamKind, pb, read_message, write_message};
+use cdrp_protocol::{FrameError, StreamKind, pb, read_message, write_message};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use uuid::Uuid;
+use tokio_util::sync::CancellationToken;
 
 use crate::error::SessionError;
 use crate::ports::{
@@ -24,15 +28,86 @@ const MAX_BYTES: usize = StreamKind::File.max_message_bytes();
 const CHUNK_BYTES: usize = 256 * 1024;
 const REPORT_EVERY_BYTES: u64 = 1024 * 1024;
 const REPLY_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long to look for the reason when the other side no longer takes data.
+const REASON_TIMEOUT: Duration = Duration::from_secs(2);
+/// `FileResult::reason` of a receiver that stopped.
+const STOPPED: &str = "stopped";
 
 pub(crate) type UpdateFn = Arc<dyn Fn(TransferUpdate) + Send + Sync>;
+
+/// Files that are moving right now, so that a person can stop one of them.
+#[derive(Default)]
+pub(crate) struct RunningTransfers {
+    running: Mutex<HashMap<TransferId, CancellationToken>>,
+}
+
+impl RunningTransfers {
+    /// Returns `false` if the transfer is already over.
+    pub(crate) fn stop(&self, id: &TransferId) -> bool {
+        let running = self.running.lock().ok();
+        let token = running.and_then(|running| running.get(id).cloned());
+        token.inspect(CancellationToken::cancel).is_some()
+    }
+
+    fn add(&self, id: TransferId) -> CancellationToken {
+        let token = CancellationToken::new();
+        if let Ok(mut running) = self.running.lock() {
+            running.insert(id, token.clone());
+        }
+        token
+    }
+
+    fn remove(&self, id: &TransferId) {
+        if let Ok(mut running) = self.running.lock() {
+            running.remove(id);
+        }
+    }
+}
 
 /// Who is moving a file and where progress is reported.
 #[derive(Clone)]
 pub(crate) struct TransferContext {
     pub session_id: SessionId,
     pub direction: TransferDirection,
+    pub running: Arc<RunningTransfers>,
     pub on_update: UpdateFn,
+}
+
+/// One transfer in the list of running ones. It leaves the list when this value is dropped, also
+/// when the session ends in the middle.
+struct Running<'a> {
+    list: &'a RunningTransfers,
+    id: TransferId,
+    stop: CancellationToken,
+}
+
+impl<'a> Running<'a> {
+    fn new(list: &'a RunningTransfers) -> Self {
+        let id = TransferId::new();
+        Self {
+            list,
+            id,
+            stop: list.add(id),
+        }
+    }
+
+    /// Does the work until it is done or a person stops it.
+    async fn unless_stopped<T>(
+        &self,
+        work: impl Future<Output = Result<T, SessionError>>,
+    ) -> Result<T, SessionError> {
+        tokio::select! {
+            biased;
+            () = self.stop.cancelled() => Err(SessionError::TransferStopped),
+            result = work => result,
+        }
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.list.remove(&self.id);
+    }
 }
 
 struct Report<'a> {
@@ -43,6 +118,14 @@ struct Report<'a> {
 }
 
 impl Report<'_> {
+    fn send_end(&self, bytes_done: u64, error: &SessionError) {
+        let state = match error {
+            SessionError::TransferStopped => TransferState::Stopped,
+            _ => TransferState::Failed,
+        };
+        self.send(bytes_done, state, Some(error.to_string()));
+    }
+
     fn send(&self, bytes_done: u64, state: TransferState, detail: Option<String>) {
         (self.context.on_update)(TransferUpdate {
             session_id: self.context.session_id,
@@ -62,19 +145,20 @@ pub(crate) async fn send_file(
     mut file: OutgoingFile,
     context: &TransferContext,
 ) -> Result<(), SessionError> {
-    let transfer_id = TransferId::new();
+    let running = Running::new(&context.running);
     let report = Report {
         context,
-        transfer_id,
+        transfer_id: running.id,
         file_name: file.name.clone(),
         bytes_total: file.size,
     };
     report.send(0, TransferState::InProgress, None);
 
-    let result = stream_file(connection, &mut file, transfer_id, &report).await;
+    let sending = stream_file(connection, &mut file, &report);
+    let result = running.unless_stopped(sending).await;
     match &result {
         Ok(()) => report.send(file.size, TransferState::Completed, None),
-        Err(error) => report.send(0, TransferState::Failed, Some(error.to_string())),
+        Err(error) => report.send_end(0, error),
     }
     result
 }
@@ -82,12 +166,11 @@ pub(crate) async fn send_file(
 async fn stream_file(
     connection: &dyn PeerConnection,
     file: &mut OutgoingFile,
-    transfer_id: TransferId,
     report: &Report<'_>,
 ) -> Result<(), SessionError> {
     let (mut send, mut recv) = connection.open_bidirectional(StreamKind::File).await?;
     let offer = pb::FileOffer {
-        transfer_id: transfer_id.as_uuid().as_bytes().to_vec(),
+        transfer_id: report.transfer_id.as_uuid().as_bytes().to_vec(),
         file_name: file.name.clone(),
         size: file.size,
     };
@@ -121,7 +204,9 @@ async fn stream_file(
                 data: chunk.to_vec(),
             })),
         };
-        write_message(&mut send, &message, MAX_BYTES).await?;
+        if let Err(error) = write_message(&mut send, &message, MAX_BYTES).await {
+            return Err(why_refused(&mut recv, error).await);
+        }
         if sent - last_report >= REPORT_EVERY_BYTES {
             last_report = sent;
             report.send(sent, TransferState::InProgress, None);
@@ -140,7 +225,24 @@ async fn stream_file(
     if result.ok && sent == file.size {
         Ok(())
     } else {
-        Err(SessionError::Protocol("receiver rejected the file"))
+        Err(rejection(&result))
+    }
+}
+
+/// The receiver no longer takes data. It may have said why.
+async fn why_refused(recv: &mut ByteReceiver, error: FrameError) -> SessionError {
+    let reason = read_message::<_, pb::FileResult>(recv, MAX_BYTES);
+    match tokio::time::timeout(REASON_TIMEOUT, reason).await {
+        Ok(Ok(Some(result))) => rejection(&result),
+        _ => error.into(),
+    }
+}
+
+fn rejection(result: &pb::FileResult) -> SessionError {
+    if result.reason == STOPPED {
+        SessionError::TransferStopped
+    } else {
+        SessionError::Protocol("receiver rejected the file")
     }
 }
 
@@ -153,10 +255,6 @@ pub(crate) async fn receive_file(
     context: &TransferContext,
 ) -> Result<u64, SessionError> {
     let offer: pb::FileOffer = read_with_timeout(&mut recv, "file offer").await?;
-    let transfer_id = Uuid::from_slice(&offer.transfer_id)
-        .map(TransferId::from_uuid)
-        .unwrap_or_default();
-
     let prepared = prepare_download(&offer, allowed, downloads).await;
     let (name, mut progress, mut target) = match prepared {
         Ok(ready) => ready,
@@ -165,9 +263,11 @@ pub(crate) async fn receive_file(
             return Err(SessionError::NotPermitted);
         }
     };
+    // The sender's ID is not used: two files with the same one could not be told apart.
+    let running = Running::new(&context.running);
     let report = Report {
         context,
-        transfer_id,
+        transfer_id: running.id,
         file_name: name.as_str().to_owned(),
         bytes_total: offer.size,
     };
@@ -178,7 +278,8 @@ pub(crate) async fn receive_file(
     write_message(&mut send, &reply, MAX_BYTES).await?;
     report.send(0, TransferState::InProgress, None);
 
-    let outcome = receive_body(&mut recv, &mut progress, target.as_mut(), &report).await;
+    let receiving = receive_body(&mut recv, &mut progress, target.as_mut(), &report);
+    let outcome = running.unless_stopped(receiving).await;
     let result = match outcome {
         Ok(()) => target.commit().await.map_err(SessionError::from),
         Err(error) => {
@@ -189,11 +290,11 @@ pub(crate) async fn receive_file(
 
     let file_result = pb::FileResult {
         ok: result.is_ok(),
-        reason: result
-            .as_ref()
-            .err()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+        reason: match &result {
+            Ok(_) => String::new(),
+            Err(SessionError::TransferStopped) => STOPPED.to_owned(),
+            Err(error) => error.to_string(),
+        },
     };
     let _ = write_message(&mut send, &file_result, MAX_BYTES).await;
     let _ = send.shutdown().await;
@@ -204,11 +305,7 @@ pub(crate) async fn receive_file(
             Ok(progress.received())
         }
         Err(error) => {
-            report.send(
-                progress.received(),
-                TransferState::Failed,
-                Some(error.to_string()),
-            );
+            report.send_end(progress.received(), &error);
             Err(error)
         }
     }
@@ -246,7 +343,13 @@ async fn receive_body(
     let mut hasher = Sha256::new();
     let mut last_report: u64 = 0;
     loop {
-        let message: pb::FileMessage = read_with_timeout(recv, "file data").await?;
+        let message = match read_with_timeout::<pb::FileMessage>(recv, "file data").await {
+            // The sender ended its stream before the end of the file: someone stopped it there.
+            Err(SessionError::Frame(FrameError::Truncated) | SessionError::StreamEnded) => {
+                return Err(SessionError::TransferStopped);
+            }
+            other => other?,
+        };
         match message.body {
             Some(FileBody::Chunk(chunk)) => {
                 progress
@@ -282,7 +385,7 @@ async fn read_with_timeout<M: prost::Message + Default>(
     match tokio::time::timeout(REPLY_TIMEOUT, read_message::<_, M>(recv, MAX_BYTES)).await {
         Err(_) => Err(SessionError::Timeout(what)),
         Ok(Ok(Some(message))) => Ok(message),
-        Ok(Ok(None)) => Err(SessionError::Protocol("file stream ended early")),
+        Ok(Ok(None)) => Err(SessionError::StreamEnded),
         Ok(Err(error)) => Err(error.into()),
     }
 }

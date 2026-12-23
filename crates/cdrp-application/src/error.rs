@@ -20,6 +20,10 @@ pub enum SessionError {
     Timeout(&'static str),
     #[error("session closed: {0:?}")]
     Closed(CloseReason),
+    #[error("the stream ended early")]
+    StreamEnded,
+    #[error("the file transfer was stopped")]
+    TransferStopped,
     #[error("not permitted in this session")]
     NotPermitted,
     #[error("no such session")]

@@ -1,0 +1,369 @@
+//! Words that several screens share, so that one thing is said in one way everywhere.
+
+use cdrp_domain::{Permission, PermissionSet, Platform};
+use serde::Serialize;
+
+use crate::brand::Brand;
+
+pub const MIN_PASSWORD_CHARS: usize = 8;
+
+/// "Windows", "Linux", "Android" or "iPhone".
+pub const fn system_name(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Windows => "Windows",
+        Platform::Linux => "Linux",
+        Platform::Android => "Android",
+        Platform::Ios => "iPhone",
+        Platform::Unknown => "Unknown system",
+    }
+}
+
+/// "computer" or "phone", as in "This computer".
+pub(crate) const fn kind_of(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Android | Platform::Ios => "phone",
+        _ => "computer",
+    }
+}
+
+// ---------------------------------------------------------------- who can connect
+
+/// "Who can connect": one choice, made of three settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Access {
+    /// Anyone the person at this device allows.
+    Ask,
+    /// The same, or with the password.
+    AskOrPassword,
+    OnlyPassword,
+    Nobody,
+}
+
+/// The three settings behind [`Access`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AccessSettings {
+    /// Others can reach this device at all.
+    pub hosting: bool,
+    pub may_ask: bool,
+    pub password_set: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessChoice {
+    pub access: Access,
+    pub label: String,
+    /// For a narrow row on a phone.
+    pub short_label: String,
+    /// What it means, in one line.
+    pub meaning: String,
+    /// What it is good for, below the choice.
+    pub detail: String,
+}
+
+impl Access {
+    pub const ALL: [Self; 4] = [
+        Self::Ask,
+        Self::AskOrPassword,
+        Self::OnlyPassword,
+        Self::Nobody,
+    ];
+
+    /// Old settings can say that nobody may ask although no password is set. That is shown as
+    /// "Only with a password".
+    pub const fn from_settings(settings: AccessSettings) -> Self {
+        match (settings.hosting, settings.may_ask, settings.password_set) {
+            (false, _, _) => Self::Nobody,
+            (true, false, _) => Self::OnlyPassword,
+            (true, true, true) => Self::AskOrPassword,
+            (true, true, false) => Self::Ask,
+        }
+    }
+
+    pub const fn needs_password(self) -> bool {
+        matches!(self, Self::AskOrPassword | Self::OnlyPassword)
+    }
+
+    pub const fn hosting(self) -> bool {
+        !matches!(self, Self::Nobody)
+    }
+
+    pub const fn may_ask(self) -> bool {
+        matches!(self, Self::Ask | Self::AskOrPassword)
+    }
+
+    fn choice(self) -> AccessChoice {
+        let [label, short_label, meaning, detail] = match self {
+            Self::Ask => [
+                "Anyone I allow",
+                "Anyone I allow",
+                "You are asked each time",
+                "You see who it is and choose what they can do",
+            ],
+            Self::AskOrPassword => [
+                "Anyone I allow, or with a password",
+                "With a password too",
+                "You are asked, unless they have the password",
+                "The password works when nobody is here",
+            ],
+            Self::OnlyPassword => [
+                "Only with a password",
+                "Only with a password",
+                "They need the password",
+                "You are never asked, the password is enough",
+            ],
+            Self::Nobody => [
+                "Nobody",
+                "Nobody",
+                "Nobody can connect",
+                "Your ID stops working until you change this",
+            ],
+        }
+        .map(str::to_owned);
+        AccessChoice {
+            access: self,
+            label,
+            short_label,
+            meaning,
+            detail,
+        }
+    }
+}
+
+/// What is wrong with a new password, or nothing.
+pub fn password_problem(password: &str, repeated: &str) -> Option<&'static str> {
+    if password.chars().count() < MIN_PASSWORD_CHARS {
+        Some("Use at least 8 characters.")
+    } else if password != repeated {
+        Some("The two passwords are different.")
+    } else {
+        None
+    }
+}
+
+// ---------------------------------------------------------------- what someone may do
+
+/// "See and control" or "See only".
+pub(crate) const fn main_rights(permissions: PermissionSet) -> &'static str {
+    if permissions.allows(Permission::ControlInput) {
+        "See and control"
+    } else {
+        "See only"
+    }
+}
+
+/// "See, control and files"
+pub(crate) fn all_rights(permissions: PermissionSet) -> String {
+    let more: Vec<&str> = [
+        (Permission::ControlInput, "control"),
+        (Permission::Clipboard, "clipboard"),
+        (Permission::FileTransfer, "files"),
+    ]
+    .into_iter()
+    .filter(|(permission, _)| permissions.allows(*permission))
+    .map(|(_, name)| name)
+    .collect();
+    match more.split_last() {
+        None => "See only".to_owned(),
+        Some((last, [])) => format!("See and {last}"),
+        Some((last, others)) => format!("See, {} and {last}", others.join(", ")),
+    }
+}
+
+// ---------------------------------------------------------------- during a session
+
+/// A key combination a person can send, or an action on a phone. `id` stays the same when the
+/// words change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeyAction {
+    pub id: String,
+    pub label: String,
+    /// "Ctrl Alt Del", or empty on a phone.
+    pub keys: String,
+}
+
+const COPY_AND_PASTE: [[&str; 3]; 2] = [["copy", "Copy", "Ctrl C"], ["paste", "Paste", "Ctrl V"]];
+const COMPUTER_KEYS: [[&str; 3]; 8] = [
+    ["securityScreen", "Security screen", "Ctrl Alt Del"],
+    ["taskManager", "Task Manager", "Ctrl Shift Esc"],
+    ["switchWindows", "Switch windows", "Alt Tab"],
+    ["closeWindow", "Close window", "Alt F4"],
+    ["startMenu", "Start menu", "Win"],
+    ["showDesktop", "Show desktop", "Win D"],
+    ["lock", "Lock", "Win L"],
+    ["printScreen", "Print Screen", "PrtSc"],
+];
+const PHONE_KEYS: [[&str; 3]; 4] = [
+    ["notifications", "Notifications", ""],
+    ["lockScreen", "Lock screen", ""],
+    ["screenshot", "Take a screenshot", ""],
+    ["powerMenu", "Power menu", ""],
+];
+
+/// The keys to offer for a device of system `there`, on a device of system `here`.
+pub fn key_actions(there: Platform, here: Platform) -> Vec<KeyAction> {
+    let keys: Vec<[&str; 3]> = if kind_of(there) == "phone" {
+        PHONE_KEYS.to_vec()
+    } else if kind_of(here) == "phone" {
+        // A phone has no keyboard to press these with.
+        COPY_AND_PASTE.into_iter().chain(COMPUTER_KEYS).collect()
+    } else {
+        COMPUTER_KEYS.to_vec()
+    };
+    keys.into_iter()
+        .map(|[id, label, keys]| KeyAction {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            keys: keys.to_owned(),
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------- choices
+
+/// One choice of a list. `id` is what the app stores or sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub id: String,
+    pub label: String,
+}
+
+fn choices<const N: usize>(pairs: [[&str; 2]; N]) -> Vec<Choice> {
+    pairs
+        .into_iter()
+        .map(|[id, label]| Choice {
+            id: id.to_owned(),
+            label: label.to_owned(),
+        })
+        .collect()
+}
+
+/// Every fixed list and sentence that the screens of one app share.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Words {
+    /// The name of the app in every sentence.
+    pub company: String,
+    /// "computer" or "phone"
+    pub here: String,
+    pub access: Vec<AccessChoice>,
+    pub qualities: Vec<Choice>,
+    pub themes: Vec<Choice>,
+    pub log_filters: Vec<Choice>,
+    /// "Use the mouse and keyboard", or on a phone "Tap and type here".
+    pub may_control: String,
+    pub may_clipboard: String,
+    pub may_files: String,
+    pub not_saved: String,
+    pub nothing_found: String,
+    pub no_network: String,
+}
+
+impl Words {
+    pub fn new(brand: &Brand, here: Platform) -> Self {
+        let on_a_phone = kind_of(here) == "phone";
+        Self {
+            company: brand.name.clone(),
+            here: kind_of(here).to_owned(),
+            access: Access::ALL.into_iter().map(Access::choice).collect(),
+            qualities: choices([
+                ["smooth", "Smooth motion"],
+                ["balanced", "Balanced"],
+                ["sharp", "Sharp text"],
+            ]),
+            themes: choices([
+                ["system", "Same as the system"],
+                ["light", "Light"],
+                ["dark", "Dark"],
+            ]),
+            log_filters: choices([
+                ["all", "Everything"],
+                ["visit", "Visits"],
+                ["failed", "Failed sign-ins"],
+                ["file", "Files"],
+                ["change", "Changes"],
+            ]),
+            may_control: if on_a_phone {
+                "Tap and type here"
+            } else {
+                "Use the mouse and keyboard"
+            }
+            .to_owned(),
+            may_clipboard: "Share the clipboard".to_owned(),
+            may_files: "Send and receive files".to_owned(),
+            not_saved: "This could not be saved. Try again.".to_owned(),
+            nothing_found:
+                "No saved device matches. Press Connect to use this as an ID or address.".to_owned(),
+            no_network: "No network".to_owned(),
+        }
+    }
+}
+
+/// Shown when the app cannot start at all.
+pub fn cannot_start(brand: &Brand) -> String {
+    format!(
+        "{} could not start. Open it again. If this keeps happening, install it again.",
+        brand.name
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_can_connect_is_one_choice_of_three_settings() {
+        let access = |hosting, may_ask, password_set| {
+            Access::from_settings(AccessSettings {
+                hosting,
+                may_ask,
+                password_set,
+            })
+        };
+        assert_eq!(access(true, true, false), Access::Ask);
+        assert_eq!(access(true, true, true), Access::AskOrPassword);
+        assert_eq!(access(true, false, true), Access::OnlyPassword);
+        assert_eq!(access(true, false, false), Access::OnlyPassword);
+        assert_eq!(access(false, true, true), Access::Nobody);
+        assert!(Access::OnlyPassword.needs_password() && !Access::Ask.needs_password());
+    }
+
+    #[test]
+    fn a_new_password_is_checked() {
+        assert_eq!(
+            password_problem("short", "short"),
+            Some("Use at least 8 characters.")
+        );
+        assert_eq!(
+            password_problem("long enough", "long enuogh"),
+            Some("The two passwords are different.")
+        );
+        assert_eq!(password_problem("long enough", "long enough"), None);
+    }
+
+    #[test]
+    fn rights_read_like_a_sentence() {
+        let see = PermissionSet::view_only();
+        let control = see.with(Permission::ControlInput);
+        assert_eq!(all_rights(see), "See only");
+        assert_eq!(all_rights(control), "See and control");
+        assert_eq!(
+            all_rights(control.with(Permission::FileTransfer)),
+            "See, control and files"
+        );
+        assert_eq!(
+            all_rights(PermissionSet::all()),
+            "See, control, clipboard and files"
+        );
+        assert_eq!(main_rights(PermissionSet::all()), "See and control");
+    }
+
+    #[test]
+    fn only_a_phone_offers_copy_and_paste_as_buttons() {
+        let first = |there, here| key_actions(there, here).remove(0).label;
+        assert_eq!(first(Platform::Windows, Platform::Android), "Copy");
+        assert_eq!(first(Platform::Windows, Platform::Linux), "Security screen");
+        assert_eq!(first(Platform::Android, Platform::Linux), "Notifications");
+    }
+}

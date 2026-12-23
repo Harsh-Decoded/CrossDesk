@@ -708,6 +708,7 @@ dependencies = [
  "cdrp-transport",
  "hex",
  "prost",
+ "serde",
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
@@ -792,6 +793,18 @@ dependencies = [
  "windows-capture",
  "windows-service",
  "x11rb 0.14.0",
+]
+
+[[package]]
+name = "cdrp-presentation"
+version = "1.3.2"
+dependencies = [
+ "cdrp-application",
+ "cdrp-domain",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

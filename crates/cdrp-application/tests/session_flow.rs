@@ -7,11 +7,12 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use cdrp_application::CancellationToken;
 use cdrp_application::ports::{
-    AuditEvent, ConsentDecision, HostEvent, TransferState, TrustStore, ViewerEvent,
+    AuditEvent, ConsentDecision, HostEvent, OutgoingFile, TransferState, TransferUpdate,
+    TrustStore, ViewerEvent,
 };
 use cdrp_application::viewer::{ConnectError, ViewerCredentials};
+use cdrp_application::{CancellationToken, SessionError};
 use cdrp_domain::{
     CloseReason, DeviceFingerprint, InputEvent, NormalizedPoint, Permission, PermissionSet,
 };
@@ -332,6 +333,106 @@ async fn files_upload_and_download_with_verification() {
         std::fs::read(viewer.downloads.path().join("report.bin")).unwrap(),
         content
     );
+}
+
+/// A file that never ends, so that a test can stop it in the middle.
+fn endless_file() -> OutgoingFile {
+    OutgoingFile {
+        name: "film.mkv".to_owned(),
+        size: 8 * 1024 * 1024 * 1024,
+        reader: Box::new(tokio::io::repeat(7)),
+    }
+}
+
+fn host_transfer(event: &HostEvent, state: TransferState) -> bool {
+    matches!(event, HostEvent::Transfer(update) if update.state == state)
+}
+
+fn viewer_transfer(event: &ViewerEvent, state: TransferState) -> bool {
+    matches!(event, ViewerEvent::Transfer(update) if update.state == state)
+}
+
+/// Either end can stop a file, whoever sends it. Both ends are told, no half file stays, and the
+/// session goes on.
+async fn stop_a_file(host_sends: bool, host_stops: bool) {
+    let mut host = start_host(|_| {}, ConsentDecision::Deny);
+    let viewer = new_viewer();
+    let (session, mut out) = connect(&viewer, request(host.address, password(PASSWORD))).await;
+    let session = session.unwrap();
+    let session_id = host.service.sessions()[0].session_id;
+
+    let sending = {
+        let (service, session) = (host.service.clone(), session.clone());
+        tokio::spawn(async move {
+            if host_sends {
+                service.send_file(&session_id, endless_file()).await
+            } else {
+                session.send_file(endless_file()).await
+            }
+        })
+    };
+    // Data is really moving at both ends.
+    let moving = |update: &TransferUpdate| update.bytes_done > 0;
+    let at_host = wait_for(
+        &mut host.events,
+        |e| matches!(e, HostEvent::Transfer(update) if moving(update)),
+    )
+    .await;
+    let at_viewer = wait_for(
+        &mut out.events,
+        |e| matches!(e, ViewerEvent::Transfer(update) if moving(update)),
+    )
+    .await;
+    let (HostEvent::Transfer(at_host), ViewerEvent::Transfer(at_viewer)) = (at_host, at_viewer)
+    else {
+        unreachable!()
+    };
+
+    if host_stops {
+        assert!(host.service.stop_transfer(&at_host.transfer_id));
+    } else {
+        assert!(session.stop_transfer(&at_viewer.transfer_id));
+    }
+
+    let sent = tokio::time::timeout(Duration::from_secs(10), sending).await;
+    assert!(matches!(
+        sent.unwrap().unwrap(),
+        Err(SessionError::TransferStopped)
+    ));
+    wait_for(&mut host.events, |e| {
+        host_transfer(e, TransferState::Stopped)
+    })
+    .await;
+    wait_for(&mut out.events, |e| {
+        viewer_transfer(e, TransferState::Stopped)
+    })
+    .await;
+    for folder in [host.downloads.path(), viewer.downloads.path()] {
+        assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0);
+    }
+    assert!(!host.service.stop_transfer(&at_host.transfer_id));
+    assert!(session.is_active());
+    assert_eq!(host.service.sessions().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_viewer_stops_a_file_it_sends() {
+    stop_a_file(false, false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_stops_a_file_it_receives() {
+    stop_a_file(false, true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_stops_a_file_it_sends() {
+    stop_a_file(true, true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_viewer_stops_a_file_it_receives() {
+    stop_a_file(true, false).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

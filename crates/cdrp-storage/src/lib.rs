@@ -10,7 +10,7 @@ mod trust_store;
 
 use std::path::{Path, PathBuf};
 
-pub use audit::{AuditRecord, JsonlAuditLog};
+pub use audit::JsonlAuditLog;
 pub use downloads::{FolderDownloadStore, open_outgoing_file};
 pub use identity_store::{identity_from_bytes, load_or_create_identity};
 pub use json_file::write_private;

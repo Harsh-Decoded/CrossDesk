@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
-    AuthThrottle, CloseReason, DeviceFingerprint, Permission, PermissionSet, SessionId,
+    AuthThrottle, CloseReason, DeviceFingerprint, Permission, PermissionSet, SessionId, TransferId,
     TrustedDevice,
 };
 use cdrp_protocol::StreamKind;
@@ -26,11 +26,11 @@ use self::session::{HostSession, close_with_goodbye, open_screen};
 use crate::control::{ControlReader, ControlWriter};
 use crate::error::SessionError;
 use crate::ports::{
-    AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent, HostObserver,
-    IncomingStream, InputInjector, Listener, OutgoingFile, PeerConnection, StorageError,
-    TrustStore, VideoSourceFactory,
+    AuditEvent, AuditLog, ChangedSetting, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent,
+    HostObserver, IncomingStream, InputInjector, Listener, OutgoingFile, PeerConnection,
+    StorageError, TrustStore, VideoSourceFactory,
 };
-use crate::transfer::{TransferContext, send_file};
+use crate::transfer::{RunningTransfers, TransferContext, send_file};
 
 const FIRST_STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
@@ -60,6 +60,7 @@ pub(crate) struct HostContext {
     policy: RwLock<HostPolicy>,
     throttle: Mutex<AuthThrottle<IpAddr>>,
     registry: SessionRegistry,
+    transfers: Arc<RunningTransfers>,
     /// Limits viewers that are still signing in, so nobody can exhaust the host.
     admissions: Arc<Semaphore>,
     /// Only one consent prompt is shown at a time.
@@ -71,6 +72,20 @@ impl HostContext {
         match self.policy.read() {
             Ok(policy) => policy.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
+    fn transfer_context(
+        &self,
+        session_id: SessionId,
+        direction: TransferDirection,
+    ) -> TransferContext {
+        let observer = Arc::clone(&self.deps.observer);
+        TransferContext {
+            session_id,
+            direction,
+            running: Arc::clone(&self.transfers),
+            on_update: Arc::new(move |update| observer.on_host_event(HostEvent::Transfer(update))),
         }
     }
 }
@@ -95,6 +110,7 @@ impl HostService {
                 policy: RwLock::new(policy),
                 throttle: Mutex::new(AuthThrottle::new()),
                 registry: SessionRegistry::default(),
+                transfers: Arc::default(),
                 admissions: Arc::new(Semaphore::new(MAX_PENDING_ADMISSIONS)),
                 consent_prompt: tokio::sync::Mutex::new(()),
             }),
@@ -108,13 +124,22 @@ impl HostService {
     /// Applies new settings. Running sessions lose permissions that are now switched off.
     pub fn update_policy(&self, policy: HostPolicy) {
         let cap = policy.permission_cap();
+        for setting in self.context.policy().changes_to(&policy) {
+            self.record_change(setting);
+        }
         if let Ok(mut current) = self.context.policy.write() {
             *current = policy;
         }
         self.context.registry.cap_all(cap);
-        self.context.deps.audit.record(AuditEvent::SettingsChanged {
-            what: "host policy".to_owned(),
-        });
+    }
+
+    /// Writes a changed setting into the activity log. Changes of the policy are written by
+    /// [`Self::update_policy`]; the app reports those that are not part of it.
+    pub fn record_change(&self, setting: ChangedSetting) {
+        self.context
+            .deps
+            .audit
+            .record(AuditEvent::SettingsChanged { setting });
     }
 
     /// Accepts viewers until the listener shuts down.
@@ -179,6 +204,13 @@ impl HostService {
 
     /// Removes a device from the trusted list and ends its sessions.
     pub fn revoke_device(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
+        let name = self
+            .context
+            .deps
+            .trust
+            .find(fingerprint)
+            .map(|trusted| trusted.device.name.to_string())
+            .unwrap_or_default();
         let removed = self.context.deps.trust.remove(fingerprint)?;
         self.context
             .registry
@@ -186,6 +218,7 @@ impl HostService {
         if removed {
             self.context.deps.audit.record(AuditEvent::DeviceRevoked {
                 device: *fingerprint,
+                name,
             });
         }
         Ok(removed)
@@ -205,13 +238,15 @@ impl HostService {
         if !permissions.allows(Permission::FileTransfer) {
             return Err(SessionError::NotPermitted);
         }
-        let observer = Arc::clone(&self.context.deps.observer);
-        let context = TransferContext {
-            session_id: *session_id,
-            direction: TransferDirection::Download,
-            on_update: Arc::new(move |update| observer.on_host_event(HostEvent::Transfer(update))),
-        };
+        let context = self
+            .context
+            .transfer_context(*session_id, TransferDirection::Download);
         send_file(connection.as_ref(), file, &context).await
+    }
+
+    /// Stops a file that is coming in or going out. Returns `false` if it is already over.
+    pub fn stop_transfer(&self, transfer_id: &TransferId) -> bool {
+        self.context.transfers.stop(transfer_id)
     }
 }
 
@@ -279,6 +314,7 @@ async fn handle_connection(
         method: admission.method,
         permissions: admission.permissions,
         address: connection.peer_address().to_string(),
+        started_unix: unix_now(),
     };
     context.registry.insert(SessionHandle {
         info: info.clone(),
@@ -293,6 +329,7 @@ async fn handle_connection(
             .mark_seen(&admission.viewer.fingerprint, unix_now());
     }
     context.deps.audit.record(AuditEvent::SessionStarted {
+        session_id,
         viewer: admission.viewer.fingerprint,
         viewer_name: admission.viewer.name.as_str().to_owned(),
         address: info.address.clone(),

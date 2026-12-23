@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
     CloseReason, DeviceInfo, InputEvent, MonitorInfo, Permission, PermissionSet, SessionId,
-    VideoSettings,
+    TransferId, VideoSettings,
 };
 use cdrp_protocol::convert::{
     close_reason_from_wire, close_reason_to_wire, frame_from_wire, input_to_wire,
@@ -26,7 +26,7 @@ use crate::ports::{
     ByteReceiver, ClipboardPort, DownloadStore, IncomingStream, OutgoingFile, PeerConnection,
     VideoSink, ViewerEvent, ViewerObserver,
 };
-use crate::transfer::{TransferContext, receive_file, send_file};
+use crate::transfer::{RunningTransfers, TransferContext, receive_file, send_file};
 
 const INPUT_QUEUE: usize = 1024;
 const GOODBYE_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
@@ -62,6 +62,7 @@ struct Shared {
     clipboard_enabled: Arc<AtomicBool>,
     cancel: CancellationToken,
     events: Arc<dyn ViewerObserver>,
+    transfers: Arc<RunningTransfers>,
 }
 
 impl std::fmt::Debug for ViewerSession {
@@ -106,6 +107,7 @@ impl ViewerSession {
         let (permissions_tx, permissions_rx) = watch::channel(permissions);
         let clipboard_enabled = Arc::new(AtomicBool::new(true));
         let short_auth_code = connection.short_auth_code().unwrap_or_default();
+        let transfers = Arc::new(RunningTransfers::default());
 
         let shared = Arc::new(Shared {
             connection: Arc::clone(&connection),
@@ -119,6 +121,7 @@ impl ViewerSession {
             clipboard_enabled: Arc::clone(&clipboard_enabled),
             cancel: cancel.clone(),
             events: Arc::clone(&outputs.events),
+            transfers: Arc::clone(&transfers),
         });
 
         outputs.events.on_viewer_event(ViewerEvent::Connected {
@@ -138,6 +141,7 @@ impl ViewerSession {
             permissions: permissions_rx,
             clipboard,
             clipboard_enabled,
+            transfers,
             cancel,
         };
         tokio::spawn(runtime.run(
@@ -208,15 +212,18 @@ impl ViewerSession {
         if !self.permissions().allows(Permission::FileTransfer) {
             return Err(SessionError::NotPermitted);
         }
-        let events = Arc::clone(&self.shared.events);
-        let context = TransferContext {
-            session_id: self.shared.session_id,
-            direction: TransferDirection::Upload,
-            on_update: Arc::new(move |update| {
-                events.on_viewer_event(ViewerEvent::Transfer(update))
-            }),
-        };
+        let context = transfer_context(
+            self.shared.session_id,
+            TransferDirection::Upload,
+            &self.shared.transfers,
+            &self.shared.events,
+        );
         send_file(self.shared.connection.as_ref(), file, &context).await
+    }
+
+    /// Stops a file that is coming in or going out. Returns `false` if it is already over.
+    pub fn stop_transfer(&self, transfer_id: &TransferId) -> bool {
+        self.shared.transfers.stop(transfer_id)
     }
 
     pub fn disconnect(&self) {
@@ -234,6 +241,21 @@ impl ViewerSession {
     }
 }
 
+fn transfer_context(
+    session_id: SessionId,
+    direction: TransferDirection,
+    running: &Arc<RunningTransfers>,
+    events: &Arc<dyn ViewerObserver>,
+) -> TransferContext {
+    let events = Arc::clone(events);
+    TransferContext {
+        session_id,
+        direction,
+        running: Arc::clone(running),
+        on_update: Arc::new(move |update| events.on_viewer_event(ViewerEvent::Transfer(update))),
+    }
+}
+
 struct Runtime {
     connection: Arc<dyn PeerConnection>,
     session_id: SessionId,
@@ -242,6 +264,7 @@ struct Runtime {
     permissions: watch::Receiver<PermissionSet>,
     clipboard: Option<ClipboardSync>,
     clipboard_enabled: Arc<AtomicBool>,
+    transfers: Arc<RunningTransfers>,
     cancel: CancellationToken,
 }
 
@@ -341,10 +364,14 @@ impl Runtime {
     ) -> impl Future<Output = ()> + Send + 'static {
         let connection = Arc::clone(&self.connection);
         let video = Arc::clone(&self.outputs.video);
-        let events = Arc::clone(&self.outputs.events);
+        let context = transfer_context(
+            self.session_id,
+            TransferDirection::Download,
+            &self.transfers,
+            &self.outputs.events,
+        );
         let downloads = Arc::clone(&self.downloads);
         let permissions = self.permissions.clone();
-        let session_id = self.session_id;
         async move {
             let mut children = JoinSet::new();
             loop {
@@ -366,15 +393,8 @@ impl Runtime {
                     }) => {
                         let allowed = permissions.borrow().allows(Permission::FileTransfer);
                         let downloads = Arc::clone(&downloads);
-                        let events = Arc::clone(&events);
+                        let context = context.clone();
                         children.spawn(async move {
-                            let context = TransferContext {
-                                session_id,
-                                direction: TransferDirection::Download,
-                                on_update: Arc::new(move |update| {
-                                    events.on_viewer_event(ViewerEvent::Transfer(update));
-                                }),
-                            };
                             let _ = receive_file(send, recv, allowed, downloads.as_ref(), &context)
                                 .await;
                         });

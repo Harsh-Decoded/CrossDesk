@@ -18,6 +18,7 @@ pub struct ActiveSessionInfo {
     pub method: AuthMethod,
     pub permissions: PermissionSet,
     pub address: String,
+    pub started_unix: u64,
 }
 
 pub(crate) struct SessionHandle {
@@ -49,18 +50,21 @@ impl SessionRegistry {
         self.sessions.lock().map(|s| s.len()).unwrap_or(0)
     }
 
+    /// Whoever came first is first.
     pub(crate) fn list(&self) -> Vec<ActiveSessionInfo> {
         self.sessions
             .lock()
             .map(|sessions| {
-                sessions
+                let mut infos: Vec<ActiveSessionInfo> = sessions
                     .values()
                     .map(|handle| {
                         let mut info = handle.info.clone();
                         info.permissions = *handle.permissions.borrow();
                         info
                     })
-                    .collect()
+                    .collect();
+                infos.sort_by_key(|info| (info.started_unix, info.session_id.as_uuid()));
+                infos
             })
             .unwrap_or_default()
     }

@@ -25,7 +25,7 @@ use crate::ports::{
     AuditEvent, ByteReceiver, ByteSender, HostEvent, IncomingStream, InputInjector, MediaError,
     PeerConnection, VideoSource,
 };
-use crate::transfer::{TransferContext, receive_file};
+use crate::transfer::receive_file;
 
 const MAX_INVALID_INPUT: u32 = 100;
 /// Capture threads can be slow to stop; the session is already over for the user by then.
@@ -142,7 +142,9 @@ impl HostSession {
     fn announce_end(&self, reason: CloseReason) -> CloseReason {
         self.context.registry.remove(&self.session_id);
         self.context.deps.audit.record(AuditEvent::SessionEnded {
+            session_id: self.session_id,
             viewer: self.viewer.fingerprint,
+            viewer_name: self.viewer.name.to_string(),
             reason,
         });
         self.context
@@ -193,7 +195,7 @@ impl HostSession {
             context: Arc::clone(&self.context),
             connection: Arc::clone(&self.connection),
             session_id: self.session_id,
-            viewer: self.viewer.fingerprint,
+            viewer: self.viewer.clone(),
             permissions: self.permissions.clone(),
         }
     }
@@ -413,7 +415,7 @@ struct StreamAcceptor {
     context: Arc<HostContext>,
     connection: Arc<dyn PeerConnection>,
     session_id: SessionId,
-    viewer: cdrp_domain::DeviceFingerprint,
+    viewer: cdrp_domain::DeviceInfo,
     permissions: watch::Receiver<PermissionSet>,
 }
 
@@ -460,16 +462,14 @@ impl StreamAcceptor {
 
     async fn receive_upload(self, send: ByteSender, recv: ByteReceiver) {
         let allowed = self.permissions.borrow().allows(Permission::FileTransfer);
-        let observer = Arc::clone(&self.context.deps.observer);
-        let context = TransferContext {
-            session_id: self.session_id,
-            direction: TransferDirection::Upload,
-            on_update: Arc::new(move |update| observer.on_host_event(HostEvent::Transfer(update))),
-        };
+        let context = self
+            .context
+            .transfer_context(self.session_id, TransferDirection::Upload);
         let downloads = Arc::clone(&self.context.deps.downloads);
         if let Ok(bytes) = receive_file(send, recv, allowed, downloads.as_ref(), &context).await {
             self.context.deps.audit.record(AuditEvent::FileReceived {
-                viewer: self.viewer,
+                viewer: self.viewer.fingerprint,
+                viewer_name: self.viewer.name.to_string(),
                 bytes,
             });
         }

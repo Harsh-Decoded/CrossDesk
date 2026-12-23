@@ -270,6 +270,7 @@ fn enroll(context: &HostContext, viewer: &DeviceInfo, permissions: PermissionSet
     match context.deps.trust.add(device) {
         Ok(()) => context.deps.audit.record(AuditEvent::DeviceTrusted {
             device: viewer.fingerprint,
+            name: viewer.name.to_string(),
         }),
         Err(error) => tracing::warn!(%error, "could not save trusted device"),
     }

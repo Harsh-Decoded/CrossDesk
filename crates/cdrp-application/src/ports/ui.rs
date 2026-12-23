@@ -43,6 +43,8 @@ pub enum TransferState {
     InProgress,
     Completed,
     Failed,
+    /// Someone at either end stopped it.
+    Stopped,
 }
 
 #[derive(Debug, Clone, PartialEq)]
