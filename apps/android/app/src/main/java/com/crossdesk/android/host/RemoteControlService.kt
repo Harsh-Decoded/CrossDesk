@@ -3,6 +3,7 @@ package com.crossdesk.android.host
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -85,8 +86,14 @@ class RemoteControlService :
         return change(shown)
     }
 
+    /** Android 10 cannot press Enter for an app. There it only starts a new line, where that is possible. */
     override fun pressEnter() {
-        focusedField()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        val field = focusedField() ?: return
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            field.isMultiLine -> editFocusedText { it + "\n" }
+        }
     }
 
     private fun focusedField(): AccessibilityNodeInfo? =
