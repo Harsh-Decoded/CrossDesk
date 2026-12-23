@@ -40,6 +40,7 @@ apps/android/      Android app (Kotlin + Jetpack Compose)
 apps/ios/          iPhone and iPad app (Swift + SwiftUI)
 docs/              Architecture, protocol spec, security, ADRs, processes
 .github/           CI, release and dependency automation
+.agent/            Instructions and memory for AI agents (start at AGENTS.md)
 ```
 
 ## Quick start

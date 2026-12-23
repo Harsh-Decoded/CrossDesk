@@ -291,7 +291,7 @@ What every brand shares: section 2, the layout and the words.
 
    Then go through section 8.
 6. **Update the canvas** (below) and look at it there. The checks use a simple stand-in for the program that shows the canvas, so they are not the last word.
-7. **Write it down.** Update this file when a rule, a screen, a word or a brand value changed, and `.claude/memory/PROGRESS.md`. Commit with a Conventional Commit such as `docs(design): …`. Do not commit `build/`.
+7. **Write it down.** Update this file when a rule, a screen, a word or a brand value changed, and `.agent/memory/PROGRESS_LOG.txt`. Commit with a Conventional Commit such as `docs(design): …`. Do not commit `build/`.
 8. **Tell the owner** what changed on the screens in plain words, show pictures, and name what is not checked or not possible yet.
 
 **A new screen:** first ask whether a row or a state of an existing page is enough. If not: add the state to the app (`.py` for how it looks, `.js` for its values), one line to `BOARDS` and its name to `PAGES` in `src/boards.py`, and its steps to `check/clicks.js`. Do computer, Android and iPhone together. If one is left out, say why in a comment beside the line in `BOARDS`.
@@ -340,7 +340,7 @@ Only when the owner asks for it. ADR-012 already decided how: the apps keep thei
 1. **Brand and colours first.** Move the rules of `src/brand.js` into the core: read the brand file, apply the defaults, work out the roles for light and dark. Test it with the same brands as `check/contrast.js`; both must give the same colours. The apps then only read roles. Today the colours are written in `apps/desktop/src/styles/app.css`, `ui/Theme.kt` and `UI/Theme.swift`, and the name "CrossDesk" is typed in more than 80 files.
 2. **Words** come from the core, as in section 4.
 3. **Screens**, one at a time, each finished on every platform: the list with Connected now, the pages, asking for permission, the session window, settings and activity, tray and notices, phones.
-4. Keep the rules of `.claude/CLAUDE.md`: domain without I/O, permission checks on the host, no secrets in logs.
+4. Keep the rules of `.agent/instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt`: domain without I/O, permission checks on the host, no secrets in logs.
 
 A component library may be used, but its look must come from the roles.
 
