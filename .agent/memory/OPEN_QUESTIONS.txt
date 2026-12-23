@@ -13,6 +13,7 @@ Q-008 | 2026-12-23 | Merge PR 29, the move of the agent memory? | merge when che
 Q-007 | - | Is the approval of the whole design canvas enough for section 17.0, or does each screen need its own approval? (Not asked: the owner asked to build the approved design.) | enough, with one brief per feature / one approval per screen | answered | Enough. | 2026-12-23 | CD-004
 Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps cannot do today (briefs/CD-004_NEW_DESIGN.txt)? | build all of it / only the new look first | answered | build all of it | 2026-12-23 | the brief
 Q-011 | 2026-12-23 | Merge the new design into main now (PR 31)? | merge, then prepare 1.4.0 / only merge / not yet | answered | Merge, then prepare 1.4.0. | 2026-12-23 | CD-004
+Q-016 | 2026-12-23 | Send all remote input on Windows through the CrossDesk service, so that Task Manager and other administrator programs can be controlled? Whoever may control the PC can then use such windows when they are open. | yes, all remote input / only when such a window blocks it / leave it as it is | answered | Yes, all remote input. | 2026-12-23 | ADR-016
 
 WAITING FOR AN ANSWER
 nothing

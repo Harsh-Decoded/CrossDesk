@@ -5,6 +5,21 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-022
+DONE: While Task Manager or another administrator program is in front on a Windows host, a visitor
+  can control it. The cause was a rule of Windows: it drops the input of a normal program there
+  without an error. All remote input now goes through the SYSTEM agent of the service (ADR-016,
+  Q-016). Found on the way and fixed: the agent put the pointer beside the target on scaled screens,
+  so clicks on the lock screen and on UAC prompts missed as well. A new CI step on Windows tests
+  it with the real service and the real Task Manager; the old code fails that test.
+IN PROGRESS: nothing half done.
+NEXT STEP: The owner decides about the merge, then tries it on a real PC (docs/TESTING_STRATEGY.md).
+BLOCKERS / WAITING ON: the owner
+DECISIONS MADE: ADR-016
+NOTES: Measured on Windows Server 2025, not on Windows 10 or 11. The lock screen and UAC prompts on a
+  scaled screen have the same cause, but only the pointer was measured there.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004
 DONE: The owner started the Release workflow for 1.4.0 (run 51374467468, from 84764db). The draft has
   the same 12 files as 1.3.2. Checked in the container: version, update signatures, the Android key
