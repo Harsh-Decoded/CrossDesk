@@ -16,6 +16,7 @@ Q-011 | 2026-12-23 | Merge the new design into main now (PR 31)? | merge, then p
 Q-012 | 2026-12-23 | Build the desktop window changes as shown in the three pictures (briefs/CD-018_WINDOW_POLISH.txt)? | yes, with centred pages / yes, with two columns on "This computer" / yes, but keep the smallest size of 760 / not yet | answered | Yes, with centred pages. | 2026-12-23 | the brief
 Q-013 | 2026-12-23 | Build "hide the other computer's mouse pointer" as in briefs/CD-019_HIDE_OTHER_POINTER.txt? | build it and remember the choice / build it, every session starts with the pointer shown / change something first | answered | Build it and remember the choice. | 2026-12-23 | the brief
 Q-016 | 2026-12-23 | Send all remote input on Windows through the CrossDesk service, so that Task Manager and other administrator programs can be controlled? Whoever may control the PC can then use such windows when they are open. | yes, all remote input / only when such a window blocks it / leave it as it is | answered | Yes, all remote input. | 2026-12-23 | ADR-016
+Q-017 | 2026-12-23 | Build "hear the sound of the other device" as in briefs/CD-023_REMOTE_SOUND.txt? | build it on computers and phones / computers first, phones later / not now | answered | Build it for computers and phones. | 2026-12-23 | the brief
 
 WAITING FOR AN ANSWER
 nothing

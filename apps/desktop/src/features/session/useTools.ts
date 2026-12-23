@@ -16,6 +16,7 @@ export function useTools(session: StartedSession) {
   const [quality, setQuality] = useState<Quality>("balanced");
   const [screenId, setScreenId] = useState(session.firstScreen);
   const [showsPointer, setShowsPointer] = useState(session.showsPointer);
+  const [hearsSound, setHearsSound] = useState(true);
   const [sharesClipboard, setSharesClipboard] = useState(true);
   const [isFull, setIsFull] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
@@ -45,6 +46,11 @@ export function useTools(session: StartedSession) {
     showPointer: (shown: boolean) => {
       setShowsPointer(shown);
       void backend.showPointer(shown).catch(ignore);
+    },
+    hearsSound,
+    flipSound: () => {
+      setHearsSound(!hearsSound);
+      void backend.hearSound(!hearsSound).catch(ignore);
     },
     sharesClipboard,
     flipClipboard: () => {

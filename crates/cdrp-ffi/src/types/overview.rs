@@ -49,6 +49,7 @@ pub struct AccessState {
 pub struct SettingsState {
     pub share_clipboard: bool,
     pub share_files: bool,
+    pub share_sound: bool,
     pub download_folder: String,
     pub port: u16,
     pub theme: Theme,

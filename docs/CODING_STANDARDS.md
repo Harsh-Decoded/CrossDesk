@@ -8,7 +8,7 @@ Code is read far more often than it is written. Write for a new team member.
 - Names say what a thing is or does. No abbreviations except well-known ones (`id`, `url`, `fps`).
 - Comments explain *why*, never *what*. Public items get a one-line doc comment when the name is not enough.
 - No dead code, no commented-out code, no TODO without an issue link.
-- Never log passwords, keys, PAKE material, clipboard text or file contents.
+- Never log passwords, keys, PAKE material, clipboard text, sound or file contents.
 - User-facing text: plain verbs, sentence case, says what happened and what to do next.
 
 ## Rust

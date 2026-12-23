@@ -13,6 +13,7 @@ pub mod names;
 pub mod password_policy;
 pub mod permissions;
 pub mod session;
+pub mod sound;
 pub mod transfer;
 pub mod video;
 
@@ -22,6 +23,7 @@ pub use ids::{DeviceFingerprint, DeviceId, SessionId, TransferId};
 pub use input::{InputEvent, KeyCode, MouseButton, NormalizedPoint};
 pub use permissions::{Permission, PermissionSet};
 pub use session::{CloseReason, SessionEvent, SessionState, SessionStateMachine};
+pub use sound::SoundProblem;
 pub use video::{EncodedFrame, MonitorInfo, VideoSettings};
 
 /// Protocol version spoken by this build.

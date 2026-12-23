@@ -1,6 +1,7 @@
 // The screens in a plain browser: `pnpm dev`, then for example
 //   http://localhost:1420/?brand=oakfen&overview=two&theme=dark
 //   http://localhost:1420/?window=session&remote=phone&note=waiting
+//   http://localhost:1420/?window=session&sound=none
 // The names are those in samples.json.
 
 import type { Backend } from "./backend";
@@ -21,6 +22,7 @@ export function browserBackend(address: URLSearchParams): Backend {
     problem: address.get("problem"),
     remote,
     note: address.get("note"),
+    isSilent: address.get("sound") === "none",
     onOpenSession: () => window.open("?window=session", "_blank"),
     onPictures: (show) => {
       const picture = samplePicture(remote === "phone");

@@ -1,0 +1,234 @@
+FEATURE BRIEF: CD-023, HEAR THE SOUND OF THE OTHER DEVICE
+
+Status: approved by the owner on 2026-12-23 (Q-017): computers and phones, computers first, one pull
+request each. The five choices at the end are accepted too.
+
+IN SHORT
+  - You hear what the other computer or Android phone plays, on every device you connect from.
+  - "Sound" in the toolbar switches it off and on. Off means that nothing is sent to you any more.
+  - The shared device decides: hearing is a permission of its own, and never the microphone.
+  - No new library, and it works together with 1.4.0 (there without sound).
+
+WHY
+  The owner asked for it (2026-12-23): when a video plays on the other computer, you see it but you
+  hear nothing. CrossDesk sends only the picture. There is no sound code in it today.
+
+WHO USES IT
+  Who connects hears it: on Windows, Linux, Android and iPhone.
+  Whose device is shared decides about it: on Windows, Linux and Android.
+
+USER FLOW
+  1. Someone connects. The question "... wants to connect" has one more tick: "Hear what this
+     computer plays". It is set, and you can take it away.
+  2. The person who connected hears what the other computer plays, from the start.
+  3. "Sound" in the toolbar (on phones: More) switches it off and on for you. Off means that the
+     other computer stops sending to you, and stops recording when nobody else listens.
+  4. The person at the shared computer can take the permission away at any time, on the visitor's page
+     or for everybody with Settings > Sharing > "Share the sound".
+  5. On an Android phone that is shared, "Share the sound" is off at first. Switching it on makes
+     Android ask whether CrossDesk may record audio.
+
+SCREENS
+  All of them exist already and change a little:
+    session toolbar          "Sound", or "No sound" with the reason
+    session on phones, More  the switch "Sound"
+    question                 the tick "Hear what this computer plays" ("this phone" on Android)
+    visitor's page           the same as a switch, for this session
+    password window          the same tick; on Android only while "Share the sound" is on
+    Settings > Sharing       the switch "Share the sound"; on Android also what to do after a "no"
+    notices and activity     say it when somebody may hear: "It can watch and hear.", "It can use the
+                             mouse and keyboard, and hear this computer.", "See, hear and control"
+  Pictures: docs/design/screens/remote-sound/. Source: docs/design/src.
+
+  What "No sound" gives as its reason:
+    Front desk PC has no sound output
+    You hear Front desk PC only while it does not hear you     (rule 8)
+    The sound of Front desk PC cannot be recorded              (rule 7)
+    The network is too slow for sound now                      (rule 7, added during the build)
+
+BUSINESS RULES
+  1. Hearing is a permission of its own, like the clipboard. The shared device checks it before it
+     sends anything.
+  2. Never the microphone. CrossDesk records only what the device plays and never opens an input. If
+     the system offers a microphone in its place, there is no sound.
+  3. On computers the tick is set for new requests. On Android there is no tick until "Share the
+     sound" was switched on. While that switch is off, no system offers the tick.
+  4. Taking the permission away stops the sound at once, also in a running session. Switching "Share
+     the sound" on again gives it back to nobody by itself; you do that on the visitor's page. This is
+     how the clipboard works today.
+  5. Several visitors: each has their own permission and their own switch.
+  6. The other device keeps playing aloud, because somebody may sit there.
+  7. Sound never harms the session: if it fails, picture and control go on.
+  8. If two devices are connected to each other, only one direction has sound: the session that had it
+     first keeps it. Otherwise the sound would go round in circles. A circle of three devices is not
+     noticed; switch the sound off in one of them.
+  9. No sound before anyone signed in to Windows. "Sound" is not there then; it comes when you connect
+     again after signing in.
+ 10. Volume: with the volume keys or the mixer of your own system, there is no slider in CrossDesk. For
+     this the keys louder, quieter and mute stay on your own computer. Today they are sent to the
+     other one.
+ 11. Someone who only watches can still be allowed to hear, and sees "Only watching" and "Sound".
+ 12. On a phone that listens, CrossDesk takes over the sound only when the other device really plays
+     something. Your own music goes on until then.
+
+WHERE IT WORKS
+  Shared device            What you hear
+  Windows 10 and 11        what goes to its standard output, normally the speakers or the headset.
+                           Not an app that uses another output or takes the sound card for itself.
+  Ubuntu 24.04             what goes to its standard output
+  Android 10 and newer     videos, music and games, if the app allows it. Netflix refuses, YouTube and
+                           Spotify are reported to work. Never calls, ringtones or alarms.
+  iPhone                   cannot be shared at all, as today
+  CrossDesk 1.4.0, older   no sound, and "Sound" is not there; everything else as today
+
+WHAT YOU SHOULD KNOW BEFORE YOU SAY YES
+  - Muting does not stop it. A muted Ubuntu computer is still heard at full loudness (measured with
+    a virtual sound card), Android should be the same, and Windows has to be tried. The good side:
+    mute the other computer, and the sound plays only where you are. The settings say it, so that
+    nobody relies on the mute key.
+  - Calls: what a computer plays includes the voices of others in a call on it. If you talk to the
+    other person through a call on that computer, you hear yourself come back.
+  - If both devices are in one room, you hear everything twice, a moment apart.
+  - Devices you already let in without asking, and a password you already set, do not get the new
+    permission by themselves: nobody should hear more than you agreed to. For a device, press "Make it
+    ask" at the shared computer and allow it again with both ticks. For the password, set it again with
+    the tick; it may be the same one. Until then these visitors see no "Sound".
+  - Ubuntu will probably show its microphone sign while the sound is sent, because it counts every
+    recording. Android calls the permission "record audio" and "Microphone".
+  - On a phone that listens, you hear the other device only while CrossDesk is open. An iPhone plays it
+    also when its ringer is on silent, like a video app. A phone that is shared keeps sending while you
+    use other apps.
+  - Protected films (DRM) can be silent.
+
+EDGE CASES AND ERRORS
+  - No sound output on a Windows PC: "No sound", and it starts by itself when a headset is plugged in.
+    Ubuntu makes a stand-in output, so there you hear the sound without any speakers.
+  - The output changes from speakers to headphones, there or here: the sound follows.
+  - Nothing plays: nothing is sent.
+  - A player takes the sound card for itself: silence, and the sound comes back by itself afterwards.
+  - The network stalls: late sound is thrown away. The delay must not grow, a frequent complaint
+    about other products.
+  - On the phone that listens, a call comes in: the sound pauses and comes back after it. Headphones
+    are pulled out: "Sound" goes off until you switch it on again.
+  - Android's question is answered with no, with "Only this time", or Android takes the permission
+    back later: "Share the sound" goes off and says why. Checked each time sharing starts.
+  - Android 17 can ask about the sound once more when the screen is shared. If it is off there, the
+    visitor sees "No sound".
+  - Android 11 may give silence while another app is in front. To be tested on a real phone.
+  - Windows is locked or asks for administrator rights: the sound goes on if Windows allows it, and
+    comes back by itself if not.
+  - Several sessions are open: you hear all of them, each has its own switch. Two windows to the same
+    computer play it twice.
+  - The visitor has 1.4.0 or older: the question and the visitor's page do not offer hearing.
+
+IN SCOPE
+  All of the above, with tests and documents.
+OUT OF SCOPE
+  Your microphone to the other device (talking to each other), silencing the other device, choosing
+  one app or one output, a volume slider, listening on a phone while CrossDesk is in the background,
+  a list to change the permissions of devices that are already allowed, compression for use over the
+  internet.
+
+TECHNICAL IMPACT
+  - Sound is sent uncompressed: 48 kHz, stereo, 16 bit, in packets of 10 ms. That is 1.6 Mbit/s for
+    each listener, next to 8 Mbit/s for the picture. No codec, so no new library and no codec delay.
+    The packet names its format, so Opus can be added later.
+  - Dependencies: none new. Recording and playing use what is there: the crates "pipewire" and
+    "windows" (more features of the latter), and the sound classes of Android and iOS.
+  - Protocol, version stays 1: one new permission bit, one new stream (host to viewer), two new control
+    messages, "sound on or off" (viewer to host) and "no sound, because" (host to viewer), numbers 20
+    and 21, agreed with the other work that is going on now. 1.4.0 and older end a session on a message
+    they do not know, and 1.3.2 loses its picture on a stream it does not know. So:
+      the host sends the stream and its message only after the viewer sent "sound on";
+      the viewer sends "sound on" only after the host granted the new permission, which an older host
+      never does, because it drops bits it does not know;
+      the host remembers for the whole session what the viewer asked for, and never grants hearing to
+      a viewer that did not ask, also not from the visitor's page.
+  - cdrp-domain: the permission. cdrp-application: ports for recording and playing, one recording
+    shared by all listeners that goes on for half a second after the last one left (PipeWire can stay
+    silent when a recording is started again at once), and a buffer of about 60 ms that evens out the
+    network and the two clocks. cdrp-platform: PipeWire and WASAPI. cdrp-presentation: words.
+    cdrp-app: the setting, and which devices this one is listening to (rule 8). cdrp-ffi: phones.
+  - crossdesk-service: the sign-in screen switches the new permission off, like clipboard and files.
+  - Unsafe code: a small, separate part for Windows sound, as the other Windows parts have it.
+  - Android: the permission RECORD_AUDIO, asked only when "Share the sound" is switched on. The
+    service keeps its type; the microphone type is not declared.
+  - Stored data: one new optional setting, and a new bit in the saved permissions. Old files still load.
+  - Log: "sound.started", "sound.stopped" with the reason, "sound.unavailable", with the session id.
+    Never the sound itself. Phones have no log (KI-12).
+  - Audit: the permissions at the start of a session, as today. New: a line when a permission changes
+    during a session ("Ana's laptop: now see, hear and control"). Today no such change is recorded, for
+    any permission.
+  - Documents: protocol, architecture, threat model, testing, DESIGN.md, ADR-021.
+
+RISK LEVEL
+  R3: it decides who may hear a device, and it changes the protocol.
+
+ACCEPTANCE CRITERIA
+  - Given a tone plays on the shared computer, when I am connected and may hear it, then the same tone
+    arrives here, in the test within 150 ms and without gaps on a good network.
+  - Given a session of 30 minutes, then the delay at the end is not longer than at the start.
+  - Given I switch "Sound" off, then the other computer stops recording within a second if nobody else
+    listens. When I switch it on, I hear it again, also 20 times in a row.
+  - Given the permission is taken away during a session, then no more sound leaves the computer, and
+    picture and control go on.
+  - Given a visitor without the permission, when their app asks for sound anyway, then nothing is sent.
+  - Given only a microphone and no sound output, then the microphone is never recorded.
+  - Given two visitors, when one switches the sound off, then the other still hears it.
+  - Given two devices are connected to each other, then exactly one direction has sound, and the other
+    one says why.
+  - Given 1.4.0 or 1.3.2 on either side, then the session and its picture go on whatever is clicked, and
+    "Sound" is not there.
+  - Given an Android phone with a password from 1.4.0, when the password is set again with the tick,
+    then visitors with the password hear it, and without the tick they do not.
+  - Given Android took the permission back, then "Share the sound" shows off and says why.
+
+TEST PLAN
+  - Unit tests: each business rule; the buffer with late, lost and doubled packets, stalls and clocks
+    that differ; old and new versions with each other, both ways; old settings files; the sign-in
+    screen; the three volume keys.
+  - In the cloud: headless GNOME with a virtual sound card and a 440 Hz tone, from the real app on one
+    side to the other; with and without pipewire-pulse, as real Ubuntu runs it; no output; an output
+    that comes later; microphone only; muted. Interface tests of the phone core. Windows code is checked
+    with clippy, its tests run in CI. Kotlin and Swift are compiled in CI.
+  - By hand, because the cloud has no sound hardware: Windows 10 and 11 (muted, locked, during an
+    administrator question, after switching the user, a player in exclusive mode, volume keys), real
+    Ubuntu, Android 11, a newer one and 17, iPhone. The steps go into docs/TESTING_STRATEGY.md.
+  Tried already, with throwaway programs: on Linux the sound of the computer is recorded with the crate
+  we have, also with a muted output, without speakers, in mono, 5.1 and 44.1 kHz. The Windows calls
+  compile; they never ran on Windows.
+
+SIZE ESTIMATE
+  Large. Order: first the core and the computers, then the phones, one pull request each. The main
+  uncertainties are real sound cards on Windows, and Android 11.
+
+ROLLBACK
+  Switch off "Share the sound", or revert the pull request. Old and new versions work together. An
+  older version ignores the new permission and forgets the new setting, so after the next update "Share
+  the sound" is back at its start value.
+
+QUESTION FOR THE OWNER (Q-017)
+  Build it like this, on computers and phones? Recommended: yes.
+  Saying yes also accepts these choices. Each is easy to change now:
+    a. Sound is on when a session starts. Microsoft and RustDesk do the same; RealVNC starts muted.
+    b. The tick is set for new requests on computers. On Android it is not there until you switch
+       "Share the sound" on.
+    c. Devices and passwords that are already allowed must be allowed again to hear, at the shared
+       device.
+    d. The other device keeps playing aloud. Microsoft, Parsec and Moonlight silence it instead; that
+       can come later.
+    e. The volume keys change your own computer, no longer the other one.
+
+SOURCES
+  Android, what can be recorded: https://developer.android.com/media/platform/av-capture
+  Android, "Only this time": https://developer.android.com/training/permissions/requesting
+  Apps that can be recorded on Android (a list by users):
+    https://community.audiorelay.net/t/android-audio-capture-compatibility/418
+  Windows, recording the output:
+    https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording
+  Microsoft Remote Desktop, sound by default:
+    https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpclientsecuredsettings-autoredirectionmode
+  RustDesk, setting "enable-audio":
+    https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/
+  RealVNC, starts muted: https://help.realvnc.com/hc/en-us/articles/360002504358-Audio-FAQ
+  Delay that grows in RustDesk: https://github.com/rustdesk/rustdesk/issues/534

@@ -228,6 +228,17 @@ pub fn share_clipboard(
     Ok(())
 }
 
+/// Hears the other device or not.
+#[tauri::command]
+pub fn hear_sound(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    on: bool,
+) -> CommandResult<()> {
+    session(&window, &state)?.set_sound(on);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn send_file_to_device(
     window: WebviewWindow,

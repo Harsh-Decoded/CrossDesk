@@ -16,7 +16,10 @@ pub struct ActiveSessionInfo {
     pub session_id: SessionId,
     pub viewer: DeviceInfo,
     pub method: AuthMethod,
+    /// What the viewer may do now.
     pub permissions: PermissionSet,
+    /// What its app can do at all: the most that it can ever get in this session.
+    pub requested: PermissionSet,
     pub address: String,
     pub started_unix: u64,
 }
@@ -124,7 +127,12 @@ impl SessionRegistry {
         sessions
             .get(id)
             .map(|handle| {
-                handle.permissions.send_replace(permissions);
+                let permissions = permissions.intersect(handle.info.requested);
+                handle.permissions.send_if_modified(|current| {
+                    let changed = *current != permissions;
+                    *current = permissions;
+                    changed
+                });
                 true
             })
             .unwrap_or(false)

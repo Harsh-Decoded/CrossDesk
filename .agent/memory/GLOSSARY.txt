@@ -12,7 +12,7 @@ Attended          Someone at the host answers the question and compares the 6-di
 Unattended        Nobody is at the host: the viewer proves a password (SPAKE2, a PAKE).
 Trusted device    A device the host lets in without asking.
 Consent prompt    The host's "Allow?" question (port ConsentPrompt).
-PermissionSet     What a session may do: view, control, clipboard, files. Can change at any time.
+PermissionSet     What a session may do: view, hear, control, clipboard, files. Can change at any time.
 Port, adapter     A port is a trait in cdrp-application; an adapter implements it for one system.
 Portal            The XDG desktop portal: how Wayland apps ask for screen and input access.
 Secure desktop    The Windows lock screen and UAC prompts, reached through the SYSTEM agent.

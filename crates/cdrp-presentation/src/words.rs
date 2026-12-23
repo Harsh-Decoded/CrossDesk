@@ -1,7 +1,7 @@
 //! Words that several screens share, so that one thing is said in one way everywhere.
 
 use cdrp_domain::password_policy::{PasswordPolicyError, validate_access_password};
-use cdrp_domain::{Permission, PermissionSet, Platform, VideoSettings};
+use cdrp_domain::{Permission, PermissionSet, Platform, SoundProblem, VideoSettings};
 use serde::{Deserialize, Serialize};
 
 use crate::brand::Brand;
@@ -164,32 +164,30 @@ pub fn password_problem(password: &str, repeated: &str) -> Option<&'static str> 
 
 // ---------------------------------------------------------------- what someone may do
 
-/// "See and control" or "See only".
-pub(crate) const fn main_rights(permissions: PermissionSet) -> &'static str {
-    if permissions.allows(Permission::ControlInput) {
-        "See and control"
-    } else {
-        "See only"
-    }
+/// "See, hear and control" or "See only".
+pub(crate) fn main_rights(permissions: PermissionSet) -> String {
+    let main = [Permission::Sound, Permission::ControlInput];
+    let main = permissions.intersect(main.into_iter().collect());
+    all_rights(main)
 }
 
-/// "See, control and files"
+/// "See, hear, control and files"
 pub(crate) fn all_rights(permissions: PermissionSet) -> String {
-    let more = allowed_words(permissions, ["control", "clipboard", "files"]);
+    let more = allowed_words(permissions, ["hear", "control", "clipboard", "files"]);
     match more.as_slice() {
         [] => "See only".to_owned(),
         _ => sentence("See", &more),
     }
 }
 
-/// Below the word "Password": "With it they see, control and share the clipboard".
+/// Below the word "Password": "With it they see, hear, control and share the clipboard".
 pub fn password_rights(permissions: PermissionSet, password_set: bool) -> String {
     if !password_set {
         return "None is set yet".to_owned();
     }
     let more = allowed_words(
         permissions,
-        ["control", "share the clipboard", "send files"],
+        ["hear", "control", "share the clipboard", "send files"],
     );
     match more.as_slice() {
         [] => "With it they only see this screen".to_owned(),
@@ -197,9 +195,10 @@ pub fn password_rights(permissions: PermissionSet, password_set: bool) -> String
     }
 }
 
-/// The word for each right that is allowed, in the order control, clipboard, files.
-fn allowed_words(permissions: PermissionSet, words: [&'static str; 3]) -> Vec<&'static str> {
+/// The word for each right that is allowed, in the order sound, control, clipboard, files.
+fn allowed_words(permissions: PermissionSet, words: [&'static str; 4]) -> Vec<&'static str> {
     [
+        Permission::Sound,
         Permission::ControlInput,
         Permission::Clipboard,
         Permission::FileTransfer,
@@ -221,6 +220,18 @@ fn sentence(start: &str, words: &[&str]) -> String {
 }
 
 // ---------------------------------------------------------------- during a session
+
+/// Why nothing of `device` is heard, although it is allowed and switched on.
+pub(crate) fn no_sound(problem: SoundProblem, device: &str) -> String {
+    match problem {
+        SoundProblem::NoOutput => format!("{device} has no sound output"),
+        SoundProblem::OtherDirection => {
+            format!("You hear {device} only while it does not hear you")
+        }
+        SoundProblem::NotRecorded => format!("The sound of {device} cannot be recorded"),
+        SoundProblem::SlowNetwork => "The network is too slow for sound now".to_owned(),
+    }
+}
 
 /// A key combination a person can send, or a button of a phone. `id` stays the same when the
 /// words change.
@@ -381,6 +392,8 @@ pub struct Words {
     pub qualities: Vec<Choice>,
     pub themes: Vec<Choice>,
     pub log_filters: Vec<Choice>,
+    /// "Hear what this computer plays"
+    pub may_hear: String,
     /// "Use the mouse and keyboard", or on a phone "Tap and type here".
     pub may_control: String,
     pub may_clipboard: String,
@@ -395,11 +408,14 @@ pub struct Words {
     /// What the two ways to touch the screen of a computer do, for the settings of a phone.
     pub mouse_hint: String,
     pub touch_hint: String,
+    /// Below "Share the sound" in the settings.
+    pub sound_hint: String,
 }
 
 impl Words {
     pub fn new(brand: &Brand, here: Platform) -> Self {
         let on_a_phone = kind_of(here) == "phone";
+        let kind = kind_of(here);
         Self {
             company: brand.name.clone(),
             here: kind_of(here).to_owned(),
@@ -421,6 +437,7 @@ impl Words {
                 ["file", "Files"],
                 ["change", "Changes"],
             ]),
+            may_hear: format!("Hear what this {kind} plays"),
             may_control: if on_a_phone {
                 "Tap and type here"
             } else {
@@ -441,6 +458,15 @@ impl Words {
                 .to_owned(),
             mouse_hint: "Drag to move the pointer, tap to click".to_owned(),
             touch_hint: "Tap exactly where you want to click".to_owned(),
+            sound_hint: format!(
+                "Others hear what this {kind} plays, also when it is muted. Never the \
+                 microphone.{}",
+                if here == Platform::Android {
+                    " Android still asks to record audio."
+                } else {
+                    ""
+                }
+            ),
         }
     }
 }
@@ -511,9 +537,14 @@ mod tests {
         );
         assert_eq!(
             all_rights(PermissionSet::all()),
-            "See, control, clipboard and files"
+            "See, hear, control, clipboard and files"
         );
-        assert_eq!(main_rights(PermissionSet::all()), "See and control");
+        assert_eq!(main_rights(PermissionSet::all()), "See, hear and control");
+        assert_eq!(main_rights(PermissionSet::view_only()), "See only");
+        assert_eq!(
+            password_rights(PermissionSet::usual(), true),
+            "With it they see, hear, control and share the clipboard"
+        );
         assert_eq!(
             password_rights(control.with(Permission::Clipboard), true),
             "With it they see, control and share the clipboard"
@@ -523,6 +554,17 @@ mod tests {
             "With it they only see this screen"
         );
         assert_eq!(password_rights(see, false), "None is set yet");
+    }
+
+    #[test]
+    fn whoever_shares_the_sound_knows_what_that_means() {
+        let words = |here| Words::new(&Brand::default(), here);
+        let computer = words(Platform::Windows);
+        assert_eq!(computer.may_hear, "Hear what this computer plays");
+        assert!(computer.sound_hint.ends_with("Never the microphone."));
+        let phone = words(Platform::Android);
+        assert_eq!(phone.may_hear, "Hear what this phone plays");
+        assert!(phone.sound_hint.ends_with("asks to record audio."));
     }
 
     #[test]

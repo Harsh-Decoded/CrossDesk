@@ -4,6 +4,7 @@ mod capture;
 mod gdi_capture;
 pub(crate) mod input;
 mod secure_desktop;
+mod sound;
 
 use std::sync::Arc;
 
@@ -18,6 +19,8 @@ use crate::fallback_capture::FallbackCapture;
 pub use secure_desktop::{
     SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, user_signed_in,
 };
+
+pub(crate) use sound::{WasapiPlayer, WasapiRecorder};
 
 use secure_desktop::{AgentInput, SecureAwareCapture, SignInCapture, SignInInput};
 

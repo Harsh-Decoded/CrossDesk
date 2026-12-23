@@ -73,6 +73,8 @@ export interface Backend {
   /** Later sessions start like that, too. */
   showPointer(shown: boolean): Promise<void>;
   requestKeyframe(): Promise<void>;
+  /** Off means that the other device sends no sound any more. */
+  hearSound(on: boolean): Promise<void>;
   shareClipboard(on: boolean): Promise<void>;
   sendFileToDevice(path: string): Promise<void>;
   stopSessionFile(fileId: string): Promise<void>;

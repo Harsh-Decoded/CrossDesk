@@ -17,6 +17,8 @@ import { useTools } from "./useTools";
 interface LiveSessionProps {
   session: StartedSession;
   rights: Rights;
+  /** Why nothing of the other device is heard. */
+  noSound: string | null;
   /** See `useScreenFocus`. */
   startsWithoutKeys: boolean;
   files: FileRow[];
@@ -30,7 +32,7 @@ interface Size {
 }
 
 export function LiveSession(props: LiveSessionProps) {
-  const { session, rights, startsWithoutKeys, files, onCloseFile, showPictures } = props;
+  const { session, rights, noSound, startsWithoutKeys, files, onCloseFile, showPictures } = props;
   const backend = useBackend();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<Size | null>(null);
@@ -62,7 +64,7 @@ export function LiveSession(props: LiveSessionProps) {
   const focus = useScreenFocus(canvasRef, startsWithoutKeys);
 
   const name = <OtherDevice name={session.name} platform={session.platform} code={session.code} />;
-  const toolbar = <Toolbar session={session} rights={rights} tools={tools} />;
+  const toolbar = <Toolbar session={session} rights={rights} noSound={noSound} tools={tools} />;
 
   return (
     <div className="window">

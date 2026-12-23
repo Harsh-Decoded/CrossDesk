@@ -103,7 +103,7 @@ describe("the mouse", () => {
     press(middle);
     await page.tell({
       kind: "rights",
-      value: { control: false, clipboard: false, files: false },
+      value: { hear: false, control: false, clipboard: false, files: false },
     });
     expect(sent(page).at(-1)).toBe("left up");
   });
@@ -164,6 +164,32 @@ describe("the keyboard", () => {
       "ControlLeft up",
       "AltRight up",
     ]);
+  });
+
+  it.each([
+    ["AudioVolumeMute", "AudioVolumeMute"],
+    ["AudioVolumeDown", "AudioVolumeDown"],
+    ["AudioVolumeUp", "AudioVolumeUp"],
+    ["VolumeMute", "VolumeMute"],
+    ["VolumeDown", "VolumeDown"],
+    ["VolumeUp", "VolumeUp"],
+    ["", "AudioVolumeUp"],
+  ])("the volume keys change this computer, not the other one (“%s”, “%s”)", async (code, key) => {
+    const page = await open();
+    const wasLeftToTheBrowser = [down(code, key), up(code, key)];
+    expect(wasLeftToTheBrowser).toEqual([true, true]);
+    expect(sent(page)).toEqual([]);
+  });
+
+  it("a key that is held stays down there while the volume changes here", async () => {
+    const page = await open();
+    const wasLeftToTheBrowser = down("ShiftLeft", "Shift");
+    expect(wasLeftToTheBrowser).toBe(false);
+    down("AudioVolumeUp", "AudioVolumeUp");
+    up("AudioVolumeUp", "AudioVolumeUp");
+    expect(sent(page)).toEqual(["ShiftLeft down"]);
+    up("ShiftLeft", "Shift");
+    expect(sent(page)).toEqual(["ShiftLeft down", "ShiftLeft up"]);
   });
 
   it("a key that went down somewhere else is not let go there", async () => {

@@ -349,6 +349,7 @@ async fn what_is_switched_off_during_a_question_is_not_given() {
     let (desk, _laptop, connected) = yes_after(|desk| {
         desk.app.change(Change::ShareClipboard(false)).unwrap();
         desk.app.change(Change::ShareFiles(false)).unwrap();
+        desk.app.change(Change::ShareSound(false)).unwrap();
     })
     .await;
     let only_control = Rights {

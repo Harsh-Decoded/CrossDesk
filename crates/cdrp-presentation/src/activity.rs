@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::devices::address_text;
 use crate::time::{LocalClock, Moment, short_duration};
 use crate::transfers::size_text;
-use crate::words::main_rights;
+use crate::words::{all_rights, main_rights};
 
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 /// Days in the chart.
@@ -209,9 +209,10 @@ impl Entry<'_> {
             AuditKind::AuthenticationFailed => ActivityKind::Failed,
             AuditKind::FileReceived => ActivityKind::File,
             AuditKind::DeviceTrusted => ActivityKind::Trusted,
-            AuditKind::DeviceRevoked | AuditKind::SettingsChanged | AuditKind::Other => {
-                ActivityKind::Change
-            }
+            AuditKind::PermissionsChanged
+            | AuditKind::DeviceRevoked
+            | AuditKind::SettingsChanged
+            | AuditKind::Other => ActivityKind::Change,
         };
         let long = if self.is_live(sources) {
             "Connected".to_owned()
@@ -266,6 +267,10 @@ fn note(record: &AuditRecord) -> String {
             }
             _ => String::new(),
         },
+        AuditKind::PermissionsChanged => record
+            .permissions
+            .map(|now| format!("Now {}", start_small(&all_rights(now))))
+            .unwrap_or_default(),
         AuditKind::ScreenNotShared => "The screen was not shared".to_owned(),
         AuditKind::AuthenticationFailed => match record.method {
             Some(AuthMethod::Password) => "Wrong password".to_owned(),
@@ -300,6 +305,7 @@ fn setting_name(setting: ChangedSetting) -> String {
         ChangedSetting::Password => "Password",
         ChangedSetting::Clipboard => "Share the clipboard",
         ChangedSetting::Files => "Send and receive files",
+        ChangedSetting::Sound => "Share the sound",
         ChangedSetting::DeviceName => "Name shown to others",
         ChangedSetting::SignInAccess => "Connect before anyone signs in",
     }
@@ -509,6 +515,25 @@ mod tests {
         let activity = activity(&[started(SessionId::new(), 30)], &[]);
         assert_eq!(activity.rows[0].long, "");
         assert_eq!(activity.days[13].text, "Today: under 1 min");
+    }
+
+    #[test]
+    fn a_right_that_changes_during_a_visit_is_a_line_of_its_own() {
+        let id = SessionId::new();
+        let changed = AuditRecord::from_event(
+            AuditEvent::PermissionsChanged {
+                session_id: id,
+                viewer: fingerprint(1),
+                viewer_name: "Ana's laptop".to_owned(),
+                permissions: PermissionSet::view_only().with(Permission::Sound),
+            },
+            NOW - 20 * MINUTE,
+        );
+        let rows = activity(&[started(id, 30), changed, ended(id, 10)], &[]).rows;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].who, "Ana's laptop");
+        assert_eq!(rows[0].summary, "Settings changed, now see and hear");
+        assert_eq!(rows[1].long, "20 min");
     }
 
     #[test]
