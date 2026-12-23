@@ -10,15 +10,19 @@ DONE: The approved design is built in the desktop app, the session window, the t
   and the iPhone app, with everything it needs (brief CD-004, all of it, Q-010). New crates:
   cdrp-presentation (what a screen says, colours, brand) and cdrp-app (what every app does above
   the use cases), see ADR-015. Three full code reviews: 95 findings, all fixed or written down in
-  KNOWN_ISSUES. Many were already in 1.3.2, the worst one is KI-21.
+  KNOWN_ISSUES. Many were already in 1.3.2, the worst one is KI-21. The first checks of PR 31 found
+  two more, both fixed: a host name with an IPv6 and an IPv4 address did not lead to the saved
+  device, and Windows did not notice that another program uses the port.
 IN PROGRESS: nothing half done.
-NEXT STEP: Green checks on the pull request, then the owner's go-ahead for the merge. After that a
+NEXT STEP: Green checks on PR 31, then the owner's go-ahead for the merge. After that a
   test on real devices with the lists in docs/TESTING_STRATEGY.md, and version 1.4.0.
 BLOCKERS / WAITING ON: the owner: the merge, and real devices (Windows 10, Android, Ubuntu, iPhone)
 DECISIONS MADE: ADR-015
 NOTES: Never run on a real device: everything after 1.3.2. Compiled only by CI: the real Android and
   iPhone apps, because the container has no Android SDK (dl.google.com is blocked) and no Xcode.
   The version in the files is still 1.3.2.
+  GitGuardian stays red on PR 31: it takes "data object Password" in OpenSheet.kt for a secret. That
+  is a false alarm, and only the owner can dismiss it in GitGuardian.
 
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-003
