@@ -16,8 +16,8 @@ import uniffi.crossdesk_ffi.Theme
 import uniffi.crossdesk_ffi.ThisDevice
 import uniffi.crossdesk_ffi.Words
 
-val EVERYTHING = Rights(control = true, clipboard = true, files = true)
-val ONLY_WATCH = Rights(control = false, clipboard = false, files = false)
+val EVERYTHING = Rights(hear = true, control = true, clipboard = true, files = true)
+val ONLY_WATCH = Rights(hear = false, control = false, clipboard = false, files = false)
 
 fun device(
     id: String,
@@ -50,6 +50,7 @@ fun person(
     platform = "windows",
     address = "192.168.1.31",
     rights = ONLY_WATCH,
+    canHear = false,
     controls = false,
     summary = "Watches, since 09:14",
     about = "Windows, connected since 09:14",
@@ -71,7 +72,7 @@ fun overview(
     devices = DeviceList(near, saved, emptyList(), "", ""),
     files = emptyList(),
     activity = ActivityLog(emptyList(), emptyList(), emptyList(), "", ""),
-    settings = SettingsState(true, true, "", 46464u, Theme.SYSTEM, false),
+    settings = SettingsState(true, true, false, "", 46464u, Theme.SYSTEM, false),
 )
 
 fun note(
@@ -99,9 +100,11 @@ val WORDS =
         qualities = emptyList(),
         themes = emptyList(),
         logFilters = emptyList(),
+        mayHear = "",
         mayControl = "",
         mayClipboard = "",
         mayFiles = "",
+        soundHint = "",
         notSaved = "",
         nothingFound = "",
         severalFound = "Several devices have this name.",

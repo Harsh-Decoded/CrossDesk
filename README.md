@@ -4,7 +4,7 @@ See and control your own Windows, Linux and Android devices from any of them, or
 
 - **Fast**: QUIC transport, hardware H.264 where available, input never waits behind video.
 - **Private by design**: device keys instead of accounts, passwords never leave the device (SPAKE2), every session visible on the shared screen.
-- **Everything included**: attended and unattended access, multiple monitors, clipboard, file transfer, trusted devices, audit log, signed updates.
+- **Everything included**: attended and unattended access, multiple monitors, sound, clipboard, file transfer, trusted devices, audit log, signed updates.
 - **Your own brand**: a company puts its name, logo, colours and fonts on the app with one small file ([docs/design/DESIGN.md](docs/design/DESIGN.md), section 6).
 
 | Platform | Share this device | Control others |

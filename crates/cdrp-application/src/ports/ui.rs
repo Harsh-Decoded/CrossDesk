@@ -4,7 +4,9 @@ use std::net::SocketAddr;
 
 use async_trait::async_trait;
 use cdrp_domain::transfer::TransferDirection;
-use cdrp_domain::{CloseReason, DeviceInfo, MonitorInfo, PermissionSet, SessionId, TransferId};
+use cdrp_domain::{
+    CloseReason, DeviceInfo, MonitorInfo, PermissionSet, SessionId, SoundProblem, TransferId,
+};
 
 use crate::host::ActiveSessionInfo;
 
@@ -16,6 +18,8 @@ pub struct ConsentRequest {
     pub viewer: DeviceInfo,
     pub address: SocketAddr,
     pub requested: PermissionSet,
+    /// The most that anyone may get here now: the settings can switch something off for everyone.
+    pub most: PermissionSet,
     /// Same code is shown on the viewer. If they differ, someone is in the middle.
     pub short_auth_code: String,
 }
@@ -129,6 +133,10 @@ pub enum ViewerEvent {
     },
     ClipboardReceived,
     PasteProblem(PasteProblem),
+    /// Why there is no sound although it is on, or `None` when there is some again.
+    SoundChanged {
+        problem: Option<SoundProblem>,
+    },
     Disconnected {
         reason: CloseReason,
     },

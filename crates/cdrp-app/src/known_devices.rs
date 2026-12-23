@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cdrp_application::ports::{AuditEvent, AuditLog, StorageError, TrustStore};
 use cdrp_discovery::{DiscoveredDevice, DiscoveryEvent};
-use cdrp_domain::DeviceFingerprint;
+use cdrp_domain::{DeviceFingerprint, TrustedDevice};
 use cdrp_presentation::{DeviceBook, NearbyDevice, SavedDevice, Target};
+use cdrp_storage::AppSettings;
 
 use crate::error::{AppError, AppResult};
 use crate::settings::NOT_SAVED;
@@ -144,6 +145,7 @@ impl App {
     }
 
     pub(crate) fn device_book(&self) -> DeviceBook {
+        let settings = self.settings();
         DeviceBook {
             nearby: self.nearby.list(),
             saved: self
@@ -152,9 +154,19 @@ impl App {
                 .into_iter()
                 .map(SavedDevice::from)
                 .collect(),
-            trusted: self.trusted_devices(),
-            usual_port: self.settings().port,
+            trusted: self.trusted_devices_now(&settings),
+            usual_port: settings.port,
         }
+    }
+
+    /// With what they may really do, as far as the settings allow it to anybody.
+    fn trusted_devices_now(&self, settings: &AppSettings) -> Vec<TrustedDevice> {
+        let shared = settings.host_policy().permission_cap();
+        let mut trusted = self.trusted_devices();
+        for device in &mut trusted {
+            device.permissions = device.permissions.intersect(shared);
+        }
+        trusted
     }
 
     /// Finds the device for a typed ID, name or address, or for the ID of a listed device.

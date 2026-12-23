@@ -9,6 +9,8 @@ use crate::words::{KeyAction, key_actions, kind_of, phone_buttons};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rights {
+    /// Hear what the device plays. Never its microphone.
+    pub hear: bool,
     pub control: bool,
     pub clipboard: bool,
     pub files: bool,
@@ -18,6 +20,7 @@ pub struct Rights {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Right {
+    Hear,
     Control,
     Clipboard,
     Files,
@@ -28,6 +31,7 @@ impl Rights {
     #[must_use]
     pub const fn with(mut self, right: Right, on: bool) -> Self {
         match right {
+            Right::Hear => self.hear = on,
             Right::Control => self.control = on,
             Right::Clipboard => self.clipboard = on,
             Right::Files => self.files = on,
@@ -39,6 +43,7 @@ impl Rights {
 impl From<PermissionSet> for Rights {
     fn from(set: PermissionSet) -> Self {
         Self {
+            hear: set.allows(Permission::Sound),
             control: set.allows(Permission::ControlInput),
             clipboard: set.allows(Permission::Clipboard),
             files: set.allows(Permission::FileTransfer),
@@ -49,6 +54,7 @@ impl From<PermissionSet> for Rights {
 impl From<Rights> for PermissionSet {
     fn from(rights: Rights) -> Self {
         [
+            (rights.hear, Permission::Sound),
             (rights.control, Permission::ControlInput),
             (rights.clipboard, Permission::Clipboard),
             (rights.files, Permission::FileTransfer),

@@ -46,7 +46,7 @@ BOARDS = {
     ),
     "Forget": desktop("Forgetting a device", open="front", dialog="forget"),
     "Activity": desktop("Activity", open="activity"),
-    "Settings": desktop("Settings", 980, open="settings", update=True),
+    "Settings": desktop("Settings", 1030, open="settings", update=True),
     "Dark": desktop("Main window, dark", dark=True, people=1),
     # The session window
     "Session-Connecting": session("Connecting", state="connecting"),
@@ -56,6 +56,7 @@ BOARDS = {
     "Session-View": session("Choosing size, quality and screen", menu="view"),
     "Session-Keys": session("Sending keys", menu="keys"),
     "Session-Files": session("Sending a file", sending=True),
+    "Session-No-Sound": session("The other computer cannot play sound", silent=True),
     "Session-View-Only": session("Only watching", watch=True),
     "Session-Phone": session("Controlling a phone", host="phone"),
     "Session-Full": session("Full screen", full=True),
@@ -65,19 +66,24 @@ BOARDS = {
     "Phone-Finding": phone("Finding a computer", query="ho"),
     "Phone-Computer": phone("Another computer", screen="computer"),
     "Phone-Forget": phone("Forgetting a device", screen="computer", sheet="forget"),
-    "Phone-Asks": phone("Someone asks to connect", sheet="ask"),
+    "Phone-Asks": phone("Someone asks to connect", sheet="ask", sound=True),
     "Phone-One": phone("One person connected", people=1),
     "Phone-Three": phone("Three people connected", people=3, panel=True),
-    "Phone-Visitor": phone("What a visitor can do", people=1, screen="visitor", open="studio"),
+    "Phone-Visitor": phone(
+        "What a visitor can do", people=1, screen="visitor", open="studio", sound=True
+    ),
     "Phone-Access": phone("Who can connect", screen="access"),
     "Phone-Refused": phone(
         "Android did not allow it", screen="access", access="none", refused=True
     ),
     "Phone-Password": phone(
-        "Setting a password", screen="access", access="password", sheet="password"
+        "Setting a password", screen="access", access="password", sheet="password", sound=True
     ),
     "Phone-Activity": phone("Activity", screen="activity"),
     "Phone-Settings": phone("Settings", screen="settings"),
+    "Phone-Sound-Refused": phone(
+        "Android did not allow the sound", screen="settings", soundRefused=True
+    ),
     "Phone-Dark": phone("Main screen, dark", dark=True, people=3),
     "Phone-Waiting": phone("Waiting for an answer", screen="waiting"),
     "Phone-No-Answer": phone("Nobody answered", screen="noanswer"),
@@ -86,6 +92,9 @@ BOARDS = {
     "Phone-Sideways": board("Held sideways", "Phone", 844, 390, sideways=True, screen="session"),
     "Phone-Watching": phone("Only watching", screen="session", watch=True),
     "Phone-More": phone("More tools", screen="session", sheet="more"),
+    "Phone-No-Sound": phone(
+        "The other computer cannot play sound", screen="session", sheet="more", silent=True
+    ),
     "Phone-Phone": phone("Controlling a phone", screen="session", open="pixel"),
     "Phone-Both": phone(
         "People connected during a session", people=3, screen="session", sheet="people"
@@ -128,7 +137,7 @@ PAGES = [
         "During a session",
         {
             "Connecting": "Session-Connecting Session-Waiting Session-No-Answer Session-Different",
-            "Connected": "Session Session-View Session-Keys Session-Files",
+            "Connected": "Session Session-View Session-Keys Session-Files Session-No-Sound",
             "Watching, a phone, full screen and the end": "Session-View-Only Session-Phone "
             "Session-Full Session-Ended",
         },
@@ -138,11 +147,11 @@ PAGES = [
         "Phone",
         {
             "Android": "Phone Phone-First-Start Phone-Finding Phone-Computer Phone-Forget "
-            "Phone-Access Phone-Refused Phone-Password Phone-Activity Phone-Settings Phone-Dark",
+            "Phone-Access Phone-Refused Phone-Password Phone-Activity Phone-Settings Phone-Sound-Refused Phone-Dark",
             "Android, someone connects": "Phone-Asks Phone-One Phone-Three Phone-Visitor "
             "Phone-Both Phone-Notices",
             "Android, during a session": "Phone-Waiting Phone-No-Answer Phone-Different "
-            "Phone-Session Phone-Sideways Phone-More Phone-Watching Phone-Phone Phone-Ended",
+            "Phone-Session Phone-Sideways Phone-More Phone-No-Sound Phone-Watching Phone-Phone Phone-Ended",
             "iPhone": "iPhone iPhone-Session iPhone-Settings",
         },
     ),

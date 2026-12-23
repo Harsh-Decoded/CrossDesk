@@ -4,7 +4,7 @@ Method: STRIDE per trust boundary. Scope: CrossDesk 1.x on a local network.
 
 ## Assets
 
-Screen contents, keyboard and mouse control, clipboard text, transferred files, device private keys, unattended password verifier, trust store, audit log.
+Screen contents, what the device plays (with it the voices of others in a call), keyboard and mouse control, clipboard text, transferred files, device private keys, unattended password verifier, trust store, audit log.
 
 ## Trust boundaries
 
@@ -29,10 +29,11 @@ Screen contents, keyboard and mouse control, clipboard text, transferred files, 
 | Information disclosure | Secrets in logs or crash reports | Redacted `Debug`, review rule, no secrets in `tracing` fields | Developer mistakes; covered by review checklist |
 | Information disclosure | Clipboard or files leaking without consent | Separate permission bits, host switches, per-session toggles | — |
 | Information disclosure | A changed program on the other side fetches copied files that nobody pasted | Only files copied during the session are offered, to sides with the control, clipboard and file permissions; the viewer offers them only to the window that the person goes into; the controlled computer writes into its activity log what was read | Whoever has these permissions can read what is copied, as with text. The visitor's computer keeps no log of files that left it |
+| Information disclosure | Somebody hears more than the person agreed to: a room through the microphone, or a call | Its own permission bit, shown when somebody asks, in the notice and on the page of the visitor; a host switch; only the output is recorded, never an input, and the adapter checks what the system gave it; no permission for devices and passwords from before 1.5.0 | What a call plays is heard too. Muting the device does not stop it, and the settings say so |
 | Information disclosure | Silent observation | Everybody who is connected is shown all the time: on a computer at the top of the list, with an amber tray icon and a notification; on Android with a line on every page and a lasting notification. A brand cannot change this | Host user not looking at the screen |
 | Denial of service | Password brute force | Per-IP throttle with exponential lockout | Many source IPs on the same LAN |
 | Denial of service | Flood of consent prompts or half-open sign-ins | One prompt at a time, declines throttled, max 8 pending sign-ins, max 32 handshakes side by side with 10 s each | A LAN attacker can keep the host busy; the host can stop sharing |
-| Elevation of privilege | A remote attacker sends malformed data to the Windows sign-in screen host, which runs as SYSTEM | Off by default; runs only while nobody is signed in; memory-safe, fuzzed parsers; password attempts throttled; no clipboard or file transfer (ADR-013) | A flaw in the QUIC, TLS or codec libraries would run as SYSTEM |
+| Elevation of privilege | A remote attacker sends malformed data to the Windows sign-in screen host, which runs as SYSTEM | Off by default; runs only while nobody is signed in; memory-safe, fuzzed parsers; password attempts throttled; no clipboard, file transfer or sound (ADR-013) | A flaw in the QUIC, TLS or codec libraries would run as SYSTEM |
 | Elevation of privilege | Local malware uses the Windows SYSTEM agent to click UAC "Yes" | Agent serves only programs installed next to it in Program Files; pipe ACL limits it to SYSTEM and the signed-in user | Malware already running as the user could inject code into the CrossDesk process |
 | Denial of service | Oversized or malformed messages | Per-stream size caps, timeouts, protobuf validation | UDP flood at the network layer |
 | Elevation of privilege | Viewer exceeds granted permissions | Host checks permissions on every message; permission changes apply instantly | — |

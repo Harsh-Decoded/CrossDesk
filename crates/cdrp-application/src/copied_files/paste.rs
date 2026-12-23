@@ -17,8 +17,8 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::gate::Gate;
 use crate::ports::{CopiedFileError, OfferedFiles, PasteProblem, TransferState, TransferUpdate};
+use crate::sharing::Sharing;
 use crate::transfer::{RunningTransfers, UpdateFn};
 
 /// A paste is over when no file of it was open for this long. Nobody says so.
@@ -45,7 +45,7 @@ pub(crate) struct Pasted {
 #[derive(Clone)]
 pub(crate) struct FileSession {
     pub id: SessionId,
-    pub gate: Gate,
+    pub sharing: Sharing,
     pub over: CancellationToken,
     pub running: Arc<RunningTransfers>,
     pub on_update: UpdateFn,
@@ -342,18 +342,18 @@ impl Watcher {
         };
         tokio::select! {
             () = self.session.over.cancelled() => {}
-            _ = self.session.gate.until_closed() => {}
+            _ = self.session.sharing.until_off() => {}
             _ = tokio::time::timeout(OFFERED_AGAIN, replaced) => {}
         }
     }
 
     async fn follow(&mut self, events: &mut mpsc::UnboundedReceiver<Event>) -> End {
-        let gate = self.session.gate.clone();
+        let sharing = self.session.sharing.clone();
         let over = self.session.over.clone();
         let not_allowed = async {
             tokio::select! {
                 () = over.cancelled() => {}
-                _ = gate.until_closed() => {}
+                _ = sharing.until_off() => {}
             }
         };
         tokio::pin!(not_allowed);
@@ -599,8 +599,8 @@ async fn until(time: Option<Instant>) {
 mod tests {
     use std::sync::Mutex;
 
-    use cdrp_domain::PermissionSet;
     use cdrp_domain::copied_files::{CopiedEntry, EntryKind};
+    use cdrp_domain::{Permission, PermissionSet};
     use tokio::sync::watch;
 
     use super::*;
@@ -623,11 +623,7 @@ mod tests {
         let log = Arc::clone(&pasted);
         let session = FileSession {
             id: SessionId::new(),
-            gate: Gate {
-                needed: PermissionSet::all(),
-                permissions: allowed,
-                switched_on,
-            },
+            sharing: Sharing::new(Permission::FileTransfer, allowed, switched_on),
             over: CancellationToken::new(),
             running: Arc::default(),
             on_update: Arc::new(|_| {}),

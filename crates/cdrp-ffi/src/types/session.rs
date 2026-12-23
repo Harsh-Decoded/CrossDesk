@@ -12,6 +12,8 @@ pub enum SessionNews {
     Rights(Rights),
     /// Text came from the clipboard of the other device.
     ClipboardReceived,
+    /// Why nothing of the other device is heard, although it is on. Nothing if it can be heard.
+    NoSound(Option<String>),
     Ended(Note),
 }
 

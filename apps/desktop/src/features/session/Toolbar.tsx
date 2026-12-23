@@ -11,11 +11,13 @@ const BUTTON_ICONS: Record<string, IconName> = { back: "back", home: "home", rec
 interface ToolbarProps {
   session: StartedSession;
   rights: Rights;
+  /** Why nothing of the other device is heard. */
+  noSound: string | null;
   tools: Tools;
 }
 
 /** Every tool with an icon and a word. */
-export function Toolbar({ session, rights, tools }: ToolbarProps) {
+export function Toolbar({ session, rights, noSound, tools }: ToolbarProps) {
   return (
     <div role="toolbar" aria-label="Session tools" className="toolbar">
       {rights.control ? (
@@ -27,6 +29,7 @@ export function Toolbar({ session, rights, tools }: ToolbarProps) {
         </p>
       )}
       <ViewMenu session={session} rights={rights} tools={tools} />
+      {rights.hear && <SoundTool noSound={noSound} tools={tools} />}
       {rights.clipboard && (
         <Tool
           icon="clipboard"
@@ -87,7 +90,7 @@ function KeyTools({ session, onPress }: KeyToolsProps) {
   );
 }
 
-function ViewMenu({ session, rights, tools }: ToolbarProps) {
+function ViewMenu({ session, rights, tools }: Omit<ToolbarProps, "noSound">) {
   const { words } = useStart();
   const hasScreens = !session.isPhone && session.screens.length > 1;
   // Who only watches needs the other pointer to follow what happens.
@@ -129,5 +132,19 @@ function ViewMenu({ session, rights, tools }: ToolbarProps) {
         </MenuGroup>
       )}
     </Menu>
+  );
+}
+
+/** Switches the sound on and off. "No sound" is no button, because nobody here can change it. */
+function SoundTool({ noSound, tools }: Pick<ToolbarProps, "noSound" | "tools">) {
+  if (noSound === null || !tools.hearsSound) {
+    return <Tool icon="sound" name="Sound" isOn={tools.hearsSound} onClick={tools.flipSound} />;
+  }
+  return (
+    <p role="status" className="toolbar__no-sound" title={noSound}>
+      <Icon name="sound-off" />
+      No sound
+      <span className="visually-hidden">: {noSound}</span>
+    </p>
   );
 }

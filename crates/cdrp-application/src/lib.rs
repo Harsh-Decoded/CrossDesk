@@ -7,11 +7,12 @@ mod clipboard_sync;
 mod control;
 pub mod copied_files;
 mod error;
-mod gate;
 pub mod host;
 mod incoming;
 pub mod media_pipeline;
 pub mod ports;
+mod sharing;
+pub mod sound;
 mod transfer;
 pub mod viewer;
 

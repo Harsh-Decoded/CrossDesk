@@ -71,7 +71,7 @@ impl PasteCheck {
         if !allowed.allows(Permission::Clipboard) {
             return Some(PasteProblem::ClipboardNotAllowed);
         }
-        if !giver.gate().is_switched_on() {
+        if !giver.sharing().is_switched_on() {
             return Some(PasteProblem::ClipboardOff);
         }
         giver.why_not_given(&copied)

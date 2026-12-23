@@ -185,3 +185,21 @@
 - `apt remove` must not wait for a program that runs with the rights of a user: they can stop it, or let it look into a mount that never answers. Start it with `setsid ... &`.
 - Windows: `IsHungAppWindow` says whether a program answers. Ask before `OleGetClipboard` and `GetData`: they wait for it without a limit.
 - A task that follows events through a channel must read what is still in it before it writes the end. On a busy computer the session ended first, and a file that had left was missing in the activity log (found by Rust (Windows) in CI). `Receiver::close` makes later sends fail, so nothing slips through after that.
+- PipeWire: a wish for short blocks (`node.latency`) of one stream changes the rhythm of all apps. Two changes within about 100 ms can silence another app until the next change. A recorder must not have such a wish.
+- PipeWire: call `stream.disconnect()` inside the loop, before `quit()`. Afterwards it calls the stream back on another thread.
+- PipeWire can move a recording to a microphone, for example in a mixer, and does not say so. Look at the links in the registry, not at the properties of the own stream.
+- PipeWire gives a recording two blocks if it is not asked, and a thread that is 30 ms late then loses sound. Ask for more with a Buffers parameter.
+- A test microphone made with `audiotestsrc` never delivers sound, so a microphone test with it proves nothing. Use a null sink of the class Audio/Source/Virtual and link `pw-play --target 0` into it.
+- WirePlumber keeps the standard output and volumes in ~/.local/state. Test rigs need their own XDG_STATE_HOME.
+- The path of a Unix socket has at most 107 letters. A test rig in a deep folder fails with "Host is down": put XDG_RUNTIME_DIR into a short folder.
+- To measure sound from one device to another on one computer, give each side its own PipeWire (own XDG_RUNTIME_DIR). In one PipeWire the host records what the viewer plays.
+- WASAPI loopback sends nothing while nothing plays. Fill the time with silence, or the other side believes that packets are late.
+- Wine 9 has no WASAPI loopback (0x88890003).
+- Judge a test tone in pieces of 50 ms: SoundBuffer plays up to half a percent faster or slower, and over a longer piece the tone looks wrong.
+- Two real desktop apps on one computer: each with its own Xvfb, session bus, HOME and PipeWire, and another port in settings.json. WebKitGTK shows its pages to AT-SPI there, and xdotool types.
+- PipeWire: a `Listener` must be dropped before the core or stream that it listens to, or it writes into freed memory. Rust drops fields from top to bottom. No test fails: run the PipeWire tests once under valgrind after a change there.
+- QUIC takes up to 1.25 MB of a stream at once, and a dropped `quinn::SendStream` still delivers it. Reset the stream if nothing more may leave.
+- The priority of a QUIC stream is strict: a stream that goes first and wants more than the network carries stops all others, control messages too. With the same priority they take turns, and that was enough for sound beside a large picture.
+- WASAPI loopback records what all users of a Windows PC play, also after "Switch user". Ask Windows whether the own session is the active one.
+- A rule about rights in a page protects only that page. The phones save what the core offers them, so the core must check.
+- Test the network with a relay that carries only so many kilobits per second and one that stops for seconds. On the local computer everything is fast enough.

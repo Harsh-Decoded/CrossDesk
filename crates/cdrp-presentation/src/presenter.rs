@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use cdrp_application::host::ActiveSessionInfo;
 use cdrp_application::ports::{AuditRecord, ConsentRequest, PasteProblem, TransferUpdate};
-use cdrp_domain::{DeviceInfo, MonitorInfo, PermissionSet, Platform, SessionId};
+use cdrp_domain::{
+    DeviceInfo, MonitorInfo, Permission, PermissionSet, Platform, SessionId, SoundProblem,
+};
 use serde::Serialize;
 
 use crate::activity::{ActivityLog, ActivitySources};
@@ -14,10 +16,10 @@ use crate::look::Look;
 use crate::notes::{Note, NoteKind, NoteNames};
 use crate::notices::{AndroidHints, Notice, TrayMenu};
 use crate::people::{People, Person};
-use crate::remote::{RemoteScreen, Rights};
+use crate::remote::{RemoteScreen, Right, Rights};
 use crate::time::LocalClock;
 use crate::transfers::{FileRow, Side};
-use crate::words::{Access, Words, kind_of, system_name};
+use crate::words::{Access, Words, kind_of, no_sound, system_name};
 
 /// Someone wants to connect to this device.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,6 +38,9 @@ pub struct Ask {
     pub code_hint: String,
     /// What is ticked at first. The person can tick more.
     pub rights: Rights,
+    /// There is a tick for hearing this device. Not for an older version of the app, and not while
+    /// the sound is not shared at all.
+    pub can_hear: bool,
 }
 
 pub struct Presenter {
@@ -84,6 +89,11 @@ impl Presenter {
 
     pub fn ask(&self, request: &ConsentRequest) -> Ask {
         let name = request.viewer.name.to_string();
+        let can_hear = request
+            .requested
+            .intersect(request.most)
+            .allows(Permission::Sound);
+        let ticked = request.requested.intersect(PermissionSet::usual());
         Ask {
             id: request.id.clone(),
             platform: request.viewer.platform.as_str().to_owned(),
@@ -96,7 +106,8 @@ impl Presenter {
             ),
             code: request.short_auth_code.clone(),
             code_hint: "They must see this same code. If not, decline.".to_owned(),
-            rights: request.requested.intersect(PermissionSet::usual()).into(),
+            rights: Rights::from(ticked).with(Right::Hear, can_hear),
+            can_hear,
             name,
         }
     }
@@ -176,6 +187,11 @@ impl Presenter {
         RemoteScreen::new(host, monitors, permissions, shows_pointer, self.here)
     }
 
+    /// Why nothing of `device` is heard: "Studio has no sound output".
+    pub fn no_sound(&self, problem: SoundProblem, device: &str) -> String {
+        no_sound(problem, device)
+    }
+
     pub fn file(&self, update: &TransferUpdate, side: Side) -> FileRow {
         FileRow::new(update, side, self.here)
     }
@@ -237,6 +253,7 @@ impl Presenter {
 mod tests {
     use super::*;
     use crate::time::LocalTime;
+    use cdrp_domain::{DeviceFingerprint, DeviceName};
 
     struct NoClock;
 
@@ -255,6 +272,52 @@ mod tests {
         assert!(look(Platform::Ios).can_connect);
         assert!(!look(Platform::Ios).can_be_seen);
         assert!(look(Platform::Android).can_be_seen);
+    }
+
+    #[test]
+    fn hearing_is_ticked_only_where_it_can_be_offered() {
+        let presenter = Presenter::new(Brand::default(), Platform::Linux, Arc::new(NoClock));
+        let ask = |requested, most| {
+            presenter.ask(&ConsentRequest {
+                id: "1".to_owned(),
+                viewer: DeviceInfo {
+                    fingerprint: DeviceFingerprint::from_bytes([1; 32]),
+                    name: DeviceName::new("Studio").unwrap(),
+                    platform: Platform::Windows,
+                },
+                address: "192.168.1.77:5000".parse().unwrap(),
+                requested,
+                most,
+                short_auth_code: "418 902".to_owned(),
+            })
+        };
+        let all = PermissionSet::all();
+        let silent = all.without(Permission::Sound);
+        let offered = ask(all, all);
+        assert!(offered.can_hear && offered.rights.hear && offered.rights.control);
+        for not_offered in [ask(silent, all), ask(all, silent)] {
+            assert!(!not_offered.can_hear && !not_offered.rights.hear);
+            assert!(not_offered.rights.control && not_offered.rights.clipboard);
+        }
+    }
+
+    #[test]
+    fn it_is_said_why_nothing_is_heard() {
+        let presenter = Presenter::new(Brand::default(), Platform::Linux, Arc::new(NoClock));
+        let why = |problem| presenter.no_sound(problem, "Studio");
+        assert_eq!(why(SoundProblem::NoOutput), "Studio has no sound output");
+        assert_eq!(
+            why(SoundProblem::OtherDirection),
+            "You hear Studio only while it does not hear you"
+        );
+        assert_eq!(
+            why(SoundProblem::NotRecorded),
+            "The sound of Studio cannot be recorded"
+        );
+        assert_eq!(
+            why(SoundProblem::SlowNetwork),
+            "The network is too slow for sound now"
+        );
     }
 
     #[test]

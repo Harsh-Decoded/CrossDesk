@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSampleCore, sampleNote, type SampleOptions } from "../../api/sampleBackend";
-import type { Attempt, FileRow, SessionNews } from "../../api/types";
+import type { Attempt, FileRow, Rights, SessionNews } from "../../api/types";
 import { renderPage } from "../../test/renderPage";
 import { SessionWindow } from "./SessionWindow";
 
@@ -11,6 +11,8 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const heading = (name: string | RegExp) => screen.getByRole("heading", { name });
 const remoteScreen = () => screen.getByLabelText(/^The screen of/);
 const tools = () => within(screen.getByRole("toolbar", { name: "Session tools" }));
+
+const ALL: Rights = { hear: true, control: true, clipboard: true, files: true };
 
 const FILE: FileRow = {
   id: "file-1",
@@ -131,7 +133,7 @@ describe("connecting", () => {
     const { backend, user } = await open({ note: "noAnswer" });
     const { backend: other } = createSampleCore();
     backend.connect.mockImplementationOnce(async (password, decode, onNews, onPicture) => {
-      onNews({ kind: "rights", value: { control: false, clipboard: false, files: false } });
+      onNews({ kind: "rights", value: { ...ALL, control: false } });
       return other.connect(password, decode, onNews, onPicture);
     });
     await user.click(button("Ask again"));
@@ -200,7 +202,7 @@ describe("a session that starts while a password is typed", () => {
     await user.type(field(), "corr");
     await allow();
     await fileMoved(FILE);
-    await tell({ kind: "rights", value: { control: true, clipboard: false, files: true } });
+    await tell({ kind: "rights", value: { ...ALL, clipboard: false } });
     await user.click(button("Full screen"));
     expect(remoteScreen()).not.toHaveFocus();
   });
@@ -232,6 +234,92 @@ describe("a session that starts while a password is typed", () => {
   });
 });
 
+describe("the sound of the other device", () => {
+  const WHY = "Front desk PC has no sound output";
+  const sound = () => tools().queryByRole("button", { name: "Sound" });
+  const noSound = () => tools().queryByText("No sound");
+
+  it("is on at first, and can be switched off and on", async () => {
+    const { backend, user } = await open();
+    expect(sound()).toHaveAttribute("aria-pressed", "true");
+    await user.click(button("Sound"));
+    expect(backend.hearSound).toHaveBeenLastCalledWith(false);
+    expect(sound()).toHaveAttribute("aria-pressed", "false");
+    await user.click(button("Sound"));
+    expect(backend.hearSound).toHaveBeenLastCalledWith(true);
+    expect(sound()).toHaveAttribute("aria-pressed", "true");
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("is offered only to those who may hear it, also if they only watch", async () => {
+    const { tell } = await open({ remote: "watching" });
+    expect(sound()).not.toBeInTheDocument();
+    const onlyWatches = { control: false, clipboard: false, files: false };
+    await tell({ kind: "rights", value: { ...onlyWatches, hear: true } });
+    expect(tools().getByText("Only watching")).toBeVisible();
+    expect(sound()).toBeVisible();
+  });
+
+  it("“No sound” stands in its place and says why, until there is some again", async () => {
+    const { tell } = await open();
+    await tell({ kind: "noSound", value: WHY });
+    expect(sound()).not.toBeInTheDocument();
+    expect(noSound()).toHaveAttribute("title", WHY);
+    expect(tools().getByRole("status")).toHaveTextContent(`No sound: ${WHY}`);
+    await tell({ kind: "noSound", value: null });
+    expect(noSound()).not.toBeInTheDocument();
+    expect(sound()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a reason that arrives before the session has started still counts", async () => {
+    await open({ isSilent: true });
+    expect(noSound()).toHaveAttribute("title", WHY);
+  });
+
+  it("whoever switched it off is not told that there is none", async () => {
+    const { tell, user } = await open();
+    await user.click(button("Sound"));
+    // It was on its way already.
+    await tell({ kind: "noSound", value: WHY });
+    expect(noSound()).not.toBeInTheDocument();
+    expect(sound()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("goes when it may not be heard any more, and comes back as it was", async () => {
+    const { tell, user } = await open();
+    await user.click(button("Sound"));
+    await tell({ kind: "rights", value: { ...ALL, hear: false } });
+    expect(sound()).not.toBeInTheDocument();
+    await tell({ kind: "rights", value: ALL });
+    expect(sound()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("“No sound” goes too when it may not be heard any more", async () => {
+    const { tell } = await open();
+    await tell({ kind: "noSound", value: WHY });
+    await tell({ kind: "rights", value: { ...ALL, hear: false } });
+    expect(noSound()).not.toBeInTheDocument();
+    expect(sound()).not.toBeInTheDocument();
+  });
+
+  it("the keyboard is not lost when “Sound” had it and turns into “No sound”", async () => {
+    const { tell } = await open();
+    button("Sound").focus();
+    await tell({ kind: "noSound", value: WHY });
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("the next session starts with the sound on, and without the old reason", async () => {
+    const { tell, user } = await open();
+    await user.click(button("Sound"));
+    await tell({ kind: "noSound", value: WHY });
+    await tell({ kind: "ended", value: sampleNote("lost") });
+    await user.click(button(sampleNote("lost").again ?? "no such button"));
+    expect(noSound()).not.toBeInTheDocument();
+    expect(sound()).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 describe("during a session", () => {
   it("shows the name and the code of the other device", async () => {
     await open();
@@ -248,7 +336,7 @@ describe("during a session", () => {
   it("offers only what the other device allows, also when that changes", async () => {
     const { tell } = await open();
     expect(tools().getByRole("button", { name: "Keys" })).toBeVisible();
-    await tell({ kind: "rights", value: { control: false, clipboard: false, files: true } });
+    await tell({ kind: "rights", value: { ...ALL, control: false, clipboard: false } });
     expect(tools().getByText("Only watching")).toBeVisible();
     expect(tools().queryByRole("button", { name: "Keys" })).not.toBeInTheDocument();
     expect(tools().queryByRole("button", { name: "Clipboard" })).not.toBeInTheDocument();
@@ -302,7 +390,7 @@ describe("during a session", () => {
   it("the keyboard goes back when control is taken away while the menu of keys is open", async () => {
     const { tell, user } = await open();
     await user.click(button("Keys"));
-    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    await tell({ kind: "rights", value: { ...ALL, control: false } });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(remoteScreen()).toHaveFocus();
   });
@@ -413,7 +501,10 @@ describe("during a session", () => {
 
   it("offers no pointer to hide once control is taken away", async () => {
     const { tell, user } = await open();
-    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    await tell({
+      kind: "rights",
+      value: { hear: true, control: false, clipboard: true, files: true },
+    });
     await user.click(button("View"));
     expect(screen.queryByRole("group", { name: "Other mouse pointer" })).not.toBeInTheDocument();
   });
@@ -423,7 +514,10 @@ describe("during a session", () => {
     await user.click(button("View"));
     await user.keyboard("{End}");
     expect(screen.getByRole("menuitemradio", { name: "Hide" })).toHaveFocus();
-    await tell({ kind: "rights", value: { control: false, clipboard: true, files: true } });
+    await tell({
+      kind: "rights",
+      value: { hear: true, control: false, clipboard: true, files: true },
+    });
     expect(screen.getByRole("menuitemradio", { name: "Fit to window" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();

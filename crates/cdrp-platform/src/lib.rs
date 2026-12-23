@@ -42,8 +42,8 @@ use std::sync::Arc;
 use cdrp_application::CancellationToken;
 use cdrp_application::media_pipeline::CaptureEncodeSource;
 use cdrp_application::ports::{
-    ClipboardPort, FileClipboardPort, InputInjector, MediaError, ScreenCapture, SystemError,
-    VideoSource, VideoSourceFactory,
+    ClipboardPort, FileClipboardPort, InputInjector, MediaError, ScreenCapture, SoundPlayer,
+    SoundRecorder, SystemError, VideoSource, VideoSourceFactory,
 };
 use cdrp_domain::{InputEvent, MonitorInfo, VideoSettings};
 pub use cdrp_media::CodecLibrary;
@@ -64,6 +64,8 @@ pub struct HostAdapters {
     pub video: Arc<dyn VideoSourceFactory>,
     pub input: Arc<dyn InputInjector>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// What this device plays, for others to hear.
+    pub sound: Option<Arc<dyn SoundRecorder>>,
     /// Set when native capture is not available and a fallback is used.
     pub warning: Option<String>,
 }
@@ -141,12 +143,13 @@ pub fn host_adapters(config: &PlatformConfig) -> HostAdapters {
         }),
         input,
         clipboard: clipboard(),
+        sound: sound_recorder(),
         warning,
     }
 }
 
 /// Capture and input for the Windows sign-in screen host, which runs as SYSTEM while
-/// nobody is signed in. It has no clipboard: there is no user to share one with.
+/// nobody is signed in. It has no clipboard and no sound: there is no user who shares them.
 #[cfg(target_os = "windows")]
 pub fn sign_in_host_adapters(codec: CodecLibrary) -> HostAdapters {
     let (capture, input) = windows::sign_in_adapters();
@@ -154,6 +157,7 @@ pub fn sign_in_host_adapters(codec: CodecLibrary) -> HostAdapters {
         video: Arc::new(CaptureVideoFactory { capture, codec }),
         input,
         clipboard: None,
+        sound: None,
         warning: None,
     }
 }
@@ -192,6 +196,25 @@ pub fn clipboard() -> Option<Arc<dyn ClipboardPort>> {
             Err(error) => tracing::warn!(%error, "clipboard unavailable"),
         }
     }
+    None
+}
+
+fn sound_recorder() -> Option<Arc<dyn SoundRecorder>> {
+    #[cfg(target_os = "linux")]
+    return Some(Arc::new(linux::PipeWireRecorder));
+    #[cfg(target_os = "windows")]
+    return Some(Arc::new(windows::WasapiRecorder));
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    None
+}
+
+/// Lets the person at this device hear others, if this platform has a way we can use.
+pub fn sound_player() -> Option<Arc<dyn SoundPlayer>> {
+    #[cfg(target_os = "linux")]
+    return Some(Arc::new(linux::PipeWirePlayer));
+    #[cfg(target_os = "windows")]
+    return Some(Arc::new(windows::WasapiPlayer));
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     None
 }
 

@@ -17,11 +17,11 @@ use tokio::task::JoinSet;
 use super::paste::{FileInPaste, FileSession, OpenList};
 use super::{SILENCE, not_given_to_wire};
 use crate::error::SessionError;
-use crate::gate::Gate;
 use crate::ports::{
     ByteReceiver, ByteSender, CopiedFileError, CopiedFiles, CopiedFilesPorts, CopiedHere,
     ListError, PasteProblem, PeerConnection, SystemError,
 };
+use crate::sharing::Sharing;
 
 const MAX_LIST_BYTES: usize = StreamKind::CopiedFileList.max_message_bytes();
 const MAX_FILE_BYTES: usize = StreamKind::CopiedFile.max_message_bytes();
@@ -86,8 +86,8 @@ impl Giver {
         }
     }
 
-    pub(crate) const fn gate(&self) -> &Gate {
-        &self.session.gate
+    pub(crate) const fn sharing(&self) -> &Sharing {
+        &self.session.sharing
     }
 
     pub(crate) fn set_in_use(&self, in_use: bool) {
@@ -263,7 +263,7 @@ impl Giver {
         };
         let given = self.lists_now(find).flatten();
         let given = given.ok_or(CopiedFileError::Stopped)?;
-        if !self.session.gate.is_open() {
+        if !self.session.sharing.is_on() {
             return Err(CopiedFileError::Stopped);
         }
         // Behind a lock screen nobody sees what leaves. A paste that is running goes on.
@@ -334,8 +334,8 @@ pub(crate) struct LocalCopies {
     last_look: Option<u64>,
     /// The number that the clipboard gave to the last copy we know.
     seen: Option<u64>,
-    /// Whether the gate was open at the last look. What is there when it opens is not given.
-    was_open: bool,
+    /// Whether files were shared at the last look. What is there when that begins is not given.
+    was_shared: bool,
     has_given: bool,
     /// The lists that are being made or sent. Something newer stops them.
     sending: JoinSet<()>,
@@ -347,7 +347,7 @@ impl LocalCopies {
             giver,
             last_look: None,
             seen: None,
-            was_open: false,
+            was_shared: false,
             has_given: false,
             sending: JoinSet::new(),
         }
@@ -355,7 +355,7 @@ impl LocalCopies {
 
     /// An error when nobody can tell now, because another program has the clipboard open.
     pub(crate) async fn look(&mut self) -> Result<FilesHere, SystemError> {
-        if !self.giver.session.gate.is_open() {
+        if !self.giver.session.sharing.is_on() {
             self.stop_giving();
             return Ok(FilesHere::None);
         }
@@ -366,8 +366,8 @@ impl LocalCopies {
             same if same == last_look => FilesHere::SameAsBefore,
             Some(_) => FilesHere::New,
         };
-        if !self.was_open {
-            self.was_open = true;
+        if !self.was_shared {
+            self.was_shared = true;
             self.giver.give_again.store(false, Ordering::Relaxed);
             self.seen = copied.as_ref().map(|copied| copied.copy);
             if let Some(copied) = &copied {
@@ -428,7 +428,7 @@ impl LocalCopies {
 
     /// The other side does not know when the person here switches the clipboard off.
     pub(crate) fn stop_giving(&mut self) {
-        self.was_open = false;
+        self.was_shared = false;
         self.last_look = None;
         self.take_back();
     }

@@ -3,13 +3,15 @@
 mod connect;
 mod paste_check;
 mod session;
+mod sound;
 
 use std::sync::{Arc, RwLock};
 
-use cdrp_domain::{CloseReason, DeviceName};
+use cdrp_domain::{CloseReason, DeviceName, Permission};
 
 pub use connect::{ConnectError, ConnectRequest, ViewerCredentials};
 pub use session::{ViewerOutputs, ViewerSession};
+pub use sound::ViewerSound;
 
 use self::session::SessionParts;
 use crate::CancellationToken;
@@ -22,6 +24,8 @@ pub struct ViewerDependencies {
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
     /// Without them, files cannot be copied and pasted.
     pub copied_files: Option<CopiedFilesPorts>,
+    /// Without it this device does not ask to hear a host.
+    pub sound: Option<ViewerSound>,
     pub downloads: Arc<dyn DownloadStore>,
 }
 
@@ -67,10 +71,14 @@ impl ViewerService {
     /// closes any question it is still showing (an "Allow" prompt, a screen-sharing dialog).
     pub async fn connect(
         &self,
-        request: ConnectRequest,
+        mut request: ConnectRequest,
         outputs: ViewerOutputs,
         cancel: &CancellationToken,
     ) -> Result<ViewerSession, ConnectError> {
+        if self.deps.sound.is_none() {
+            let without_sound = request.requested_permissions.without(Permission::Sound);
+            request.requested_permissions = without_sound;
+        }
         let connection = tokio::select! {
             dialed = self.deps.dialer.dial(request.address) => dialed?,
             () = cancel.cancelled() => return Err(ConnectError::Cancelled),
@@ -108,6 +116,7 @@ impl ViewerService {
             outputs,
             clipboard: self.deps.clipboard.clone(),
             copied_files: self.deps.copied_files.clone(),
+            sound: self.deps.sound.clone(),
             downloads: Arc::clone(&self.deps.downloads),
         }))
     }

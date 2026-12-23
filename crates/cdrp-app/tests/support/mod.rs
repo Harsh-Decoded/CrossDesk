@@ -11,8 +11,11 @@ use cdrp_app::{
     HostPorts, HostScreen, Overview, SessionNews, SessionScreen, SignInService,
 };
 use cdrp_application::ports::{
-    InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
+    InputInjector, MediaError, SoundError, SoundPlayer, SoundRecorder, SystemError, VideoSink,
+    VideoSource, VideoSourceFactory,
 };
+use cdrp_application::sound::{SoundBuffer, SoundIntake};
+use cdrp_domain::sound::PACKET_SAMPLES;
 use cdrp_domain::{EncodedFrame, InputEvent, MonitorInfo, Platform, VideoSettings};
 use cdrp_presentation::{
     Ask, Brand, FileRow, LocalClock, LocalTime, Notice, Person, Presenter, Rights,
@@ -95,6 +98,36 @@ impl InputInjector for NoInput {
     }
 }
 
+/// The sound of a device that never stops playing.
+struct Tone;
+
+impl SoundRecorder for Tone {
+    fn record(&self, mut to: SoundIntake, stop: &CancellationToken) -> Result<(), SoundError> {
+        to.output_found();
+        while !stop.is_cancelled() {
+            to.sound(&[1000; PACKET_SAMPLES]);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+}
+
+struct Speaker(Arc<Told>);
+
+impl SoundPlayer for Speaker {
+    fn play(&self, from: Arc<SoundBuffer>, stop: &CancellationToken) -> Result<(), SoundError> {
+        let mut out = [0; PACKET_SAMPLES];
+        while !stop.is_cancelled() {
+            from.fill(&mut out);
+            if out.iter().any(|sample| *sample != 0) {
+                self.0.heard.store(true, Ordering::Relaxed);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+}
+
 /// Remembers what an app is told.
 #[derive(Default)]
 pub struct Told {
@@ -102,6 +135,8 @@ pub struct Told {
     pub asks: Mutex<Vec<Ask>>,
     pub connected: Mutex<Vec<String>>,
     pub changes: AtomicU32,
+    /// Something that is not silence came out of the speaker.
+    pub heard: AtomicBool,
 }
 
 impl AppListener for Told {
@@ -170,6 +205,7 @@ impl Device {
             presenter: Arc::new(Presenter::new(brand, Platform::Linux, Arc::new(FixedClock))),
             clipboard: None,
             file_clipboard: None,
+            sound_player: Some(Arc::new(Speaker(told.clone()))),
             device_name: Some(name.to_owned()),
             sign_in_service,
             listener: told.clone(),
@@ -184,6 +220,7 @@ impl Device {
                 pointer: Arc::clone(&pointer),
             }),
             input: Arc::new(NoInput),
+            sound: Some(Arc::new(Tone)),
             screen: told.clone(),
         });
         Self {
@@ -228,6 +265,7 @@ impl Device {
 }
 
 pub const ALL_RIGHTS: Rights = Rights {
+    hear: true,
     control: true,
     clipboard: true,
     files: true,

@@ -112,6 +112,7 @@ impl Visit {
             entry,
             permissions,
             copied_files,
+            requested,
         } = admission;
         let method = entry.method();
         let context = &self.context;
@@ -123,6 +124,7 @@ impl Visit {
             viewer: viewer.clone(),
             method,
             permissions,
+            requested,
             address: self.connection.peer_address().to_string(),
             started_unix: unix_now(),
         };
@@ -141,7 +143,7 @@ impl Visit {
             context.registry.remove(&session_id);
             return Err(reason);
         }
-        context.registry.cap_all(context.policy().permission_cap());
+        context.registry.cap_all(context.permission_cap());
         info.permissions = *permissions_rx.borrow_and_update();
 
         if method == AuthMethod::TrustedDevice {

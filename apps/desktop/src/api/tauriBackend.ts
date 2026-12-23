@@ -49,6 +49,7 @@ export const tauriBackend: Backend = {
   selectScreen: (screenId) => invoke("select_screen", { screenId }),
   showPointer: (shown) => invoke("show_pointer", { shown }),
   requestKeyframe: () => invoke("request_keyframe"),
+  hearSound: (on) => invoke("hear_sound", { on }),
   shareClipboard: (on) => invoke("share_clipboard", { on }),
   sendFileToDevice: (path) => invoke("send_file_to_device", { path }),
   stopSessionFile: (fileId) => invoke("stop_session_file", { fileId }),

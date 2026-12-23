@@ -59,6 +59,10 @@ message ControlMessage {
     ShowPointer show_pointer = 15;
     // Only for a side that sent CopiedFilesSupport: older ones end the session.
     PasteStopped paste_stopped = 16;
+    // Since 1.5.0. An older app ends the session when it gets one of these, so nobody sends
+    // them before the host granted the permission to hear it, which an older host never does.
+    SoundSwitch sound_switch = 20;
+    SoundStatus sound_status = 21;
   }
 }
 
@@ -186,6 +190,29 @@ message Goodbye {
   CloseReason reason = 1;
 }
 
+// Viewer to host: send me what you play, or stop it. It is off at the start of a session.
+message SoundSwitch {
+  bool on = 1;
+}
+
+enum SoundProblem {
+  // There is sound, as soon as something plays.
+  SOUND_PROBLEM_NONE = 0;
+  // The host has no loudspeakers and no headphones.
+  SOUND_PROBLEM_NO_OUTPUT = 1;
+  // The host hears the viewer at the same time.
+  SOUND_PROBLEM_OTHER_DIRECTION = 2;
+  // The host cannot record what it plays.
+  SOUND_PROBLEM_NOT_RECORDED = 3;
+  // Less than the sound needs comes through. Today only the viewer notices that, so no host says it.
+  SOUND_PROBLEM_SLOW_NETWORK = 4;
+}
+
+// Host to viewer: the first answer to every "on", and again after each change.
+message SoundStatus {
+  SoundProblem problem = 1;
+}
+
 // ---------- Input stream (unidirectional, viewer -> host) ----------
 
 enum MouseButton {
@@ -242,6 +269,20 @@ message VideoFrame {
   uint32 height = 5;
   // H.264 Annex-B access unit.
   bytes data = 6;
+}
+
+// ---------- Sound stream (unidirectional, host -> viewer) ----------
+
+enum SoundFormat {
+  SOUND_FORMAT_UNSPECIFIED = 0;
+  // 48 kHz, left and right in turn, 16 bit signed, little-endian. Not compressed.
+  SOUND_FORMAT_PCM_48K_STEREO = 1;
+}
+
+// 10 ms of sound. While the host plays nothing, nothing is sent.
+message SoundPacket {
+  SoundFormat format = 1;
+  bytes data = 2;
 }
 
 // ---------- File stream (bidirectional, opened by the sender) ----------

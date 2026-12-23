@@ -5,6 +5,7 @@ mod live_screen;
 mod pipewire_capture;
 mod pointer;
 mod portal;
+mod sound;
 mod x11;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use cdrp_application::ports::{InputInjector, MediaError, ScreenCapture};
 pub(crate) use self::copied_files::{file_clipboard, look_at_text};
 use self::pipewire_capture::PortalCapture;
 use self::portal::{PortalHub, PortalInput};
+pub(crate) use self::sound::{PipeWirePlayer, PipeWireRecorder};
 use crate::{CaptureFactory, PlatformConfig, UnsupportedInput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

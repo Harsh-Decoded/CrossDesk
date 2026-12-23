@@ -35,6 +35,7 @@ impl Desktop {
             presenter: Arc::new(presenter),
             clipboard: None,
             file_clipboard: None,
+            sound_player: None,
             device_name: Some("Desktop".to_owned()),
             sign_in_service: None,
             listener: Arc::new(Told::default()),
@@ -56,6 +57,7 @@ impl Desktop {
         self.app.share_with(HostPorts {
             video: Arc::new(Pictures(self.pointer.clone())),
             input: Arc::new(NoInput),
+            sound: None,
             screen: Arc::new(Nobody),
         });
         let password = NewPassword {

@@ -13,10 +13,14 @@ pub struct Words {
     pub qualities: Vec<Choice>,
     pub themes: Vec<Choice>,
     pub log_filters: Vec<Choice>,
+    /// "Hear what this phone plays"
+    pub may_hear: String,
     /// "Use the mouse and keyboard", or on a phone "Tap and type here".
     pub may_control: String,
     pub may_clipboard: String,
     pub may_files: String,
+    /// Below "Share the sound" in the settings.
+    pub sound_hint: String,
     pub not_saved: String,
     pub nothing_found: String,
     /// More than one device has the name that was typed.

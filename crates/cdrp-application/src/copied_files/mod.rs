@@ -30,8 +30,8 @@ pub(crate) use self::take::{ReceivedList, Taker};
 
 use self::give::GiverParts;
 use self::paste::{FileSession, NotGivenFn};
-use crate::gate::Gate;
 use crate::ports::{CopiedFilesPorts, PasteProblem, PeerConnection};
+use crate::sharing::Sharing;
 use crate::transfer::{RunningTransfers, UpdateFn};
 
 /// After this long without a word from the other side, a file cannot be read. A file manager must
@@ -92,7 +92,7 @@ pub(crate) struct FileSetup {
 impl FileSetup {
     pub(crate) fn start(
         self,
-        gate: Gate,
+        sharing: Sharing,
         copies: Arc<AtomicU64>,
     ) -> (Option<Arc<Giver>>, Option<Arc<Taker>>) {
         let (gives, takes) = if self.is_host {
@@ -102,7 +102,7 @@ impl FileSetup {
         };
         let session = FileSession {
             id: self.session_id,
-            gate,
+            sharing,
             over: self.over,
             running: self.running,
             on_update: self.on_update,

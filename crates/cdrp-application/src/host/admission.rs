@@ -49,6 +49,7 @@ pub(super) struct Admission {
     pub permissions: PermissionSet,
     /// What the viewer can do with copied files.
     pub copied_files: pb::CopiedFilesSupport,
+    pub requested: PermissionSet,
 }
 
 struct Hello {
@@ -111,7 +112,7 @@ pub(super) async fn admit(
                 return deny(writer, reason, 0).await;
             }
             // Read again: a setting can change while the person here thinks about the answer.
-            let cap = context.policy().permission_cap();
+            let cap = context.permission_cap();
             let permissions = granted
                 .intersect(cap)
                 .intersect(hello.requested)
@@ -131,6 +132,7 @@ pub(super) async fn admit(
                 entry,
                 permissions,
                 copied_files: hello.copied_files,
+                requested: hello.requested,
             })
         }
         Err(reason) => {
@@ -272,6 +274,7 @@ async fn attended_login(
         viewer: hello.viewer.clone(),
         address: connection.peer_address(),
         requested: hello.requested,
+        most: context.permission_cap(),
         short_auth_code,
     };
     let id = request.id.clone();
@@ -306,7 +309,11 @@ async fn attended_login(
                 return Err(CloseReason::AuthenticationFailed);
             }
             if trust_device {
-                enroll(context, &hello.viewer, permissions);
+                enroll(
+                    context,
+                    &hello.viewer,
+                    permissions.intersect(hello.requested),
+                );
             }
             Ok((Entry::Allowed, permissions))
         }

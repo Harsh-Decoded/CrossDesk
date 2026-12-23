@@ -26,6 +26,7 @@ windows-capture = "2"
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
@@ -43,6 +44,7 @@ windows = { version = "0.101", features = [
     "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",
     "Win32_System_Time",
+    "Win32_System_Variant",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -53,7 +55,7 @@ windows-service = "0.8"
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "remote_desktop", "screencast"] }
 fuser = { version = "=0.19.0", default-features = false }
 libc = "0.2"
-pipewire = "0.10"
+pipewire = { version = "0.10", features = ["v0_3_49"] }
 x11rb = { version = "0.14", features = ["randr", "xfixes", "xtest"] }
 
 [dev-dependencies]
@@ -61,6 +63,9 @@ async-trait.workspace = true
 cdrp-media = { workspace = true, features = ["test-codec"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+tokio.workspace = true
 
 [lints]
 workspace = true

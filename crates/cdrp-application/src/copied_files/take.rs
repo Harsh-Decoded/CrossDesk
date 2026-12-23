@@ -57,7 +57,7 @@ impl Taker {
     }
 
     pub(crate) fn is_allowed(&self) -> bool {
-        self.session.gate.is_open()
+        self.session.sharing.is_on()
     }
 
     /// Reads one list. `None` if it did not arrive completely, or is not allowed.
@@ -67,7 +67,7 @@ impl Taker {
         }
         tokio::select! {
             biased;
-            _ = self.session.gate.until_closed() => None,
+            _ = self.session.sharing.until_off() => None,
             received = receive_list(recv) => received,
         }
     }

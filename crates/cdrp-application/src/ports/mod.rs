@@ -5,6 +5,7 @@
 
 mod copied_files;
 mod media;
+mod sound;
 mod storage;
 mod system;
 mod transport;
@@ -17,6 +18,7 @@ pub use copied_files::{
 pub use media::{
     MediaError, RawFrame, ScreenCapture, VideoEncoder, VideoSink, VideoSource, VideoSourceFactory,
 };
+pub use sound::{SoundError, SoundPlayer, SoundRecorder};
 pub use storage::{
     AuditEvent, AuditKind, AuditLog, AuditRecord, ChangedSetting, DownloadStore, IncomingFile,
     OutgoingFile, StorageError, TrustStore,

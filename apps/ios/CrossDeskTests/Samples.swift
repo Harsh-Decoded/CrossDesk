@@ -20,8 +20,8 @@ extension Note {
 }
 
 extension Rights {
-    static let everything = Rights(control: true, clipboard: true, files: true)
-    static let watching = Rights(control: false, clipboard: false, files: false)
+    static let everything = Rights(hear: true, control: true, clipboard: true, files: true)
+    static let watching = Rights(hear: false, control: false, clipboard: false, files: false)
 }
 
 extension RemoteScreen {

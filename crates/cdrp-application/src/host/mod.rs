@@ -3,8 +3,10 @@
 mod admission;
 mod input;
 mod policy;
+mod recording;
 mod registry;
 mod session;
+mod sound;
 mod visit;
 
 use std::net::IpAddr;
@@ -23,15 +25,18 @@ use tokio_util::sync::CancellationToken;
 pub use policy::HostPolicy;
 pub use registry::ActiveSessionInfo;
 
+use self::recording::SharedRecording;
 use self::registry::SessionRegistry;
+use self::sound::SoundSource;
 use self::visit::Visit;
 use crate::control::GOODBYE_TIME;
 use crate::error::SessionError;
 use crate::ports::{
     AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, CopiedFilesPorts, DownloadStore, HostEvent,
-    HostObserver, InputInjector, Listener, OutgoingFile, PeerConnection, StorageError, TrustStore,
-    VideoSourceFactory,
+    HostObserver, InputInjector, Listener, OutgoingFile, PeerConnection, SoundRecorder,
+    StorageError, TrustStore, VideoSourceFactory,
 };
+use crate::sound::SoundPartners;
 use crate::transfer::{RunningTransfers, TransferContext, send_file};
 
 const MAX_SESSIONS: usize = 4;
@@ -46,11 +51,26 @@ pub struct HostDependencies {
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
     /// Without them, files cannot be copied and pasted.
     pub copied_files: Option<CopiedFilesPorts>,
+    /// Without it nobody is offered to hear this device.
+    pub sound: Option<HostSound>,
     pub consent: Arc<dyn ConsentPrompt>,
     pub trust: Arc<dyn TrustStore>,
     pub downloads: Arc<dyn DownloadStore>,
     pub audit: Arc<dyn AuditLog>,
     pub observer: Arc<dyn HostObserver>,
+}
+
+/// What the host needs to let viewers hear what this device plays.
+pub struct HostSound {
+    pub recorder: Arc<dyn SoundRecorder>,
+    /// The same one that the viewer of this app has.
+    pub partners: Arc<SoundPartners>,
+}
+
+impl std::fmt::Debug for HostSound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostSound").finish_non_exhaustive()
+    }
 }
 
 impl std::fmt::Debug for HostDependencies {
@@ -64,6 +84,7 @@ pub(crate) struct HostContext {
     policy: watch::Sender<HostPolicy>,
     throttle: Mutex<AuthThrottle<IpAddr>>,
     registry: SessionRegistry,
+    sound: Option<SoundSource>,
     transfers: Arc<RunningTransfers>,
     /// Limits viewers that are still signing in, so nobody can exhaust the host.
     admissions: Arc<Semaphore>,
@@ -74,6 +95,16 @@ pub(crate) struct HostContext {
 impl HostContext {
     fn policy(&self) -> HostPolicy {
         self.policy.borrow().clone()
+    }
+
+    /// The most that anyone may do here now: what the settings allow and this device can do.
+    fn permission_cap(&self) -> PermissionSet {
+        let cap = self.policy.borrow().permission_cap();
+        if self.sound.is_some() {
+            cap
+        } else {
+            cap.without(Permission::Sound)
+        }
     }
 
     fn record_files(
@@ -123,9 +154,14 @@ impl std::fmt::Debug for HostService {
 
 impl HostService {
     pub fn new(deps: HostDependencies, policy: HostPolicy) -> Self {
+        let sound = deps.sound.as_ref().map(|sound| SoundSource {
+            recording: SharedRecording::new(Arc::clone(&sound.recorder)),
+            partners: Arc::clone(&sound.partners),
+        });
         Self {
             context: Arc::new(HostContext {
                 deps,
+                sound,
                 policy: watch::Sender::new(policy),
                 throttle: Mutex::new(AuthThrottle::new()),
                 registry: SessionRegistry::default(),
@@ -142,9 +178,8 @@ impl HostService {
 
     /// Applies new settings. Running sessions lose permissions that are now switched off.
     pub fn update_policy(&self, policy: HostPolicy) {
-        let cap = policy.permission_cap();
         self.context.policy.send_replace(policy);
-        self.context.registry.cap_all(cap);
+        self.context.registry.cap_all(self.context.permission_cap());
     }
 
     /// Accepts viewers until the listener shuts down.
@@ -215,14 +250,15 @@ impl HostService {
             .close_where(CloseReason::HostDisconnected, |_| true);
     }
 
-    /// Changes what a running session may do. Viewing the screen is always kept.
+    /// Changes what a running session may do. Viewing the screen is always kept, and nobody gets
+    /// more than their app asked for at the start.
     pub fn set_session_permissions(
         &self,
         session_id: &SessionId,
         permissions: PermissionSet,
     ) -> bool {
         let capped = permissions
-            .intersect(self.context.policy().permission_cap())
+            .intersect(self.context.permission_cap())
             .with(Permission::ViewScreen);
         self.context.registry.set_permissions(session_id, capped)
     }

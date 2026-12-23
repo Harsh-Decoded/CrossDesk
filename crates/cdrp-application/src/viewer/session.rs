@@ -19,6 +19,7 @@ use tokio_util::task::TaskTracker;
 
 use super::connect::Established;
 use super::paste_check::{PasteCheck, PasteKeys};
+use super::sound::{SoundListener, ViewerSound};
 use crate::clipboard_sync::{ClipboardSync, file_work};
 use crate::control::{ControlReader, ControlWriter, GOODBYE_TIME, WriterTask};
 use crate::copied_files::{FileSetup, Giver};
@@ -69,6 +70,7 @@ struct Shared {
     /// `None` when the host cannot leave its mouse pointer out of the picture.
     pointer_tx: Option<watch::Sender<bool>>,
     clipboard: Option<ClipboardSync>,
+    sound: Option<SoundListener>,
     cancel: CancellationToken,
     events: Arc<dyn ViewerObserver>,
     transfers: Arc<RunningTransfers>,
@@ -89,6 +91,7 @@ pub(crate) struct SessionParts {
     pub outputs: ViewerOutputs,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
     pub copied_files: Option<CopiedFilesPorts>,
+    pub sound: Option<ViewerSound>,
     pub downloads: Arc<dyn DownloadStore>,
 }
 
@@ -100,6 +103,7 @@ impl ViewerSession {
             outputs,
             clipboard,
             copied_files,
+            sound,
             downloads,
         } = parts;
         let Established {
@@ -119,6 +123,10 @@ impl ViewerSession {
         let (input_tx, input_rx) = mpsc::channel::<InputEvent>(INPUT_QUEUE);
         let (permissions_tx, permissions_rx) = watch::channel(permissions);
         let (pointer_tx, pointer_rx) = watch::channel(true);
+        let sound = sound.map(|sound| {
+            let events = Arc::clone(&outputs.events);
+            SoundListener::new(sound, host.fingerprint, permissions_rx.clone(), events)
+        });
         let short_auth_code = connection.short_auth_code().unwrap_or_default();
         let transfers = Arc::new(RunningTransfers::default());
         let pastes = TaskTracker::new();
@@ -168,6 +176,7 @@ impl ViewerSession {
             input_tx,
             pointer_tx: can_hide_pointer.then_some(pointer_tx),
             clipboard: clipboard.clone(),
+            sound: sound.clone(),
             cancel: cancel.clone(),
             events: Arc::clone(&outputs.events),
             transfers: Arc::clone(&transfers),
@@ -190,6 +199,7 @@ impl ViewerSession {
             pointer: pointer_rx,
             clipboard,
             paste_check,
+            sound,
             transfers,
             pastes,
             cancel,
@@ -277,6 +287,13 @@ impl ViewerSession {
         }
     }
 
+    /// Hears the host or not. While it is off, the host sends nothing.
+    pub fn set_sound(&self, on: bool) {
+        if let Some(sound) = &self.shared.sound {
+            sound.switch(on);
+        }
+    }
+
     /// Tells whether the person is in the window of this session. Files that they copy are offered
     /// to the host only when they come here afterwards.
     pub fn set_in_use(&self, in_use: bool) {
@@ -330,6 +347,7 @@ struct Runtime {
     pointer: watch::Receiver<bool>,
     clipboard: Option<ClipboardSync>,
     paste_check: Option<PasteCheck>,
+    sound: Option<SoundListener>,
     transfers: Arc<RunningTransfers>,
     pastes: TaskTracker,
     cancel: CancellationToken,
@@ -362,6 +380,9 @@ impl Runtime {
         ));
         if let Some(sync) = self.clipboard.clone() {
             tasks.spawn(sync.watch_local(control_tx.clone(), self.cancel.clone()));
+        }
+        if let Some(sound) = self.sound.clone() {
+            tasks.spawn(sound.ask(control_tx.clone(), self.cancel.clone()));
         }
 
         let reason = self.wait_for_end(reader, &permissions_tx, control_tx).await;
@@ -431,6 +452,11 @@ impl Runtime {
                         .events
                         .on_viewer_event(ViewerEvent::PermissionsChanged { permissions });
                 }
+                Body::SoundStatus(status) => {
+                    if let Some(sound) = &self.sound {
+                        sound.host_says(&status);
+                    }
+                }
                 Body::Goodbye(goodbye) => return close_reason_from_wire(goodbye.reason()),
                 Body::Ping(_) | Body::Pong(_) => {}
                 _ => return CloseReason::ProtocolViolation,
@@ -461,6 +487,7 @@ impl Runtime {
         };
         let downloads = Arc::clone(&self.downloads);
         let clipboard = self.clipboard.clone();
+        let sound = self.sound.clone();
         async move {
             let mut children = JoinSet::new();
             while let Some(Some(incoming)) = cancel.run_until_cancelled(streams.next()).await {
@@ -472,6 +499,14 @@ impl Runtime {
                         recv,
                     } => {
                         children.spawn(receive_video(recv, Arc::clone(&video)));
+                    }
+                    IncomingStream::Unidirectional {
+                        kind: StreamKind::Sound,
+                        recv,
+                    } if sound.is_some() => {
+                        if let Some(sound) = sound.clone() {
+                            children.spawn(sound.receive(recv));
+                        }
                     }
                     IncomingStream::Bidirectional {
                         kind: StreamKind::File,

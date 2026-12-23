@@ -7,7 +7,7 @@ use cdrp_domain::copied_files::{CopiedEntry, EntryKind};
 use cdrp_domain::input::InputError;
 use cdrp_domain::{
     AuthMethod, CloseReason, EncodedFrame, InputEvent, KeyCode, MonitorInfo, MouseButton,
-    NormalizedPoint, Platform,
+    NormalizedPoint, Platform, SoundProblem,
 };
 use thiserror::Error;
 
@@ -244,6 +244,45 @@ pub fn frame_from_wire(frame: pb::VideoFrame) -> EncodedFrame {
     }
 }
 
+pub fn sound_to_wire(samples: &[i16]) -> pb::SoundPacket {
+    pb::SoundPacket {
+        format: pb::SoundFormat::Pcm48kStereo.into(),
+        data: samples.iter().flat_map(|it| it.to_le_bytes()).collect(),
+    }
+}
+
+pub fn sound_from_wire(packet: &pb::SoundPacket) -> Result<Vec<i16>, ConvertError> {
+    if packet.format() != pb::SoundFormat::Pcm48kStereo {
+        return Err(ConvertError::UnknownEnum("sound_format"));
+    }
+    // What is left of a cut sample is of no use.
+    let (samples, _) = packet.data.as_chunks();
+    let samples = samples.iter().copied().map(i16::from_le_bytes);
+    Ok(samples.collect())
+}
+
+/// `None` means that there is sound, as soon as something plays.
+pub fn sound_problem_to_wire(problem: Option<SoundProblem>) -> pb::SoundProblem {
+    match problem {
+        None => pb::SoundProblem::None,
+        Some(SoundProblem::NoOutput) => pb::SoundProblem::NoOutput,
+        Some(SoundProblem::OtherDirection) => pb::SoundProblem::OtherDirection,
+        Some(SoundProblem::NotRecorded) => pb::SoundProblem::NotRecorded,
+        Some(SoundProblem::SlowNetwork) => pb::SoundProblem::SlowNetwork,
+    }
+}
+
+/// A newer host can have a reason that this version does not know.
+pub fn sound_problem_from_wire(status: &pb::SoundStatus) -> Option<SoundProblem> {
+    match pb::SoundProblem::try_from(status.problem) {
+        Ok(pb::SoundProblem::None) => None,
+        Ok(pb::SoundProblem::NoOutput) => Some(SoundProblem::NoOutput),
+        Ok(pb::SoundProblem::OtherDirection) => Some(SoundProblem::OtherDirection),
+        Ok(pb::SoundProblem::SlowNetwork) => Some(SoundProblem::SlowNetwork),
+        Ok(pb::SoundProblem::NotRecorded) | Err(_) => Some(SoundProblem::NotRecorded),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,6 +365,43 @@ mod tests {
         });
         assert!(!monitor.name.contains('\u{1b}'));
         assert_eq!(monitor.name.chars().count(), 64);
+    }
+
+    #[test]
+    fn sound_round_trips() {
+        let samples = [0, 1, -1, i16::MAX, i16::MIN, 300];
+        assert_eq!(sound_from_wire(&sound_to_wire(&samples)).unwrap(), samples);
+    }
+
+    #[test]
+    fn odd_sound_does_no_harm() {
+        let cut = pb::SoundPacket {
+            data: vec![1, 0, 7],
+            ..sound_to_wire(&[])
+        };
+        assert_eq!(sound_from_wire(&cut).unwrap(), [1]);
+        for format in [0, 99] {
+            let unknown = pb::SoundPacket {
+                format,
+                data: vec![1; 4],
+            };
+            assert!(sound_from_wire(&unknown).is_err());
+        }
+    }
+
+    #[test]
+    fn sound_problems_round_trip() {
+        let read = |problem| sound_problem_from_wire(&pb::SoundStatus { problem });
+        for problem in [
+            None,
+            Some(SoundProblem::NoOutput),
+            Some(SoundProblem::OtherDirection),
+            Some(SoundProblem::NotRecorded),
+            Some(SoundProblem::SlowNetwork),
+        ] {
+            assert_eq!(read(sound_problem_to_wire(problem).into()), problem);
+        }
+        assert_eq!(read(99), Some(SoundProblem::NotRecorded));
     }
 
     #[test]

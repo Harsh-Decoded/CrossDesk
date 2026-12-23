@@ -18,7 +18,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
  cdrp-transport (QUIC/mTLS)  cdrp-security (identity, Argon2id, SPAKE2, SAS)
  cdrp-protocol (protobuf + framing)  cdrp-storage (JSON files, audit log)
  cdrp-discovery (mDNS)  cdrp-media (Cisco OpenH264)  cdrp-platform (capture, input, clipboard,
-                                                   Windows SYSTEM service + agent)
+                                                   sound, Windows SYSTEM service + agent)
 ```
 
 ## Layers
@@ -43,6 +43,8 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | `ClipboardPort` | Read and write clipboard text | arboard, Android and iOS bridges |
 | `FileClipboardPort` | Notice copied files, and offer the files of the other side to the programs here (ADR-020) | OLE clipboard (Windows), own X11 selection and FUSE folder (Linux). Phones: none |
 | `LocalFilesPort` | List and read the files that were copied here | `LocalFiles` |
+| `SoundRecorder` | What the device plays, never a microphone | PipeWire, WASAPI loopback |
+| `SoundPlayer` | Play the sound of another device on the standard output | PipeWire, WASAPI |
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |
 | `DownloadStore` | Where received files are written | `FolderDownloadStore` |
 | `AuditLog` | Security events | `JsonlAuditLog` |
@@ -56,6 +58,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 3. On success the host sends `AuthResult`, opens the screen (racing the viewer leaving), then sends `SessionStarted` with the granted `PermissionSet` and announces the session.
    A viewer that gives up closes the connection. The core then dismisses the consent question and cancels the screen opening, and the platform withdraws its own dialog (on Wayland the portal request). Nothing is left for the person at the host to answer.
 4. The host opens the video stream. The viewer opens the input stream. Either side opens file streams.
+   With the permission to hear, the viewer asks for sound and the host opens a sound stream (ADR-021).
 5. Every host handler checks the session's live `PermissionSet` before it acts. Permissions can change mid-session.
 6. The host shows every connected person all the time (list, amber tray icon with the number, Android notice) and can end any session in one step.
 
@@ -76,4 +79,5 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 - Phones keep one connection at a time. The rule lives in `cdrp-ffi` (`viewer.rs`): a new connection or `disconnect` ends the one before, and its screen hears nothing more. On the desktop each session window owns its connection and cancels it when closed.
 - All viewers of a shared Wayland screen use one PipeWire stream (`linux/pipewire_capture.rs`), because the desktop tells the shape of the mouse pointer only once. Every stream has a PipeWire connection of its own. As long as nobody hides the pointer, the desktop draws it. After that the desktop tells it apart from the picture, and each viewer's thread draws it into its own copy, or leaves it out (ADR-018).
 - Up to four people see one Android phone. The phone captures and encodes its screen once, and `cdrp-ffi` (`shared_screen.rs`) hands every frame to each of them.
+- A device records its sound once, on one blocking thread, for everybody who listens (`host/recording.rs`). It goes on for half a second after the last listener left. Each viewer plays on a blocking thread that runs only while there is something to hear. The callbacks of the sound card take their data from `SoundBuffer`, which never waits for the network.
 - Capture and encoding run on a dedicated thread per session that keeps only the newest frame, so a slow network gets fewer frames. The ones that are already encoded wait in the QUIC stream (up to 1.25 MB) and come late (ADR-019).

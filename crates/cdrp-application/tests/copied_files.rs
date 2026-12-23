@@ -69,15 +69,16 @@ fn accept() -> ConsentDecision {
     }
 }
 
-fn computer(
-    can: bool,
-) -> (
-    Arc<MemoryClipboard>,
-    Option<cdrp_application::ports::CopiedFilesPorts>,
-) {
-    let clipboard = Arc::new(MemoryClipboard::default());
-    let ports = can.then(|| clipboard.ports());
-    (clipboard, ports)
+/// Without sound, because its threads do not know the pretended time of these tests.
+fn computer(can: bool) -> Equipment {
+    let mut equipment = Equipment {
+        has_sound: false,
+        ..Equipment::default()
+    };
+    if !can {
+        equipment.copied_files = None;
+    }
+    equipment
 }
 
 /// Lets `viewer` in at the host. They talk through a pipe in this program.
@@ -92,9 +93,8 @@ async fn visit(
     let door = Arc::new(OneVisitor::new(host_end));
     let closing = host.closing.clone();
     tokio::spawn(async move { service.serve_until(door, closing).await });
-    let (clipboard, ports) = computer(can);
     let dialer = Arc::new(OneHost(viewer_end.clone()));
-    let viewer = new_viewer_with(dialer, fingerprint, clipboard, ports);
+    let viewer = new_viewer_with(dialer, fingerprint, computer(can));
     let request = request(host.address, ViewerCredentials::Attended);
     let (session, out) = connect(&viewer, request).await;
     (viewer, session.unwrap(), out, viewer_end)
@@ -102,8 +102,12 @@ async fn visit(
 
 async fn devices(setup: Setup) -> Devices {
     run_faster();
-    let (clipboard, ports) = computer(setup.host_can);
-    let host = start_host_with(FakeVideo::default(), clipboard, ports, |_| {}, accept());
+    let host = start_host_with(
+        FakeVideo::default(),
+        computer(setup.host_can),
+        |_| {},
+        accept(),
+    );
     let (viewer, session, out, wire) = visit(&host, 3, setup.viewer_can).await;
     session.set_in_use(true);
     // What is on the clipboard at the beginning is not shared.
@@ -449,8 +453,7 @@ async fn a_file_that_nobody_reads_on_makes_room_for_others_and_goes_on_later() {
 #[tokio::test(start_paused = true)]
 async fn files_from_before_the_visit_are_not_given() {
     run_faster();
-    let (clipboard, ports) = computer(true);
-    let host = start_host_with(FakeVideo::default(), clipboard, ports, |_| {}, accept());
+    let host = start_host_with(FakeVideo::default(), computer(true), |_| {}, accept());
     host.clipboard.copy_files(&[file("a.txt", 10)]);
     let (viewer, session, mut out, _) = visit(&host, 3, true).await;
     viewer.clipboard.copy_files(&[file("b.txt", 10)]);

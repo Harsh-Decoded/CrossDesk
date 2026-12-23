@@ -68,6 +68,7 @@ impl CrossDeskCore {
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
             file_clipboard: None,
+            sound_player: None,
             device_name: Some(device_name),
             sign_in_service: None,
             listener: Arc::new(ForeignListener {
@@ -210,6 +211,7 @@ impl CrossDeskCore {
         self.app.share_with(HostPorts {
             video: Arc::new(SharedScreen::new(video)),
             input: Arc::new(ForeignInput(input)),
+            sound: None,
             screen: Arc::new(ForeignHostScreen(screen)),
         });
     }

@@ -1,4 +1,7 @@
+use std::io;
 use std::net::SocketAddr;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -13,7 +16,7 @@ use cdrp_security::{
     short_auth_code,
 };
 use rustls::pki_types::CertificateDer;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWrite};
 
 use crate::UNREAD_LIMIT;
 
@@ -93,6 +96,34 @@ fn set_priority(send: &quinn::SendStream, kind: StreamKind) {
     }
 }
 
+/// QUIC takes seconds of sound when the network is slow. Whoever ends this stream wants no more
+/// sound to leave, so what waits is thrown away.
+struct SoundStream(quinn::SendStream);
+
+impl Drop for SoundStream {
+    fn drop(&mut self) {
+        let _ = self.0.reset(quinn::VarInt::from_u32(0));
+    }
+}
+
+impl AsyncWrite for SoundStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        AsyncWrite::poll_write(Pin::new(&mut self.0), context, bytes)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        AsyncWrite::poll_flush(Pin::new(&mut self.0), context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        AsyncWrite::poll_shutdown(Pin::new(&mut self.0), context)
+    }
+}
+
 async fn write_tag(send: &mut quinn::SendStream, kind: StreamKind) -> Result<(), TransportError> {
     send.write_all(&[kind.tag()])
         .await
@@ -140,6 +171,9 @@ impl PeerConnection for QuicConnection {
     async fn open_unidirectional(&self, kind: StreamKind) -> Result<ByteSender, TransportError> {
         let mut send = self.inner.open_uni().await.map_err(map_connection_error)?;
         write_tag(&mut send, kind).await?;
+        if kind == StreamKind::Sound {
+            return Ok(Box::new(SoundStream(send)));
+        }
         Ok(Box::new(send))
     }
 
@@ -182,8 +216,11 @@ impl PeerConnection for QuicConnection {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use cdrp_application::ports::Listener;
     use cdrp_security::DeviceIdentity;
+    use tokio::io::AsyncWriteExt;
 
     use super::*;
     use crate::{QuicDialer, QuicListener};
@@ -194,15 +231,38 @@ mod tests {
         stream.finish().unwrap();
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_strange_stream_does_not_end_the_others() {
+    async fn two_ends() -> (Arc<dyn PeerConnection>, QuicConnection) {
         let any_port = "127.0.0.1:0".parse().unwrap();
         let identity = DeviceIdentity::generate().unwrap();
         let listener = QuicListener::bind_to(&identity, any_port).unwrap();
         let address = listener.local_address().unwrap();
         let dialer = QuicDialer::new(&DeviceIdentity::generate().unwrap()).unwrap();
         let (accepted, dialed) = tokio::join!(listener.accept(), dialer.connect(address));
-        let (here, there) = (accepted.unwrap().unwrap(), dialed.unwrap().inner);
+        (accepted.unwrap().unwrap(), dialed.unwrap())
+    }
+
+    /// The sound that waits is from before the permission was taken away, for example.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sound_that_still_waits_is_not_sent_after_the_end() {
+        let (here, there) = two_ends().await;
+        let much = vec![1; 200_000];
+        for (kind, arrives) in [(StreamKind::Video, true), (StreamKind::Sound, false)] {
+            let mut stream = there.open_unidirectional(kind).await.unwrap();
+            stream.write_all(&much).await.unwrap();
+            let accepted = here.accept_stream().await.unwrap();
+            let IncomingStream::Unidirectional { mut recv, .. } = accepted else {
+                panic!("it goes one way");
+            };
+            drop(stream);
+            let read = recv.read_to_end(&mut Vec::new()).await;
+            assert_eq!(read.is_ok(), arrives, "{kind:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_strange_stream_does_not_end_the_others() {
+        let (here, there) = two_ends().await;
+        let there = there.inner;
 
         open_with(&there, &[0x7f]).await;
         open_with(&there, &[]).await;

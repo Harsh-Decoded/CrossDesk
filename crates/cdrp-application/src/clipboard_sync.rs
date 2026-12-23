@@ -16,8 +16,8 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::copied_files::{FileSetup, FilesHere, Giver, LocalCopies, ReceivedList, Taker};
-use crate::gate::Gate;
 use crate::ports::{ClipboardPort, IncomingStream, SystemError};
+use crate::sharing::Sharing;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
@@ -32,9 +32,9 @@ pub(crate) struct ClipboardSync {
 struct Shared {
     clipboard: Arc<dyn ClipboardPort>,
     guard: Mutex<ClipboardLoopGuard>,
-    gate: Gate,
     /// What the person on this side wants.
     switched_on: watch::Sender<bool>,
+    sharing: Sharing,
     /// Counts everything that is copied here, files too.
     copies: Arc<AtomicU64>,
     /// The number of the last thing that was copied on the other side.
@@ -54,17 +54,10 @@ impl ClipboardSync {
     ) -> Self {
         let switched_on = watch::Sender::new(true);
         let copies: Arc<AtomicU64> = Arc::default();
-        let gate = Gate {
-            needed: PermissionSet::empty().with(Permission::Clipboard),
-            permissions,
-            switched_on: switched_on.subscribe(),
-        };
+        let sharing = Sharing::new(Permission::Clipboard, permissions, switched_on.subscribe());
         let (giver, taker) = files.map_or((None, None), |files| {
             files.start(
-                Gate {
-                    needed: PermissionSet::copied_files(),
-                    ..gate.clone()
-                },
+                sharing.needing(PermissionSet::copied_files()),
                 Arc::clone(&copies),
             )
         });
@@ -72,8 +65,8 @@ impl ClipboardSync {
             shared: Arc::new(Shared {
                 clipboard,
                 guard: Mutex::new(ClipboardLoopGuard::new()),
-                gate,
                 switched_on,
+                sharing,
                 copies,
                 newest_from_there: tokio::sync::Mutex::default(),
                 giver,
@@ -97,7 +90,7 @@ impl ClipboardSync {
         if let Some(taker) = &shared.taker {
             taker.replace();
         }
-        if !shared.gate.is_open() {
+        if !shared.sharing.is_on() {
             return false;
         }
         let Ok(text) = ClipboardText::new(&update.text) else {
@@ -148,10 +141,10 @@ impl ClipboardSync {
         let shared = &self.shared;
         let mut files = shared.giver.clone().map(LocalCopies::new);
         let watching = async {
-            while shared.gate.until_open().await.is_ok() {
+            while shared.sharing.until_on().await.is_ok() {
                 tokio::select! {
                     biased;
-                    ended = shared.gate.until_closed() => if ended.is_err() { return },
+                    ended = shared.sharing.until_off() => if ended.is_err() { return },
                     () = shared.send_changes(files.as_mut(), &outgoing) => return,
                 }
                 if let Some(files) = &mut files {

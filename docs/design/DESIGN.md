@@ -44,7 +44,7 @@ These are the same in every brand, language and version.
 4. **Asking for permission is never softened.** The dialog names the device, its system, ID and address, shows the code and says to decline if the codes differ. "Decline" and "Allow" have the same size. Pressing Enter must not allow by accident, so the first focus is on the title. An answer in the first half second does not count, because a click or a tap can be on its way to what was there before. Closing it means decline.
 5. **Seeing the screen cannot be switched off during a session**, so it is shown as "Always", not as a switch that lies.
 6. **Never claim what the app cannot know.** A saved device that is not on the network is grey. It is not "offline": it may be switched on somewhere else.
-7. **Never show or log** passwords, clipboard text or file contents.
+7. **Never show or log** passwords, clipboard text or file contents, and never keep or log the sound of a device.
 8. **If the other device is not the one that was saved**, say so plainly and do not offer to continue.
 9. **Licence lines stay.** On computers the About section always has the exact line "OpenH264 Video Codec provided by Cisco Systems, Inc.". While an app still uses Lucide icons, "Icons from Lucide (ISC licence)." stays too.
 
@@ -55,7 +55,7 @@ These are the same in every brand, language and version.
 - **Computer:** a frame (title bar 44 high, device list 240 to 288 wide) and one page beside it with a rounded top left corner. The list shows, from top to bottom: the field to connect, Connected now, This computer, On your network, Saved; at the bottom an update that is ready, help and Settings. Window 1120 by 740, never smaller than 900 by 520: below that the rows break. The content of a page is at most 760 wide and in the middle, so in a wide window both sides have the same space.
 - **Phone:** the same things, one page at a time. Lists are blocks on a tinted page. Sheets slide up from below.
 - **Phone held sideways, and tablets:** the same pages, at most 600 wide, in the middle. During a session the tools move to the right side, so a wide screen gets the full height.
-- **Session:** the other screen gets all the space. One toolbar, every tool with an icon **and** a word. Window 1280 by 800, never smaller than 800 by 420: there the tools of a computer still fit on one line below the name. In full screen on a computer it slides in from the top edge.
+- **Session:** the other screen gets all the space. One toolbar, every tool with an icon **and** a word. Window 1280 by 800, never smaller than 800 by 420: there the tools of a computer still fit on one line below the name. Below a width of 900 that line is as wide as the window. In full screen on a computer it slides in from the top edge.
 - **Zoom:** with 200 % zoom the smallest windows have the room of 450 by 260 and 400 by 210. Below a width of 600 the device list gets narrower, names go on a second line, and the tools of a session keep the word and lose the icon. The title bar always stays, and everything can be reached.
 - **Before and after a session:** one message in the middle: what happens, and one next step.
 
@@ -127,6 +127,7 @@ No other sizes, and two weights only: 400 and 600. The text font is the one each
 - Cancel changes nothing: a choice that led to a question goes back to what it was.
 - If something cannot be saved, the control goes back to its old state and one line in `c.danger` below it says so: "This could not be saved. Try again."
 - A forgotten device stays in the list only while it is on the network, and then it is like new.
+- "Sound" is among the tools of a session only while the person may hear the other device. It is on at first. If there is nothing to hear, "No sound" stands in its place: words, not a button, because nobody here can change it. Pointing at it says why.
 - An answer appears where the action was: "Copy" turns into "Copied". No messages that fly in and vanish.
 - Someone who **asks** brings the window to the front. Someone who **is connected** does not: a notice and the tray icon are enough.
 - Escape closes a menu or dialog.
@@ -148,6 +149,7 @@ No other sizes, and two weights only: 400 and 600. The text font is the one each
 | Controls, Watches; Only watching (on the watcher's side) | full access, view only |
 | Let in without asking; Make it ask | trusted device; revoke, ask again |
 | Who can connect; with a password | attended and unattended access |
+| Sound; Hear what this computer plays; Share the sound | audio, system audio, loopback |
 | On your network; Saved | online, offline, nearby, remembered |
 | This computer, This phone | local host |
 | Forget this device | delete |
@@ -167,10 +169,10 @@ Notices drawn by the system:
 | When | Title | Text | Button |
 | --- | --- | --- | --- |
 | Someone asks | Karim's PC wants to connect | Open *company* to allow or decline. | |
-| Computer: someone connected | Ana's laptop is connected | It can use the mouse and keyboard. *or* It can only watch. | |
+| Computer: someone connected | Ana's laptop is connected | It can use the mouse and keyboard, and hear this computer. *or* It can use the mouse and keyboard. *or* It can watch and hear. *or* It can only watch. | |
 | Computer: started at sign-in | *Company* is running | It started when you signed in. Open it from the tray. | |
 | Phone: others can reach it (stays) | Others can reach this phone | Open *company* to change who can connect. | Turn off |
-| Phone: someone is connected (stays) | Ana's laptop is connected *or* 3 connected | It can tap and type. *or* It can only watch. *or* 1 controls, 2 watch | End session *or* End all |
+| Phone: someone is connected (stays) | Ana's laptop is connected *or* 3 connected | It can tap, type and hear. *or* It can tap and type. *or* It can watch and hear. *or* It can only watch. *or* 1 controls, 2 watch | End session *or* End all |
 | Phone: Android stopped it | Nobody can connect any more | Android stopped sharing this screen. Open *company* to turn it on again. | |
 
 Some messages have no screen on the canvas:
@@ -186,7 +188,8 @@ Some messages have no screen on the canvas:
 | Waiting for someone at a device that has no password | As on the canvas, without "Or type its password" |
 | The app has no video codec and cannot get it | "The picture cannot be shown" and "The video part of *Company* is missing on this computer. Connect it to the internet once, then try again.", with "Try again" and "Close" |
 | Another program uses the port | "Others cannot connect" and "Another program uses port 46464. Choose another port in the settings." On a phone: "Another app uses port 46464. Close it and try again." |
-| Switching the clipboard or files on for a connected person while the settings switch it off | The switch goes back, and below it "This is switched off in the settings, for everyone." |
+| Switching the sound, the clipboard or files on for a connected person while the settings switch it off | The switch goes back, and below it "This is switched off in the settings, for everyone." |
+| Why there is "No sound" | "Studio has no sound output", as on the canvas. If the two devices show each other: "You hear Studio only while it does not hear you". If recording fails: "The sound of Studio cannot be recorded". If the network cannot carry it: "The network is too slow for sound now" |
 | The session starts while a password is being typed | "Click the picture to type there", a button on the picture. The keyboard stays here until then, so that the password does not go to the other computer |
 | Android does not show the notices of the app, but others can connect | On "Who can connect": "Notices are off" and "Outside this app, nothing shows who is connected or who asks.", with "Allow notices" |
 | Android: another app lies over the question of a visitor | In the question: "Another app covers this question" and "Close it first, then answer." The buttons do nothing until then |
@@ -207,7 +210,7 @@ Some messages have no screen on the canvas:
 | App | Screens |
 | --- | --- |
 | `desktop` (Main) | This computer; another computer; first start; finding; cannot be shared; someone asks; one, several, and files during a visit; let in without asking; password; forget; activity; settings |
-| `session` | All 16 messages before and after a session; live; view, keys, files; only watching; a phone; full screen |
+| `session` | All 16 messages before and after a session; live; view, keys, files; only watching; no sound; a phone; full screen |
 | `phone` | The same for Android, on pages and sheets, and a session held sideways. For iPhone without ID, visitors and activity, because an iPhone cannot be shared |
 | `tray` | What the system shows while the app is closed: tray menu and notice on a computer, the notices on a phone |
 | `brand_page` | Where a company sets its brand and sees the result |
@@ -332,7 +335,7 @@ What every brand shares: section 2, the layout and the words.
 
 **A new kind of data:** first find where the app gets it, and add it to the table in section 5. If the app does not have it, draw it only when the owner asked for it, and tell the owner that the app has to learn it first.
 
-**Updating the canvas with Claude's artifact tools:** the slug is `49c0160a-48ec-4d2c-a56a-bda5c37a42ea`. Never create a second canvas. **On it now: version `1798051887-d4f2`, built from the sources in this commit and one branch that is not merged yet: `claude/project-thread-x8mqrt` (sound, CD-023).** Write the new version here each time and commit the sources in the same piece of work, so that the canvas and the last commit always show the same. To update it, get the current version with `get_artifact`, then call `publish_files` once with `mode: "patch"`, that `base_version`, and every changed file of `build/` as `project/<file name>`, `canvas.json` included. Files of removed screens go into `remove`. If it is refused because it "would undo recent changes": when the live version is still the one you sent last, those lines are your own, so send it again with `!` after the version. Otherwise somebody else changed the files: read them again and go back to step 2. To see the canvas as the owner does, use the `artifact-emulator` skill. The canvas stays private; only the owner shares it.
+**Updating the canvas with Claude's artifact tools:** the slug is `49c0160a-48ec-4d2c-a56a-bda5c37a42ea`. Never create a second canvas. **On it now: version `1798064375-1f3c`, built from the sources in this commit.** Write the new version here each time and commit the sources in the same piece of work, so that the canvas and the last commit always show the same. To update it, get the current version with `get_artifact`, then call `publish_files` once with `mode: "patch"`, that `base_version`, and every changed file of `build/` as `project/<file name>`, `canvas.json` included. Files of removed screens go into `remove`. If it is refused because it "would undo recent changes": when the live version is still the one you sent last, those lines are your own, so send it again with `!` after the version. Otherwise somebody else changed the files: read them again and go back to step 2. To see the canvas as the owner does, use the `artifact-emulator` skill. The canvas stays private; only the owner shares it.
 
 ## 8. The checks
 
@@ -393,7 +396,7 @@ To change something in the apps:
 What differs between the canvas and the apps, on purpose:
 
 - "Other mouse pointer" in the menu "View" and in "More" is there for every computer on the canvas. The apps show it only when the other computer can hide its pointer (ADR-018), so not for Linux with X11 or for CrossDesk 1.4.0 and older.
-- Asking for permission and the page of a connected person have a third entry, "Send and receive files", because the app has always had that right. It is not ticked by default.
+- Asking for permission and the page of a connected person have one more entry at the end, "Send and receive files", because the app has always had that right. It is not ticked by default.
 - The canvas always says "Asks you each time" on the page of a device, and "Everyone is asked" while no device is let in without asking. The apps say what the choice "Who can connect" really means: "Needs the password" and "Everyone needs the password" with "Only with a password", "Cannot connect" and "Nobody can connect" with "Nobody".
 - The picture `Session-Keys` still shows "Security screen, Ctrl Alt Del" for a Windows computer. The apps offer it only for Linux, because Windows ignores Ctrl Alt Del from a program.
 - On a phone others can tap only while the accessibility service of the app is on. While it is off, everybody who is connected is shown as watching, whatever they were allowed. The page of a person who may tap then has the block "Others can only watch" of the page "Who can connect" below its switches, which the canvas does not show there.

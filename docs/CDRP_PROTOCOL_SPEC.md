@@ -29,6 +29,7 @@ Each QUIC stream starts with one byte that names its kind. After it come message
 | `0x02` | Input | Viewer → host | Viewer | 4 KiB |
 | `0x03` | Video | Host → viewer | Host | 8 MiB |
 | `0x04` | File | Bidirectional | Sender | 512 KiB |
+| `0x05` | Sound | Host → viewer | Host | 64 KiB |
 | `0x06` | Copied file list | One direction | Side where files were copied | 512 KiB |
 | `0x07` | Copied file | Bidirectional | Side that pastes | 512 KiB |
 
@@ -103,8 +104,9 @@ The application close code of the QUIC connection is the wire value of the `Clos
 | `1 << 1` | Control mouse and keyboard |
 | `1 << 2` | Clipboard |
 | `1 << 3` | File transfer |
+| `1 << 4` | Hear what the host plays (since 1.5.0) |
 
-The host can change them during a session with `PermissionsUpdate`. The host drops any message the current set does not allow.
+The host can change them during a session with `PermissionsUpdate`. The host drops any message the current set does not allow. It never grants more than the viewer asked for in `Hello`, also not later: whoever did not ask for a right does not know its messages. Unknown bits are ignored.
 
 ## Session messages
 
@@ -117,6 +119,8 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so. `copy` is the number of this copy (see "Copied files") |
 | `PasteStopped` | Either | A person stopped the paste of a copy. Sent only to a side that sent `CopiedFilesSupport` |
 | `PermissionsUpdate` | Host | New permission set |
+| `SoundSwitch` | Viewer | Whether the viewer wants to hear the host. Sent only after the host granted the permission |
+| `SoundStatus` | Host | Why nothing can be heard, or that it can. The first answer to every `SoundSwitch{on}`, and after each change |
 | `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
 | `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening. Nobody waits longer than 1 s to get it out: then the close code tells the reason |
 
@@ -129,6 +133,21 @@ When the viewer may not control any more, or the session ends, the host lets go 
 ## Video
 
 `VideoFrame` on the video stream: H.264 Constrained Baseline, Annex-B, one access unit per message. Keyframes carry SPS and PPS. The host starts with a keyframe and sends another when asked.
+
+## Sound
+
+Since 1.5.0. `SoundPacket` on the sound stream: 10 ms of 48 kHz stereo, signed 16 bit little-endian, both channels in turn (1,920 bytes, 1.6 Mbit/s with everything around it). The packet names its format, so another one can follow. There is no codec: the network is local, and nothing has to be added to the licences.
+
+1. The viewer asks for the permission in `Hello`. When it is granted, at once or later, the viewer sends `SoundSwitch{on: true}` if its person wants to hear the host.
+2. The host answers with `SoundStatus`, opens a sound stream and sends what it plays. After half a second of silence it sends nothing until something plays again.
+3. After `SoundSwitch{on: false}`, or when the permission is taken away, the host resets the stream, so that sound which still waits for the network never leaves. With no listener left it stops recording.
+4. If two devices show each other, each would record what it plays, which is the sound of the other one, and send it back. So only one of them hears the other: whoever was first. The host does not send to a device that it hears; it answers `SoundStatus{OTHER_DIRECTION}` and starts when that ends. If both ask at the same moment, the one with the smaller fingerprint sends.
+
+A host up to 1.4.0 ends the session on a control message that it does not know, and a viewer up to 1.3.2 loses its picture on a stream that it does not know. Neither happens: an old host never grants the permission, so the viewer never asks, and without being asked the host sends nothing.
+
+The viewer keeps about 60 ms of sound before it plays it, up to 200 ms after gaps, and plays a little faster or slower (0.5 % at most) to stay there, because the two sound cards do not run at exactly the same speed. Sound that comes too late is left out, so the delay does not grow. All streams of the host take turns (QUIC, same priority), so neither holds up the other: a large picture not the sound, and the sound not the picture.
+
+A network that carries less than the sound and its share of the picture need cannot be helped by waiting. After three gaps, each less than 5 s after the one before although 200 ms wait, the viewer sends `SoundSwitch{on: false}` and shows "No sound" with the reason. It tries again after one minute, then after two, four and so on.
 
 ## Files
 

@@ -18,8 +18,11 @@ mod sign_in;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use cdrp_application::ports::{ClipboardPort, CopiedFilesPorts, FileClipboardPort, TrustStore};
-use cdrp_application::viewer::{ViewerDependencies, ViewerService};
+use cdrp_application::ports::{
+    ClipboardPort, CopiedFilesPorts, FileClipboardPort, SoundPlayer, TrustStore,
+};
+use cdrp_application::sound::SoundPartners;
+use cdrp_application::viewer::{ViewerDependencies, ViewerService, ViewerSound};
 use cdrp_discovery::LanDiscovery;
 use cdrp_domain::{DeviceFingerprint, DeviceName, TrustedDevice};
 use cdrp_presentation::{FileRow, Presenter};
@@ -62,6 +65,8 @@ pub struct AppConfig {
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
     /// Missing on phones, and where files cannot be pasted.
     pub file_clipboard: Option<Arc<dyn FileClipboardPort>>,
+    /// Lets the person here hear other devices.
+    pub sound_player: Option<Arc<dyn SoundPlayer>>,
     /// The name of this device where the system decides it, as on a phone. It wins every time.
     pub device_name: Option<String>,
     /// Windows: the service that lets people in before anyone signs in.
@@ -89,6 +94,8 @@ pub struct App {
     identity: DeviceIdentity,
     clipboard: Option<Arc<dyn ClipboardPort>>,
     copied_files: Option<CopiedFilesPorts>,
+    /// Whom this device hears, and who hears it.
+    sound_partners: Arc<SoundPartners>,
     downloads: Arc<Downloads>,
     saved: SavedHostStore,
     trust: Arc<JsonTrustStore>,
@@ -121,6 +128,7 @@ impl App {
             presenter,
             clipboard,
             file_clipboard,
+            sound_player,
             device_name,
             sign_in_service,
             listener,
@@ -147,6 +155,7 @@ impl App {
             let _inside = runtime.enter();
             QuicDialer::new(&identity).map_err(|e| cannot(&e))?
         };
+        let sound_partners = SoundPartners::new(identity.fingerprint());
         let copied_files = file_clipboard.map(|clipboard| CopiedFilesPorts {
             clipboard,
             local: Arc::new(LocalFiles),
@@ -156,6 +165,10 @@ impl App {
             device_name: DeviceName::sanitize_or_default(&settings.device_name),
             clipboard: clipboard.clone(),
             copied_files: copied_files.clone(),
+            sound: sound_player.map(|player| ViewerSound {
+                player,
+                partners: Arc::clone(&sound_partners),
+            }),
             downloads: downloads.clone(),
         });
         let discovery = LanDiscovery::new()
@@ -179,6 +192,7 @@ impl App {
             identity,
             clipboard,
             copied_files,
+            sound_partners,
             downloads,
             saved,
             viewer,

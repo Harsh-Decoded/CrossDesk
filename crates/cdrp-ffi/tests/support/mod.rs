@@ -23,6 +23,7 @@ pub use desktop::Desktop;
 
 pub const PASSWORD: &str = "long secret phrase";
 pub const ALL_RIGHTS: Rights = Rights {
+    hear: true,
     control: true,
     clipboard: true,
     files: true,

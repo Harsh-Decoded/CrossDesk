@@ -52,6 +52,7 @@ impl AppState {
             presenter,
             clipboard: platform.clipboard,
             file_clipboard: cdrp_platform::file_clipboard(runtime.clone()),
+            sound_player: cdrp_platform::sound_player(),
             device_name: None,
             sign_in_service: sign_in_service(),
             listener: Arc::new(UiListener::new(handle.clone(), changes)),
@@ -66,6 +67,7 @@ impl AppState {
             app.share_with(HostPorts {
                 video: platform.video,
                 input: platform.input,
+                sound: platform.sound,
                 screen: Arc::new(UiHostScreen::new(handle.clone())),
             });
             app.resume_sharing();
