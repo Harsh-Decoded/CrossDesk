@@ -114,6 +114,9 @@ Run on real machines with the release build.
 - [ ] The pages on a small iPhone, a large iPhone and an iPad: upright, sideways, dark, with the largest text; VoiceOver reads them and says when control is taken away
 - [ ] Copy text elsewhere, then use the app: iOS asks to paste only while a session shares the clipboard
 - [ ] Leave the app during a session and come back: the picture moves on
+- [ ] Receive a file and end the session at once, without "Show": it is in the Files app under On My iPhone → CrossDesk, opens there and can be deleted there. "Show" still offers the share sheet
+- [ ] Update over a version that kept received files inside the app: they are in the Files app now, and nothing else is in that folder. After a restore from a backup the phone has another ID and no received files
+- [ ] Settings, About shows the version of the release
 
 **Network**
 - [ ] Wi-Fi to Ethernet, 5 % packet loss (`tc netem`): video recovers with a keyframe

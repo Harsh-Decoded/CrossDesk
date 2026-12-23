@@ -12,9 +12,11 @@ enum Startup {
         let pasteboard = PasteboardBridge()
         let events = CoreEvents()
         do {
+            let folders = try PhoneFolders.ofThisApp()
             let core = try CrossDeskCore(
-                dataDir: try dataFolder().path, deviceName: UIDevice.current.name,
-                clipboard: pasteboard, appearance: appearance, listener: events
+                dataDir: folders.data.path, deviceName: UIDevice.current.name,
+                clipboard: pasteboard, appearance: appearance, listener: events,
+                downloadFolder: folders.received.path
             )
             let model = AppModel(core: core, design: design, pasteboard: pasteboard, events: events)
             let browser = NearbyBrowser(onFound: core.found, onLost: core.lost)
@@ -22,18 +24,5 @@ enum Startup {
         } catch {
             return .failed(design, appearance.cannotStart())
         }
-    }
-
-    private static func dataFolder() throws -> URL {
-        let support = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        )
-        var folder = support.appendingPathComponent("CrossDesk", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // Restored from a backup, a second phone would be the same device to everybody.
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try folder.setResourceValues(values)
-        return folder
     }
 }
