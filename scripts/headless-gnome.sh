@@ -78,7 +78,8 @@ printf 'bluez_monitor.enabled = false\nbluez_midi_monitor.enabled = false\n' \
 # the person who runs them.
 start env XDG_CONFIG_HOME="$XDG_RUNTIME_DIR/config" XDG_STATE_HOME="$XDG_RUNTIME_DIR/state" \
   wireplumber
-start gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800
+start gnome-shell --headless --wayland --no-x11 \
+  --virtual-monitor 1280x800 --virtual-monitor 1024x768
 wait_for_name org.gnome.Mutter.ScreenCast
 wait_for_name org.gnome.Shell
 

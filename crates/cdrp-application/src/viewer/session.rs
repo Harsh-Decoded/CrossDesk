@@ -57,6 +57,8 @@ struct Shared {
     permissions: watch::Receiver<PermissionSet>,
     control_tx: mpsc::Sender<Body>,
     input_tx: mpsc::Sender<InputEvent>,
+    /// `None` when the host cannot leave its mouse pointer out of the picture.
+    pointer_tx: Option<watch::Sender<bool>>,
     clipboard: Option<ClipboardSync>,
     sound: Option<SoundListener>,
     cancel: CancellationToken,
@@ -97,6 +99,7 @@ impl ViewerSession {
             session_id,
             monitors,
             active_monitor,
+            can_hide_pointer,
             permissions,
             reader,
             writer,
@@ -106,6 +109,7 @@ impl ViewerSession {
         let (control_tx, control_rx) = mpsc::channel::<Body>(64);
         let (input_tx, input_rx) = mpsc::channel::<InputEvent>(INPUT_QUEUE);
         let (permissions_tx, permissions_rx) = watch::channel(permissions);
+        let (pointer_tx, pointer_rx) = watch::channel(true);
         let clipboard = clipboard.map(|port| ClipboardSync::new(port, permissions_rx.clone()));
         let sound = sound.map(|sound| {
             let events = Arc::clone(&outputs.events);
@@ -123,6 +127,7 @@ impl ViewerSession {
             permissions: permissions_rx.clone(),
             control_tx: control_tx.clone(),
             input_tx,
+            pointer_tx: can_hide_pointer.then_some(pointer_tx),
             clipboard: clipboard.clone(),
             sound: sound.clone(),
             cancel: cancel.clone(),
@@ -144,6 +149,7 @@ impl ViewerSession {
             outputs,
             downloads,
             permissions: permissions_rx,
+            pointer: pointer_rx,
             clipboard,
             sound,
             transfers,
@@ -207,6 +213,25 @@ impl ViewerSession {
         self.send_control(Body::RequestKeyframe(pb::RequestKeyframe {}));
     }
 
+    /// Whether the host can leave its own mouse pointer out of the picture.
+    pub fn can_hide_pointer(&self) -> bool {
+        self.shared.pointer_tx.is_some()
+    }
+
+    /// Shows the mouse pointer of the host in the picture, as at the start, or hides it. Who only
+    /// watches sees it anyway.
+    pub fn show_pointer(&self, shown: bool) {
+        if let Some(pointer) = &self.shared.pointer_tx {
+            pointer.send_replace(shown);
+        }
+    }
+
+    /// What was chosen last with [`Self::show_pointer`].
+    pub fn shows_pointer(&self) -> bool {
+        let chosen = self.shared.pointer_tx.as_ref();
+        chosen.is_none_or(|pointer| *pointer.borrow())
+    }
+
     pub fn set_clipboard_sync(&self, enabled: bool) {
         if let Some(sync) = &self.shared.clipboard {
             sync.switch(enabled);
@@ -259,6 +284,8 @@ struct Runtime {
     outputs: ViewerOutputs,
     downloads: Arc<dyn DownloadStore>,
     permissions: watch::Receiver<PermissionSet>,
+    /// Whether this person wants to see the mouse pointer of the host.
+    pointer: watch::Receiver<bool>,
     clipboard: Option<ClipboardSync>,
     sound: Option<SoundListener>,
     transfers: Arc<RunningTransfers>,
@@ -283,6 +310,12 @@ impl Runtime {
             self.cancel.clone(),
         ));
         tasks.spawn(self.accept_streams());
+        tasks.spawn(tell_pointer(
+            self.pointer.clone(),
+            self.permissions.clone(),
+            control_tx.clone(),
+            self.cancel.clone(),
+        ));
         if let Some(sync) = self.clipboard.clone() {
             tasks.spawn(sync.watch_local(control_tx.clone(), self.cancel.clone()));
         }
@@ -429,6 +462,41 @@ async fn receive_video(mut recv: ByteReceiver, sink: Arc<dyn VideoSink>) {
     while let Ok(Some(frame)) = read_message::<_, pb::VideoFrame>(&mut recv, max).await {
         sink.on_frame(frame_from_wire(frame));
     }
+}
+
+/// Tells the host each time when its mouse pointer has to appear in the picture or disappear from
+/// it. Who may not control anything always sees it: it shows what the person there points at.
+async fn tell_pointer(
+    mut wanted: watch::Receiver<bool>,
+    mut permissions: watch::Receiver<PermissionSet>,
+    outgoing: mpsc::Sender<Body>,
+    cancel: CancellationToken,
+) {
+    let telling = async {
+        // Every session starts like this.
+        let mut is_shown = true;
+        loop {
+            let controls = permissions
+                .borrow_and_update()
+                .allows(Permission::ControlInput);
+            let shown = *wanted.borrow_and_update() || !controls;
+            if shown != is_shown {
+                let message = Body::ShowPointer(pb::ShowPointer { shown });
+                if outgoing.send(message).await.is_err() {
+                    return;
+                }
+                is_shown = shown;
+            }
+            let changed = tokio::select! {
+                changed = wanted.changed() => changed,
+                changed = permissions.changed() => changed,
+            };
+            if changed.is_err() {
+                return;
+            }
+        }
+    };
+    cancel.run_until_cancelled(telling).await;
 }
 
 /// Ends with the session, also when the host does not take the event that is on its way.

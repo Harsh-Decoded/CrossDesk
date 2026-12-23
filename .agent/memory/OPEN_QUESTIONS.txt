@@ -13,9 +13,12 @@ Q-008 | 2026-12-23 | Merge PR 29, the move of the agent memory? | merge when che
 Q-007 | - | Is the approval of the whole design canvas enough for section 17.0, or does each screen need its own approval? (Not asked: the owner asked to build the approved design.) | enough, with one brief per feature / one approval per screen | answered | Enough. | 2026-12-23 | CD-004
 Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps cannot do today (briefs/CD-004_NEW_DESIGN.txt)? | build all of it / only the new look first | answered | build all of it | 2026-12-23 | the brief
 Q-011 | 2026-12-23 | Merge the new design into main now (PR 31)? | merge, then prepare 1.4.0 / only merge / not yet | answered | Merge, then prepare 1.4.0. | 2026-12-23 | CD-004
+Q-012 | 2026-12-23 | Build the desktop window changes as shown in the three pictures (briefs/CD-018_WINDOW_POLISH.txt)? | yes, with centred pages / yes, with two columns on "This computer" / yes, but keep the smallest size of 760 / not yet | answered | Yes, with centred pages. | 2026-12-23 | the brief
+Q-013 | 2026-12-23 | Build "hide the other computer's mouse pointer" as in briefs/CD-019_HIDE_OTHER_POINTER.txt? | build it and remember the choice / build it, every session starts with the pointer shown / change something first | answered | Build it and remember the choice. | 2026-12-23 | the brief
 Q-017 | 2026-12-23 | Build "hear the sound of the other device" as in briefs/CD-023_REMOTE_SOUND.txt? | build it on computers and phones / computers first, phones later / not now | answered | Build it for computers and phones. | 2026-12-23 | the brief
 
 WAITING FOR AN ANSWER
+nothing
 
 NOT ASKED YET
 Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.

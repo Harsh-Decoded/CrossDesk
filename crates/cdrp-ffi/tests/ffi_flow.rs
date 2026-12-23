@@ -9,13 +9,13 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use cdrp_app::{Answer, App, AppConfig, CancellationToken, ConnectFailure, SessionNews};
-use cdrp_domain::{DeviceFingerprint, Platform};
-use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Presenter, Quality, Right, Theme};
+use cdrp_app::{Answer, CancellationToken, ConnectFailure, SessionNews};
+use cdrp_domain::DeviceFingerprint;
+use cdrp_presentation::{Access, FileAction, NoteKind, Quality, Right, Theme};
 use crossdesk_ffi::*;
 use support::{
-    ALL_RIGHTS, Action, BrandFolder, Clock, NoFiles, PASSWORD, Phone, Told, Watching, address,
-    free_port, started, wait_until,
+    ALL_RIGHTS, Action, BrandFolder, Clock, Desktop, NoFiles, PASSWORD, Phone, Told, Watching,
+    address, free_port, started, wait_until,
 };
 
 #[test]
@@ -169,21 +169,7 @@ fn desktop_viewer_cancelling_closes_the_phones_question() {
     let host = Phone::new("Pixel");
     let port = host.share(Access::Ask);
 
-    let folder = tempfile::tempdir().unwrap();
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let presenter = Presenter::new(Brand::default(), Platform::Linux, Arc::new(Clock));
-    let desktop = App::open(AppConfig {
-        paths: cdrp_storage::AppPaths::in_folder(folder.path()),
-        presenter: Arc::new(presenter),
-        clipboard: None,
-        sound_player: None,
-        device_name: Some("Desktop".to_owned()),
-        sign_in_service: None,
-        listener: host.told.clone(),
-        runtime: runtime.handle().clone(),
-    })
-    .unwrap();
-
+    let desktop = Desktop::new();
     // Closing the session window cancels its connection this way.
     let cancel = CancellationToken::new();
     let result = std::thread::scope(|scope| {
@@ -192,7 +178,9 @@ fn desktop_viewer_cancelling_closes_the_phones_question() {
             cancel.cancel();
         });
         let screen = Arc::new(Watching::default());
-        runtime.block_on(desktop.connect(&address(port), None, screen, &cancel))
+        let address = address(port);
+        let connecting = desktop.app.connect(&address, None, screen, &cancel);
+        desktop.runtime.block_on(connecting)
     });
 
     assert_eq!(result.unwrap_err(), ConnectFailure::Cancelled);
@@ -520,6 +508,34 @@ fn quality_reaches_the_screen_of_the_phone() {
     let viewer = Phone::new("iPad");
     let port = host.share(Access::OnlyPassword);
     let session = started(viewer.connect(port, Some(PASSWORD), &Arc::default()));
+    assert_eq!(
+        session.remote().shows_pointer,
+        None,
+        "a phone has no pointer"
+    );
     session.set_quality(Quality::Sharp);
     wait_until(|| *host.camera.settings.lock().unwrap() == Some((24, 20_000)));
+}
+
+#[test]
+fn the_pointer_of_a_computer_stays_hidden_after_the_app_was_closed() {
+    let desktop = Desktop::new();
+    let port = desktop.share();
+    let is_shown = || desktop.pointer.load(Ordering::SeqCst);
+    let visit = |phone: &Phone| started(phone.connect(port, Some(PASSWORD), &Arc::default()));
+
+    let phone = Phone::new("Pixel");
+    let session = visit(&phone);
+    assert_eq!(session.remote().shows_pointer, Some(true));
+    phone.core.show_pointer(session.clone(), false);
+    wait_until(|| !is_shown());
+    session.end();
+    drop(session);
+
+    let again = phone.restart();
+    let session = visit(&again);
+    assert_eq!(session.remote().shows_pointer, Some(false));
+    wait_until(|| !is_shown());
+    again.core.show_pointer(session, true);
+    wait_until(is_shown);
 }

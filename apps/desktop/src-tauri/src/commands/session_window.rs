@@ -199,6 +199,18 @@ pub fn select_screen(
     Ok(())
 }
 
+/// Shows the mouse pointer of the other computer, or hides it. Later sessions start like that.
+#[tauri::command]
+pub fn show_pointer(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    shown: bool,
+) -> CommandResult<()> {
+    let session = session(&window, &state)?;
+    state.app.show_pointer(&session, shown);
+    Ok(())
+}
+
 /// A picture was lost or could not be drawn: ask for a complete one.
 #[tauri::command]
 pub fn request_keyframe(window: WebviewWindow, state: State<'_, AppState>) -> CommandResult<()> {

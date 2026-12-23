@@ -447,21 +447,39 @@ def company(symbol=18, text=14, tag="p", logo_height=20, logo_width=180, head_fo
 
 
 def window_buttons():
-    """Minimise, maximise and close. A Mac shows its own three buttons on the left instead."""
-    return "".join(
-        fill(
-            '<button type="button" aria-label="$name" style="$bare; flex: none; width: 46px; '
-            'height: 44px; display: grid; place-items: center"><svg width="12" height="12" '
-            'viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.100" '
-            'aria-hidden="true"><path d="$path"></path></svg></button>',
+    """Minimise, maximise and close. A Mac shows its own three buttons on the left instead.
+
+    Under the pointer the last one is red. A window that fills the screen can be restored: two
+    windows, one behind the other."""
+
+    def button(name, path, style="", events=""):
+        return fill(
+            '<button type="button" aria-label="$name" $events style="$bare; flex: none; '
+            'width: 46px; height: 44px; display: grid; place-items: center; $style">'
+            '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" '
+            'stroke-width="1.100" aria-hidden="true"><path d="$path"></path></svg></button>',
             name=name,
+            events=events,
+            style=style,
             path=path,
         )
-        for name, path in {
-            "Minimise": "M1 6.500h10",
-            "Maximise": "M1.500 1.500h9v9h-9z",
-            "Close": "M1 1l10 10M11 1L1 11",
-        }.items()
+
+    flip = 'onClick="{{ titleBar.flipMaximised }}"'
+    return (
+        button("Minimise", "M1 6.500h10")
+        + when(
+            "titleBar.isNormal", button("Maximise", "M1.500 1.500h9v9h-9z", events=flip), shown=True
+        )
+        + when(
+            "titleBar.isMaximised",
+            button("Restore", "M3.500 3.500V1.500h7v7h-2M1.500 3.500h7v7h-7z", events=flip),
+        )
+        + button(
+            "Close",
+            "M1 1l10 10M11 1L1 11",
+            style="background: {{ titleBar.closeBg }}; color: {{ titleBar.closeInk }}",
+            events='onMouseEnter="{{ titleBar.enterClose }}" onMouseLeave="{{ titleBar.leaveClose }}"',
+        )
     )
 
 

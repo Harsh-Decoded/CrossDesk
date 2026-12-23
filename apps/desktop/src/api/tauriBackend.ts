@@ -47,6 +47,7 @@ export const tauriBackend: Backend = {
   pressKeys: (codes) => invoke("press_keys", { codes }),
   setQuality: (quality) => invoke("set_quality", { quality }),
   selectScreen: (screenId) => invoke("select_screen", { screenId }),
+  showPointer: (shown) => invoke("show_pointer", { shown }),
   requestKeyframe: () => invoke("request_keyframe"),
   hearSound: (on) => invoke("hear_sound", { on }),
   shareClipboard: (on) => invoke("share_clipboard", { on }),

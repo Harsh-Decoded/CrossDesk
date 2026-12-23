@@ -38,8 +38,8 @@ Recording on Linux: the sound part of the ScreenCast portal does not exist, and 
 
 - Sound is sent as 48 kHz stereo with 16 bits, in packets of 10 ms, on a stream of its own. The packet names its format, so Opus can follow when CrossDesk leaves the local network.
 - `Permission::Sound` is a bit of its own. It is ticked for new requests on computers. Devices and passwords that were allowed before do not get it by themselves. The setting "Share the sound" switches it off for everybody. The host keeps what the viewer's app asked for at the start, and never grants more in that session.
-- Only what the device plays is recorded, never a microphone. An adapter that is given an input instead delivers nothing.
-- A device records once for everybody who listens, and only while somebody listens. It goes on for half a second after the last one left, because PipeWire can stay silent when a recording starts again at once.
+- Only what the device plays is recorded, never a microphone. On Windows only outputs are ever opened. PipeWire can connect a recording to a microphone, for example when somebody does so in a mixer, and does not say so. The adapter looks at the links itself and gives sound on only while all of them come from an output.
+- A device records once for everybody who listens, and only while somebody listens. It goes on for half a second after the last one left, so that switching the sound off and on again starts nothing anew.
 - `SoundBuffer` in `cdrp-application` evens out the network and the clocks for every system: it holds 60 ms, up to 200 ms after gaps, changes the speed by 0.5 % at most, and leaves out what comes too late. So the delay never grows. The adapters only record and play.
 - While nothing plays, nothing is sent, and after 5 s the viewer gives its loudspeaker back.
 - `SoundPartners` in `cdrp-application` knows whom this device hears and who hears it. Between two devices one direction has sound: whoever was first. If both ask at once, the smaller fingerprint sends, so both decide alike without asking each other.
@@ -49,8 +49,9 @@ Recording on Linux: the sound part of the ScreenCast portal does not exist, and 
 ## Consequences
 
 - No new dependency. The crate `windows` gets more features.
-- Muting the shared device does not stop the sound, because it is recorded before the volume. The settings say so. It also allows to mute the shared device and hear it only here.
+- Muting the shared device does not stop the sound on Linux, because it is recorded before the volume (measured). On Windows that depends on the sound driver and was not tried yet: on some computers muting may silence the visitor too. The settings say that muting is no protection. Where it works, the shared device can be muted and heard only here.
 - The shared device goes on playing aloud.
+- On Linux the recording waits for one block of PipeWire, 21 to 43 ms. A wish for shorter blocks would change the rhythm for every app on that computer, and an app whose rhythm changes twice within 100 ms can go silent.
 - A circle of three devices that hear each other is not noticed.
 - Sound in a call that runs on the shared computer is heard too, also the own voice coming back.
 - The keys louder, quieter and mute act on the own computer now. Before, they were sent to the other one.

@@ -122,6 +122,7 @@ class Component extends DCLogic {
       b,
       c,
       height: props.frameHeight ? props.frameHeight + "px" : "100vh",
+      titleBar: windowButtons(state, set, c.f),
 
       canConnect,
       canHost,

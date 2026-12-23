@@ -17,6 +17,8 @@ const WHO = 'select[aria-label="Who can connect"]';
 const PASSWORD = "input[type=password] >> nth=0";
 const REPEAT = "input[type=password] >> nth=1";
 const BACK = 'button[aria-label="Back"]';
+/** The mouse pointer in the picture of the other computer. */
+const POINTER = 'section[aria-label^="The screen of"] > svg';
 const button = (text) => `button:has-text("${text}")`;
 const title = (text) => `h1:has-text("${text}")`;
 
@@ -148,6 +150,10 @@ const TESTS = [
       ["click", button("View")],
       ["click", button("Sharp text")],
       ["see", 'button[aria-checked="true"]:has-text("Sharp text")'],
+      ["see", POINTER],
+      ["click", button("Hide")],
+      ["see", 'button[aria-checked="true"]:has-text("Hide")'],
+      ["gone", POINTER],
       ["click", button("Keys")],
       ["click", "text=Task Manager"],
       ["gone", "text=Task Manager"],
@@ -167,6 +173,19 @@ const TESTS = [
       ["see", "text=Visitor book"],
     ],
   },
+  ...["Main", "Session"].map((app) => ({
+    name: `the title bar of ${app}`,
+    app,
+    steps: [
+      ["click", 'button[aria-label="Maximise"]'],
+      ["click", 'button[aria-label="Restore"]'],
+      ["see", 'button[aria-label="Maximise"]'],
+      ["click", 'button[aria-label="Close"]'],
+      ["see", 'button[aria-label="Close"][style*="background: #C42B1C"]'],
+      ["click", 'button[aria-label="Maximise"]'],
+      ["gone", 'button[aria-label="Close"][style*="background: #C42B1C"]'],
+    ],
+  })),
   {
     name: "a phone with visitors",
     app: "Phone",
@@ -262,6 +281,8 @@ const TESTS = [
       ["see", button("Zoom in")],
       ["click", button("More")],
       ["choose", 'select[aria-label="Quality"]', "Sharp text"],
+      ["click", 'label:has-text("Show the other mouse pointer")'],
+      ["see", 'label:has-text("Show the other mouse pointer") input:not(:checked)'],
       ["click", button("Done")],
       ["click", button("Disconnect")],
       ["see", "text=You were connected to Meeting room"],
@@ -352,6 +373,7 @@ const TESTS = [
       ["gone", "text=Task Manager"],
       ["see", 'label:has-text("Sound")'],
       ["see", 'select[aria-label="Quality"]'],
+      ["gone", "text=Show the other mouse pointer"],
     ],
   },
   {

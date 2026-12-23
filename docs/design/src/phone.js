@@ -51,6 +51,7 @@ class Component extends DCLogic {
       keys: props.keys ?? false,
       held: props.keys ? ["Ctrl"] : [],
       quality: "Balanced",
+      theirPointer: true, // the mouse pointer of the other computer is shown
       monitor: SCREENS[0],
       mayTap: true,
       maySound: true,
@@ -268,6 +269,7 @@ class Component extends DCLogic {
         sound: toggle(state.sound, flip("sound"), c, true),
         hears: toggle(state.hears, flip("hears"), c, true),
         clipboard: toggle(state.clipboard, flip("clipboard"), c, true),
+        theirPointer: toggle(state.theirPointer, flip("theirPointer"), c, true),
         files: toggle(state.files, flip("files"), c, true),
       },
       theme: state.theme,
@@ -280,6 +282,7 @@ class Component extends DCLogic {
 
       isPhone,
       isPc: !isPhone,
+      mayHidePointer: !isPhone && mayControl,
       mayControl,
       canHear: !props.silent,
       silent: props.silent ?? false,

@@ -1,8 +1,8 @@
-import type { KeyAction, Rights, StartedSession, Words } from "../../api/types";
+import type { KeyAction, Rights, StartedSession } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Icon, type IconName } from "../../components/Icon";
 import { useStart } from "../../look";
-import { Menu, MenuChoice, MenuKeys } from "./Menu";
+import { Menu, MenuChoice, MenuGroup, MenuKeys } from "./Menu";
 import { Tool } from "./Tool";
 import type { Tools } from "./useTools";
 
@@ -18,7 +18,6 @@ interface ToolbarProps {
 
 /** Every tool with an icon and a word. */
 export function Toolbar({ session, rights, noSound, tools }: ToolbarProps) {
-  const { words } = useStart();
   return (
     <div role="toolbar" aria-label="Session tools" className="toolbar">
       {rights.control ? (
@@ -29,7 +28,7 @@ export function Toolbar({ session, rights, noSound, tools }: ToolbarProps) {
           Only watching
         </p>
       )}
-      <ViewMenu session={session} tools={tools} words={words} />
+      <ViewMenu session={session} rights={rights} tools={tools} />
       {rights.hear && <SoundTool noSound={noSound} tools={tools} />}
       {rights.clipboard && (
         <Tool
@@ -91,44 +90,53 @@ function KeyTools({ session, onPress }: KeyToolsProps) {
   );
 }
 
-function ViewMenu({
-  session,
-  tools,
-  words,
-}: {
-  session: StartedSession;
-  tools: Tools;
-  words: Words;
-}) {
+function ViewMenu({ session, rights, tools }: Omit<ToolbarProps, "noSound">) {
+  const { words } = useStart();
   const hasScreens = !session.isPhone && session.screens.length > 1;
+  // Who only watches needs the other pointer to follow what happens.
+  const mayHidePointer = tools.showsPointer !== null && rights.control;
   return (
     <Menu icon="view" name="View" width={248}>
-      <p className="menu__title">Size</p>
-      <MenuChoice isOn={tools.size === "fit"} onPick={() => tools.setSize("fit")}>
-        Fit to window
-      </MenuChoice>
-      <MenuChoice isOn={tools.size === "original"} onPick={() => tools.setSize("original")}>
-        Original size
-      </MenuChoice>
-      <p className="menu__title">Quality</p>
-      {words.qualities.map(({ id, label }) => (
-        <MenuChoice key={id} isOn={tools.quality === id} onPick={() => tools.pickQuality(id)}>
-          {label}
+      <MenuGroup title="Size">
+        <MenuChoice isOn={tools.size === "fit"} onPick={() => tools.setSize("fit")}>
+          Fit to window
         </MenuChoice>
-      ))}
-      {hasScreens && <p className="menu__title">Screen</p>}
-      {hasScreens &&
-        session.screens.map(({ id, label }) => (
-          <MenuChoice key={id} isOn={tools.screenId === id} onPick={() => tools.pickScreen(id)}>
+        <MenuChoice isOn={tools.size === "original"} onPick={() => tools.setSize("original")}>
+          Original size
+        </MenuChoice>
+      </MenuGroup>
+      <MenuGroup title="Quality">
+        {words.qualities.map(({ id, label }) => (
+          <MenuChoice key={id} isOn={tools.quality === id} onPick={() => tools.pickQuality(id)}>
             {label}
           </MenuChoice>
         ))}
+      </MenuGroup>
+      {hasScreens && (
+        <MenuGroup title="Screen">
+          {session.screens.map(({ id, label }) => (
+            <MenuChoice key={id} isOn={tools.screenId === id} onPick={() => tools.pickScreen(id)}>
+              {label}
+            </MenuChoice>
+          ))}
+        </MenuGroup>
+      )}
+      {mayHidePointer && (
+        <MenuGroup title="Other mouse pointer">
+          <MenuChoice isOn={tools.showsPointer === true} onPick={() => tools.showPointer(true)}>
+            Show
+          </MenuChoice>
+          <MenuChoice isOn={tools.showsPointer === false} onPick={() => tools.showPointer(false)}>
+            Hide
+          </MenuChoice>
+        </MenuGroup>
+      )}
     </Menu>
   );
 }
 
 /** Switches the sound on and off. "No sound" is no button, because nobody here can change it. */
-function SoundTool({ noSound, tools }: { noSound: string | null; tools: Tools }) {
+function SoundTool({ noSound, tools }: Pick<ToolbarProps, "noSound" | "tools">) {
   if (noSound === null || !tools.hearsSound) {
     return <Tool icon="sound" name="Sound" isOn={tools.hearsSound} onClick={tools.flipSound} />;
   }

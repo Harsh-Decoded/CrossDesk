@@ -581,12 +581,23 @@ fn samples() -> serde_json::Value {
         "overviews": overviews,
         "notes": notes,
         "remotes": {
-            "computer": presenter.session(&FRONT.info(), &two_screens, PermissionSet::all()),
-            "watching": presenter.session(&FRONT.info(), &two_screens, PermissionSet::view_only()),
+            "computer": presenter.session(
+                &FRONT.info(),
+                &two_screens,
+                PermissionSet::all(),
+                Some(true),
+            ),
+            "watching": presenter.session(
+                &FRONT.info(),
+                &two_screens,
+                PermissionSet::view_only(),
+                Some(true),
+            ),
             "phone": presenter.session(
                 &PIXEL.info(),
                 &[monitor(1, 1080, 2400)],
                 PermissionSet::all(),
+                None,
             ),
         },
         "noSound": presenter.no_sound(SoundProblem::NoOutput, FRONT.name),

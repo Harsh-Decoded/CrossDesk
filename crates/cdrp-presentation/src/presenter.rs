@@ -182,8 +182,9 @@ impl Presenter {
         host: &DeviceInfo,
         monitors: &[MonitorInfo],
         permissions: PermissionSet,
+        shows_pointer: Option<bool>,
     ) -> RemoteScreen {
-        RemoteScreen::new(host, monitors, permissions, self.here)
+        RemoteScreen::new(host, monitors, permissions, shows_pointer, self.here)
     }
 
     /// Why nothing of `device` is heard: "Studio has no sound output".

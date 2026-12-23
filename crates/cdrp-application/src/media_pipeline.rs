@@ -100,6 +100,14 @@ impl VideoSource for CaptureEncodeSource {
     fn stop(&mut self) {
         self.capture.stop();
     }
+
+    fn can_hide_pointer(&self) -> bool {
+        self.capture.can_hide_pointer()
+    }
+
+    fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        self.capture.show_pointer(shown)
+    }
 }
 
 #[cfg(test)]

@@ -116,7 +116,7 @@ class SessionModel(
             when (answer) {
                 is Connection.Started -> {
                     // Asks the core, so nothing is locked yet.
-                    val live = LiveSession(answer.session, pictures, inputModes)
+                    val live = LiveSession(core, answer.session, pictures, inputModes)
                     val isShown = whileNewest(this) { if (!hasEnded) start(live) }
                     // Without a page, nobody could end it.
                     if (!isShown) live.end()

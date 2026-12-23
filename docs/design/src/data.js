@@ -200,6 +200,17 @@ const toggle = (on, flip, colors, big = false) => ({
   knob: on ? colors.onLit : colors.knob,
 });
 
+// The buttons of a window (window_buttons in parts.py).
+const windowButtons = (state, set, colors) => ({
+  isMaximised: !!state.maximised,
+  isNormal: !state.maximised,
+  flipMaximised: () => set({ maximised: !state.maximised }),
+  closeBg: state.overClose ? colors.close : "transparent",
+  closeInk: state.overClose ? colors.onClose : "inherit",
+  enterClose: () => state.overClose || set({ overClose: true }),
+  leaveClose: () => set({ overClose: false }),
+});
+
 // One row per connected person: who, what they can do, since when, and how to end it.
 // `rights` names what can be switched on and off: { control: "Use the mouse and keyboard" }.
 const connectedRows = (guests, devices, state, set, colors, rights, big = false) =>

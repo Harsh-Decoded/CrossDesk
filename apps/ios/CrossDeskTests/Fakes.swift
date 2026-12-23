@@ -12,6 +12,7 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
     var refusesTheme = false
     private(set) var forgotten: [String] = []
     private(set) var closedFiles: [String] = []
+    private(set) var pointers: [Bool] = []
     private(set) var disconnects = 0
     private(set) var theme = Theme.system
 
@@ -64,6 +65,10 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
     override func useTheme(theme: Theme) throws {
         if refusesTheme { throw FfiError.Failed(message: "The settings could not be saved.") }
         self.theme = theme
+    }
+
+    override func showPointer(session: RemoteSession, shown: Bool) {
+        pointers.append(shown)
     }
 
     override func closeFile(fileId: String) {

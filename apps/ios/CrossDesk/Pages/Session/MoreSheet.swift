@@ -57,6 +57,12 @@ struct MoreSheet: View {
                     onChoose: pickScreen
                 )
             }
+            // Who only watches needs the other pointer to follow what happens.
+            if live.canControl, let showsPointer = live.showsPointer {
+                SwitchRow(
+                    title: "Show the other mouse pointer", isOn: showsPointer, onFlip: live.showPointer
+                )
+            }
         }
     }
 

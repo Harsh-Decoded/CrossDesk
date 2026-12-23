@@ -497,10 +497,14 @@ def settings():
         ),
     )
     sharing = group(
-        switch(
-            "on.sound",
-            "Share the sound",
-            "Others hear what this computer plays, also when it is muted. Never the microphone.",
+        when(
+            "canHost",
+            switch(
+                "on.sound",
+                "Share the sound",
+                "Others hear what this computer plays, also when it is muted. Never the microphone.",
+            ),
+            shown=True,
         ),
         switch(
             "on.clipboard",
@@ -594,7 +598,8 @@ def page():
         <main style="flex: 999 1 480px; min-width: 0; box-sizing: border-box;
           padding: 28px clamp(16px, 3.4vw, 40px); border-top-left-radius: {{ b.outer }};
           background: {{ c.sheet }}; color: {{ c.ink }}">
-          <div style="max-width: 760px; display: flex; flex-direction: column; gap: 24px">
+          <div style="max-width: 760px; margin: 0 auto; display: flex; flex-direction: column;
+            gap: 24px">
             $content
           </div>
         </main>""",

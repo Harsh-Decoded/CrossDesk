@@ -12,7 +12,7 @@ use cdrp_application::viewer::{
 };
 use cdrp_domain::{CloseReason, DeviceFingerprint, PermissionSet, SessionId};
 use cdrp_presentation::{Note, NoteKind, Presenter, RemoteScreen, Rights, Side, Target};
-use cdrp_storage::SavedHost;
+use cdrp_storage::{AppSettings, SavedHost};
 use cdrp_transport::resolve_addresses;
 use serde::Serialize;
 use zeroize::Zeroizing;
@@ -113,14 +113,19 @@ impl App {
             Err(error) => Err(error),
         };
         match result {
-            Ok(session) => Ok(Connected {
-                remote: self.presenter.session(
-                    session.host(),
-                    session.monitors(),
-                    session.permissions(),
-                ),
-                session,
-            }),
+            Ok(session) => {
+                let shows_pointer = self.settings().show_other_pointer;
+                session.show_pointer(shows_pointer);
+                Ok(Connected {
+                    remote: self.presenter.session(
+                        session.host(),
+                        session.monitors(),
+                        session.permissions(),
+                        session.can_hide_pointer().then_some(shows_pointer),
+                    ),
+                    session,
+                })
+            }
             Err(error) => {
                 tracing::info!(%error, "could not connect");
                 Err(match NoteKind::of_connect_error(&error, typed_password) {
@@ -134,6 +139,25 @@ impl App {
                 })
             }
         }
+    }
+
+    /// Shows the mouse pointer of the other computer in this session, or hides it. Later sessions
+    /// start with the same choice. Never waits: it is saved in the background.
+    pub fn show_pointer(&self, session: &ViewerSession, shown: bool) {
+        session.show_pointer(shown);
+        let settings = Arc::clone(&self.settings);
+        let session = session.clone();
+        self.runtime.spawn_blocking(move || {
+            let _changing = settings.changing();
+            let saved = settings.save(AppSettings {
+                // Not `shown`, because a later choice can be saved before this one.
+                show_other_pointer: session.shows_pointer(),
+                ..settings.now()
+            });
+            if let Err(error) = saved {
+                tracing::warn!(%error, "the choice of the mouse pointer is not remembered");
+            }
+        });
     }
 
     /// The address to connect to.

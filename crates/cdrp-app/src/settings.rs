@@ -1,13 +1,13 @@
 //! Changing a setting: check it, keep it, use it at once, and write it into the activity log.
 
 use std::path::PathBuf;
-use std::sync::{MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use cdrp_application::ports::{AuditEvent, AuditLog, ChangedSetting};
 use cdrp_domain::{DeviceName, PermissionSet};
 use cdrp_presentation::{Access, Rights, Theme, password_problem};
 use cdrp_security::PasswordVerifier;
-use cdrp_storage::AppSettings;
+use cdrp_storage::{AppSettings, SettingsStore};
 use cdrp_transport::QuicListener;
 use serde::Deserialize;
 use zeroize::Zeroizing;
@@ -53,16 +53,51 @@ impl std::fmt::Debug for NewPassword {
     }
 }
 
-impl App {
+/// The settings of this device, here and in their file.
+pub(crate) struct KeptSettings {
+    store: SettingsStore,
+    now: Mutex<AppSettings>,
+    changing: Mutex<()>,
+}
+
+impl KeptSettings {
+    pub fn new(store: SettingsStore, now: AppSettings) -> Self {
+        Self {
+            store,
+            now: Mutex::new(now),
+            changing: Mutex::default(),
+        }
+    }
+
+    pub fn now(&self) -> AppSettings {
+        match self.now.lock() {
+            Ok(settings) => settings.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
     /// Hold this from reading the settings until the new ones are saved. Otherwise two changes at
     /// the same time undo each other.
-    pub(crate) fn changing(&self) -> MutexGuard<'_, ()> {
+    pub fn changing(&self) -> MutexGuard<'_, ()> {
         self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Saves new settings and returns the ones before. If they cannot be saved, the old ones stay.
+    pub fn save(&self, new: AppSettings) -> AppResult<AppSettings> {
+        self.store
+            .save(&new)
+            .map_err(|error| AppError::failed(NOT_SAVED, error))?;
+        match self.now.lock() {
+            Ok(mut settings) => Ok(std::mem::replace(&mut *settings, new)),
+            Err(_) => Err(AppError::invalid(NOT_SAVED)),
+        }
+    }
+}
+
+impl App {
     /// Changes one setting. It works at once.
     pub fn change(&self, change: Change) -> AppResult<()> {
-        let changing = self.changing();
+        let changing = self.settings.changing();
         self.change_one(change)?;
         drop(changing);
         self.listener.changed();
@@ -100,7 +135,7 @@ impl App {
     pub fn set_access(&self, access: Access, new: Option<NewPassword>) -> AppResult<()> {
         let new = new.map(checked_password).transpose()?;
         // After the slow part, so that other settings can be changed meanwhile.
-        let changing = self.changing();
+        let changing = self.settings.changing();
         let kept = self.keep_access(access, new);
         drop(changing);
         self.listener.changed();
@@ -130,21 +165,10 @@ impl App {
         self.use_at_sign_in()
     }
 
-    /// Saves new settings and returns the ones before. If they cannot be saved, the old ones stay.
-    pub(crate) fn save(&self, new: AppSettings) -> AppResult<AppSettings> {
-        self.settings_store
-            .save(&new)
-            .map_err(|error| AppError::failed(NOT_SAVED, error))?;
-        match self.settings.lock() {
-            Ok(mut settings) => Ok(std::mem::replace(&mut *settings, new)),
-            Err(_) => Err(AppError::invalid(NOT_SAVED)),
-        }
-    }
-
     /// Saves new settings, uses them, and writes into the activity log what is different.
     fn keep(&self, new: AppSettings, new_door: Option<QuicListener>) -> AppResult<()> {
         let choice_before = self.access();
-        let old = self.save(new.clone())?;
+        let old = self.settings.save(new.clone())?;
 
         if let Some(host) = self.host() {
             host.update_policy(new.host_policy());

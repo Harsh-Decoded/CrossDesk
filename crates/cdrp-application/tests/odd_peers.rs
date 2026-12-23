@@ -274,6 +274,18 @@ async fn visit_a_deaf_host(
     (session.unwrap(), out, host)
 }
 
+/// Versions up to 1.4.0 end the session when they get a message that they do not know.
+#[tokio::test(start_paused = true)]
+async fn an_older_host_never_hears_about_the_mouse_pointer() {
+    let (session, _out, mut host) = visit_a_deaf_host(None).await;
+    assert!(!session.can_hide_pointer());
+    session.show_pointer(false);
+    // Longer than it would take to say it.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    session.request_keyframe();
+    assert!(matches!(host.talk.hear().await, Body::RequestKeyframe(_)));
+}
+
 /// Fills everything that waits for the host.
 async fn talk_to_the_wall(session: &ViewerSession) {
     for _ in 0..MANY {

@@ -87,6 +87,9 @@ pub struct RemoteScreen {
     pub screens: Vec<ScreenChoice>,
     /// The ID of the screen that a session shows at the start.
     pub first_screen: Option<u32>,
+    /// Whether its mouse pointer is shown at the start. `None` if that cannot be chosen there. Who
+    /// may not control it always sees the pointer, and gets no choice.
+    pub shows_pointer: Option<bool>,
     pub rights: Rights,
     /// For the menu "Keys", or "Phone".
     pub keys: Vec<KeyAction>,
@@ -99,6 +102,7 @@ impl RemoteScreen {
         host: &DeviceInfo,
         monitors: &[MonitorInfo],
         permissions: PermissionSet,
+        shows_pointer: Option<bool>,
         here: Platform,
     ) -> Self {
         Self {
@@ -115,6 +119,7 @@ impl RemoteScreen {
                 })
                 .collect(),
             first_screen: first_screen(monitors),
+            shows_pointer,
             rights: permissions.into(),
             keys: key_actions(host.platform, here),
             buttons: phone_buttons(host.platform),
@@ -170,6 +175,7 @@ mod tests {
             &host,
             &[monitor(4, 1920, 1080), monitor(7, 1280, 1024)],
             PermissionSet::view_only(),
+            None,
             Platform::Linux,
         );
         assert_eq!(screen.screens[0].label, "Screen 1, 1920 × 1080");
