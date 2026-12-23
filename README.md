@@ -5,6 +5,7 @@ See and control your own Windows, Linux and Android devices from any of them, or
 - **Fast**: QUIC transport, hardware H.264 where available, input never waits behind video.
 - **Private by design**: device keys instead of accounts, passwords never leave the device (SPAKE2), every session visible on the shared screen.
 - **Everything included**: attended and unattended access, multiple monitors, clipboard, file transfer, trusted devices, audit log, signed updates.
+- **Your own brand**: a company puts its name, logo, colours and fonts on the app with one small file ([docs/design/DESIGN.md](docs/design/DESIGN.md), section 6).
 
 | Platform | Share this device | Control others |
 | --- | --- | --- |
@@ -29,7 +30,7 @@ Updates never delete anything. On Windows and Ubuntu, files you received stay in
 - **Windows, `.msi`**: an uninstall from Settings has no options, so your data stays; the service's copies are always removed. To remove your data as well: `msiexec /x CrossDesk_<version>_x64_en-US.msi DELETEAPPDATA=1`.
 - **Ubuntu, `.deb`**: `sudo apt remove cross-desk` keeps settings for a reinstall. `sudo apt purge cross-desk` removes everything CrossDesk saved, for every user on the computer.
 - **Ubuntu, AppImage**: delete the file, then `~/.local/share/crossdesk`.
-- **Android and iOS**: uninstalling removes all of CrossDesk's data, files you received included: save the ones you need elsewhere first. Nothing is kept in backups, so a reinstall starts fresh.
+- **Android and iOS**: uninstalling removes all of CrossDesk's data, files you received included: save the ones you need elsewhere first. Nothing is kept in backups, so a reinstall starts fresh. On an iPhone or iPad you find received files in the Files app, under On My iPhone (or iPad) → CrossDesk.
 
 ## Repository
 

@@ -18,13 +18,14 @@ Section index
 
   - Clean + Hexagonal architecture. Domain has no I/O. Application talks to the world only through
     port traits in cdrp-application::ports. Adapters live in cdrp-platform, cdrp-media,
-    cdrp-storage and cdrp-transport.
+    cdrp-storage and cdrp-transport. What a screen says lives in cdrp-presentation (pure), what
+    all apps do above the use cases in cdrp-app; the apps only draw (ADR-012, ADR-015).
   - SOLID, DRY, KISS, YAGNI. Code must be easy for a beginner to read. Only necessary comments.
   - No unwrap()/expect() in production paths (clippy enforces unwrap_used, expect_used).
   - Never log secrets (passwords, keys, PAKE material, clipboard text, file contents).
   - Every host-side message handler checks the session's PermissionSet before acting.
-  - Screens, colours, wording and company branding: read docs/design/DESIGN.md first. The apps do
-    not have that design yet; change no app code for it until the owner asks.
+  - Screens, colours, wording and company branding: read docs/design/DESIGN.md first. Change the
+    design, then the core, then the apps (its section 9).
   - Conventional Commits. Do not push to main without asking.
 
 

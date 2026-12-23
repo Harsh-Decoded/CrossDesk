@@ -1,0 +1,111 @@
+FEATURE BRIEF: CD-004, THE NEW DESIGN IN ALL APPS
+
+Status: the design itself is approved (2026-12-22) and the owner asked to build it (2026-12-23).
+The abilities in "WHAT THE APPS LEARN" are approved too (Q-010, 2026-12-23).
+
+WHY
+  The approved design (docs/design/DESIGN.md, 70 screens) exists only as a canvas. The apps still
+  have the old look, words and colours, and the name CrossDesk is typed in many files, so another
+  company cannot put its brand on them.
+
+WHO USES IT
+  The person who helps (viewer), the person who is helped (host), and a company that ships the app
+  under its own brand.
+
+USER FLOW
+  The clickable canvas shows every step. In short:
+  1. The app opens with a list: Connected now, This computer, On your network, Saved.
+  2. Choosing a row opens its page: connect, see how someone got in, change rights, end a session.
+  3. Being asked: name, system, ID, address and code; Allow and Decline have the same size.
+  4. In a session: the picture, and one bar that gets out of the way.
+  5. Settings and Activity are pages of the same window.
+
+SCREENS
+  All 70 boards of the canvas: desktop, session window, tray and notices, Android, iPhone, in light
+  and dark. Preview: docs/design/ (the canvas was approved as a whole, Q-007).
+
+WHAT THE APPS LEARN (they cannot do this today; DESIGN.md section 9)
+  1.  Read a brand file: name, logo, colour, frame, corners, fonts, help line, privacy policy, and
+      what the app is for.
+  2.  Connect to a name. If two devices have the same name, show both and let the person choose.
+  3.  Show since when a person is connected.
+  4.  Keep activity as separate values: name, how, from where, what was allowed, how long, size.
+  5.  Stop a file transfer.
+  6.  Look for updates at the start and once a day, and show "Update ready" in the list.
+  7.  End one person's session from the tray; amber screen with the number of people.
+  8.  Stay in the background when a visit starts. Being asked still brings the window to the front.
+  9.  Show an Android phone to several people at once, up to the limit of four.
+  10. End sessions, or turn connecting off, from the phone's lasting notice.
+  11. Choose light or dark in the settings on every platform; choose the picture quality on phones.
+  12. Type the password while waiting for an answer, and ask again from the same window.
+
+BUSINESS RULES
+  - DESIGN.md section 2 "Rules that protect people" holds in every brand.
+  - Everything that is not layout lives in the core (ADR-012): colours, words, times, sorting,
+    looking up devices. The apps draw what the core gives them.
+  - A brand file cannot change the app name of the system, the icon, the installer, the app ID, the
+    signing or the update address. Those need one build per company.
+  - The brand file is read only from a folder that needs administrator rights to change, so another
+    program of the same user cannot give the app a false name. For trying a brand, the environment
+    variable CROSSDESK_BRAND names a folder.
+  - Permission checks on the host stay as they are.
+
+EDGE CASES AND ERRORS
+  - No brand file: CrossDesk's own brand. A broken brand file: CrossDesk's own brand, and the reason
+    in the log. The app always starts.
+  - A brand colour close to amber: device screens get another shade, so "connected" stands apart.
+  - Old activity lines have no separate values: they are shown with the sentence they have.
+  - A stopped transfer leaves no half file behind, and the other side is told.
+  - Another version without these abilities on the other side: everything still works as today. No
+    protocol message changes its meaning.
+
+IN SCOPE
+  All screens and words above, on Windows, Linux, Android and iOS, with tests and documents.
+OUT OF SCOPE
+  A tool that builds an app per company; other languages; app icons and installers of other brands;
+  a phone that sends files to a visitor; publishing a release.
+
+TECHNICAL IMPACT
+  - New crate crates/cdrp-presentation (pure, no I/O): brand, colours, logo, words, times, activity,
+    looking up devices (ADR-015).
+  - New crate crates/cdrp-app: what the desktop and the phones do in the same way above the use
+    cases (settings, known devices, connecting, being asked, files). Added while building, so that
+    the phone apps and the desktop app cannot drift apart (ADR-015).
+  - cdrp-application: start time of a session, cancelling a transfer. cdrp-storage: structured
+    activity, brand folder, theme setting. cdrp-ffi: the same for phones, one screen source shared by
+    several viewers.
+  - New screens in apps/desktop, apps/android and apps/ios.
+  - Dependencies: no new package. libc (MIT or Apache-2.0), already in Cargo.lock, is used directly
+    for the local time on Linux. The Archivo font leaves the desktop app: each system uses its own.
+  - Stored data: new optional fields in audit.log and settings.json; old files still load.
+
+RISK LEVEL
+  R3 for the parts that touch who may connect and who sees the screen (items 7 to 10), R2 for the
+  rest. All of it stays on a branch until the owner agrees to merge.
+
+ACCEPTANCE CRITERIA
+  - Given the 1,206 brands of docs/design/check/contrast.js, when the core works out the colours, then
+    they are the same as in docs/design/src/brand.js, light and dark.
+  - Given a brand file with only a name, when the app starts, then no screen says CrossDesk except
+    where the system shows the app name.
+  - Given a connected person, when any page of any app is open, then the person is visible and can be
+    disconnected in one step.
+  - Given two devices called "Studio", when someone types "Studio", then both are shown and nothing
+    is connected before the person chooses.
+  - Given a file that is being sent, when either side presses Cancel, then both sides stop, no half
+    file stays, and the session goes on.
+  - Given two viewers of an Android phone, when one leaves, then the other still sees the screen.
+  - Given an audit.log and settings.json of 1.3.2, when the new version starts, then both load.
+
+TEST PLAN
+  Unit tests in the core for every rule; the colours against the design source; host and viewer tests
+  over real connections; FFI tests for phones; UI tests; screenshots compared with the canvas in light
+  and dark and with several brands; the headless GNOME scenarios; Windows clippy; Android and iOS in
+  CI. By hand, by the owner: real devices (docs/TESTING_STRATEGY.md).
+
+SIZE ESTIMATE
+  Large. Main uncertainty: Android and iOS screens can only be compiled in CI from the cloud
+  container, and only real phones show how they feel.
+
+QUESTIONS FOR THE OWNER
+  Q-010: build all twelve abilities now (recommended), or only the new look first?

@@ -36,7 +36,7 @@ Already in place:
 - Backups exclude device keys (`data_extraction_rules.xml`).
 
 Needed before the first submission:
-- **Prominent disclosure in the app.** Before opening Accessibility settings, show a dialog that says what the service does, what it accesses and that no data is collected, with Accept and Decline. A hint and a button are not enough (`HomeScreen.kt`).
+- **Prominent disclosure in the app.** Before opening Accessibility settings, show a dialog that says what the service does, what it accesses and that no data is collected, with Accept and Decline. A hint and a button are not enough (`AccessPage.kt`).
 - **Accessibility API declaration** in Play Console (App content), with a short video of the disclosure, enabling the service and a remote session. Remote control is not an accessibility tool: do not set `isAccessibilityTool`.
 - **Justify `canRetrieveWindowContent`.** It is used only to find the focused text field for typed text.
 - **Foreground service declaration** for `mediaProjection`, with a video of starting screen sharing.
@@ -84,6 +84,7 @@ If a run fails after the draft was created, delete the draft before running agai
 | 1.3.0 | 2026-12-10 | Windows: connect before anyone signs in (ADR-013, off by default), lock screen picture. Phones: a cancelled connect no longer leaves a session open. First connect to Ubuntu Wayland no longer times out. Dependency security updates (draft built). |
 | 1.3.1 | 2026-12-10 | Cancel really disconnects, and the host closes its "Allow?" prompt and GNOME's screen-sharing dialog; sessions start only once the screen is shared; 30 s wait again. Uninstall removes all CrossDesk data (Windows tick box, `apt purge`, no Android backups) (draft built). |
 | 1.3.2 | 2026-12-10 | Cancel closes the host's "Allow?" prompt on every host (Windows, Linux, Android) and GNOME's screen-sharing dialog; connecting with the password to Ubuntu works again after a cancelled or ended session; the phone apps keep one connection at a time; plain-words reasons when the host declines or cannot share its screen (draft built). |
+| 1.4.0 | not released | The new design in every app, with one set of words and colours from the core. A company can put its own brand on the apps. New: connect to a name; "since" and "End" beside each connected person, "End all"; amber tray icon with the number of people; the main window stays in the background when a visit starts; activity with minutes per day; a file transfer can be stopped; a daily look for updates; light or dark; four people at once on one Android phone; ending sessions from the phone's lasting notice; picture quality on phones. Changed: connecting before anyone signs in to Windows needs a password now, and is switched off for whoever had it without one; received files on an iPhone are in the Files app. Fixed: on Android 14 and newer nobody could connect if the first person came more than five minutes after sharing was turned on; taps on a phone that is held sideways landed beside the finger; a password that was removed still opened the sign-in screen of Windows; a session, a goodbye or quitting could hang when the other side did not answer; the arrow keys of a keyboard on Android; AltGr from a Windows keyboard; "Lock" on Windows. |
 
 ## Verifying a download
 

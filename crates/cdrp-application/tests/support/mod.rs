@@ -2,9 +2,11 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod pipes;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,13 +19,14 @@ use cdrp_application::viewer::{
     ViewerService, ViewerSession,
 };
 use cdrp_domain::{
-    DeviceFingerprint, DeviceName, EncodedFrame, InputEvent, MonitorInfo, PermissionSet,
-    TrustedDevice, VideoSettings,
+    CloseReason, DeviceFingerprint, DeviceInfo, DeviceName, EncodedFrame, InputEvent, MonitorInfo,
+    PermissionSet, Platform, TrustedDevice, VideoSettings,
 };
 use cdrp_security::{DeviceIdentity, PasswordVerifier};
 use cdrp_storage::FolderDownloadStore;
 use cdrp_transport::{QuicDialer, QuicListener};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 pub const PASSWORD: &str = "correct horse battery";
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -35,7 +38,7 @@ pub const WAIT: Duration = Duration::from_secs(10);
 pub struct FakeVideo {
     pub broken_capture: bool,
     /// Opening waits, like a Wayland host whose user is asked which screen to share, until
-    /// the host gives up on it.
+    /// [`OpeningWatch::chosen`] is set or the host gives up on it.
     pub ask_which_screen: bool,
     /// The person at the host says no to sharing the screen.
     pub refuse_sharing: bool,
@@ -47,7 +50,9 @@ pub struct FakeVideo {
 /// What happened while a [`FakeVideo`] was opening.
 #[derive(Default)]
 pub struct OpeningWatch {
-    pub asked: AtomicBool,
+    /// How many viewers a screen was asked for.
+    pub asked: AtomicUsize,
+    pub chosen: AtomicBool,
     pub cancelled: AtomicBool,
 }
 
@@ -106,16 +111,18 @@ impl VideoSourceFactory for FakeVideo {
             return Err(MediaError::CaptureUnavailable("no display".to_owned()));
         }
         if self.ask_which_screen {
-            self.opening.asked.store(true, Ordering::SeqCst);
+            self.opening.asked.fetch_add(1, Ordering::SeqCst);
             let started = std::time::Instant::now();
-            while !cancel.is_cancelled() {
+            while !self.opening.chosen.load(Ordering::SeqCst) {
+                if cancel.is_cancelled() {
+                    self.opening.cancelled.store(true, Ordering::SeqCst);
+                    return Err(MediaError::Cancelled);
+                }
                 if started.elapsed() > WAIT {
                     return Err(MediaError::PermissionDenied);
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
-            self.opening.cancelled.store(true, Ordering::SeqCst);
-            return Err(MediaError::Cancelled);
         }
         Ok(Box::new(FakeSource {
             keyframe: true,
@@ -140,6 +147,7 @@ impl InputInjector for RecordingInjector {
 #[derive(Default)]
 pub struct MemoryClipboard {
     pub text: Mutex<Option<String>>,
+    pub reads: AtomicU64,
 }
 
 impl MemoryClipboard {
@@ -151,6 +159,7 @@ impl MemoryClipboard {
 
 impl ClipboardPort for MemoryClipboard {
     fn read_text(&self) -> Result<Option<String>, SystemError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         Ok(self.text.lock().unwrap().clone())
     }
     fn write_text(&self, text: &str) -> Result<(), SystemError> {
@@ -199,6 +208,23 @@ impl ConsentPrompt for ScriptedConsent {
 #[derive(Default)]
 pub struct MemoryTrust {
     pub devices: Mutex<Vec<TrustedDevice>>,
+    /// Like a full disk: nothing can be saved.
+    pub disk_is_full: AtomicBool,
+}
+
+impl MemoryTrust {
+    pub fn trust(&self, viewer: &Viewer) {
+        self.devices.lock().unwrap().push(TrustedDevice {
+            device: DeviceInfo {
+                fingerprint: viewer.fingerprint,
+                name: DeviceName::new("Laptop").unwrap(),
+                platform: Platform::Linux,
+            },
+            permissions: PermissionSet::all(),
+            added_at_unix: 1,
+            last_seen_unix: None,
+        });
+    }
 }
 
 impl TrustStore for MemoryTrust {
@@ -218,6 +244,9 @@ impl TrustStore for MemoryTrust {
         Ok(())
     }
     fn remove(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
+        if self.disk_is_full.load(Ordering::SeqCst) {
+            return Err(StorageError::Io("disk full".to_owned()));
+        }
         let mut devices = self.devices.lock().unwrap();
         let before = devices.len();
         devices.retain(|d| d.device.fingerprint != *fingerprint);
@@ -280,6 +309,8 @@ pub struct Host {
     pub events: mpsc::UnboundedReceiver<HostEvent>,
     pub downloads: tempfile::TempDir,
     pub listener: Arc<QuicListener>,
+    pub closing: CancellationToken,
+    pub serving: JoinHandle<()>,
 }
 
 pub fn start_host(policy_change: impl FnOnce(&mut HostPolicy), consent: ConsentDecision) -> Host {
@@ -323,7 +354,9 @@ pub fn start_host_with_video(
     );
     let serving = service.clone();
     let serve_listener: Arc<dyn Listener> = listener.clone();
-    tokio::spawn(async move { serving.serve(serve_listener).await });
+    let closing = CancellationToken::new();
+    let close = closing.clone();
+    let serving = tokio::spawn(async move { serving.serve_until(serve_listener, close).await });
 
     Host {
         service,
@@ -337,6 +370,8 @@ pub fn start_host_with_video(
         events,
         downloads,
         listener,
+        closing,
+        serving,
     }
 }
 
@@ -418,6 +453,23 @@ pub async fn connect_until(
         .connect(request, out.outputs.clone(), cancel)
         .await;
     (result, out)
+}
+
+/// Why the viewer was not let in, as it was told.
+pub fn refusal(result: Result<ViewerSession, ConnectError>) -> CloseReason {
+    match result {
+        Err(ConnectError::Rejected { reason, .. }) => reason,
+        other => panic!("let in, or not told why: {other:?}"),
+    }
+}
+
+/// Why the session ended, as the viewer was told.
+pub async fn end_of(out: &mut Outputs) -> CloseReason {
+    let ended = |event: &ViewerEvent| matches!(event, ViewerEvent::Disconnected { .. });
+    let ViewerEvent::Disconnected { reason } = wait_for(&mut out.events, ended).await else {
+        unreachable!()
+    };
+    reason
 }
 
 /// Waits until an event matching `predicate` arrives.

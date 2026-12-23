@@ -697,6 +697,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdrp-app"
+version = "1.3.2"
+dependencies = [
+ "async-trait",
+ "cdrp-application",
+ "cdrp-discovery",
+ "cdrp-domain",
+ "cdrp-presentation",
+ "cdrp-protocol",
+ "cdrp-security",
+ "cdrp-storage",
+ "cdrp-transport",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "cdrp-application"
 version = "1.3.2"
 dependencies = [
@@ -708,6 +730,7 @@ dependencies = [
  "cdrp-transport",
  "hex",
  "prost",
+ "serde",
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
@@ -744,19 +767,18 @@ dependencies = [
 name = "cdrp-ffi"
 version = "1.3.2"
 dependencies = [
- "async-trait",
+ "cdrp-app",
  "cdrp-application",
  "cdrp-discovery",
  "cdrp-domain",
+ "cdrp-presentation",
  "cdrp-security",
  "cdrp-storage",
- "cdrp-transport",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "uniffi",
- "uuid",
  "zeroize",
 ]
 
@@ -781,7 +803,9 @@ dependencies = [
  "cdrp-application",
  "cdrp-domain",
  "cdrp-media",
+ "cdrp-presentation",
  "cdrp-protocol",
+ "libc",
  "pipewire",
  "prost",
  "tempfile",
@@ -792,6 +816,18 @@ dependencies = [
  "windows-capture",
  "windows-service",
  "x11rb 0.14.0",
+]
+
+[[package]]
+name = "cdrp-presentation"
+version = "1.3.2"
+dependencies = [
+ "cdrp-application",
+ "cdrp-domain",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -834,6 +870,7 @@ dependencies = [
  "async-trait",
  "cdrp-application",
  "cdrp-domain",
+ "cdrp-presentation",
  "cdrp-protocol",
  "cdrp-security",
  "directories",
@@ -1178,16 +1215,13 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 name = "crossdesk-desktop"
 version = "1.3.2"
 dependencies = [
- "async-trait",
+ "cdrp-app",
  "cdrp-application",
- "cdrp-discovery",
  "cdrp-domain",
  "cdrp-media",
  "cdrp-platform",
- "cdrp-protocol",
- "cdrp-security",
+ "cdrp-presentation",
  "cdrp-storage",
- "cdrp-transport",
  "if-addrs 0.16.0",
  "serde",
  "serde_json",

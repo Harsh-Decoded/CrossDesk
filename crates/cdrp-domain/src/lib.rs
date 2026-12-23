@@ -9,6 +9,7 @@ pub mod clipboard;
 pub mod device;
 pub mod ids;
 pub mod input;
+pub mod names;
 pub mod password_policy;
 pub mod permissions;
 pub mod session;

@@ -1,167 +1,373 @@
-// Shapes shared with the Rust backend (see src-tauri/src/dto.rs).
+// What the core sends to the pages and gets back: the JSON of cdrp-app and cdrp-presentation.
+// samples.json holds real answers in these shapes. Ready texts come from the core, so a page
+// never puts a sentence together.
 
-export type Platform = "windows" | "linux" | "android" | "ios" | "unknown";
+// ---------------------------------------------------------------- the brand
 
-export interface Permissions {
-  viewScreen: boolean;
-  controlInput: boolean;
-  clipboard: boolean;
-  fileTransfer: boolean;
+/** The colours of the frame: title bar, device list and tools. */
+export interface FrameRoles {
+  bg: string;
+  ink: string;
+  muted: string;
+  picked: string;
+  field: string;
+  fieldInk: string;
+  fieldMuted: string;
+  main: string;
+  onMain: string;
+  link: string;
+  lit: string;
+  onLit: string;
+  unlit: string;
+  onUnlit: string;
+  live: string;
+  onLive: string;
+  pale: boolean;
 }
 
-export interface Overview {
-  deviceId: string;
-  fingerprint: string;
-  deviceName: string;
-  platform: Platform;
-  port: number;
-  addresses: string[];
-  hosting: boolean;
-  unattendedEnabled: boolean;
-  warning: string | null;
+/** What each colour is for. See "Colours are roles" in docs/design/DESIGN.md. */
+export interface Roles {
+  dark: boolean;
+  sheet: string;
+  page: string;
+  group: string;
+  card: string;
+  button: string;
+  ink: string;
+  muted: string;
+  pageMuted: string;
+  fill: string;
+  onFill: string;
+  link: string;
+  lit: string;
+  onLit: string;
+  unlit: string;
+  onUnlit: string;
+  live: string;
+  onLive: string;
+  rest: string;
+  track: string;
+  knob: string;
+  danger: string;
+  frame: FrameRoles;
 }
 
-export interface Settings {
-  deviceName: string;
-  port: number;
-  allowAttended: boolean;
-  unattendedPermissions: Permissions;
-  clipboardEnabled: boolean;
-  fileTransferEnabled: boolean;
-  downloadFolder: string;
-  launchAtStartup: boolean;
-  /** Windows only: people may connect while nobody is signed in. */
-  signInAccess: boolean;
-  signInAccessAvailable: boolean;
-}
-
-export interface Peer {
-  name: string;
-  deviceId: string;
-  platform: Platform;
-}
-
-export interface NearbyDevice {
-  instance: string;
-  name: string;
-  deviceId: string | null;
-  platform: Platform;
-  addresses: string[];
-}
-
-export interface SavedHost {
-  name: string;
-  address: string;
-  fingerprint: string;
-  deviceId: string;
-  platform: Platform;
-  lastConnectedUnix: number;
-}
-
-export type AuthMethod = "attended" | "password" | "trustedDevice";
-
-export interface ConnectRequest {
-  /** IP address, host name or device ID. */
-  address: string;
-  method: AuthMethod;
-  password?: string;
-  remember: boolean;
-}
-
-export interface Monitor {
-  id: number;
-  name: string;
+export interface LogoPicture {
   width: number;
   height: number;
-  primary: boolean;
+  /** It replaces the name instead of standing beside it. */
+  isWide: boolean;
+  paths: { data: string; evenOdd: boolean }[];
 }
 
-export interface ViewerSessionInfo {
-  sessionId: string;
-  host: Peer;
-  monitors: Monitor[];
-  permissions: Permissions;
-  shortAuthCode: string;
+export interface Look {
+  company: string;
+  logo: LogoPicture | null;
+  corners: { small: number; large: number; phone: number; sheet: number };
+  font: string | null;
+  headingFont: string | null;
+  help: string | null;
+  privacy: string | null;
+  canConnect: boolean;
+  canBeSeen: boolean;
+  light: Roles;
+  dark: Roles;
 }
 
-export interface Transfer {
-  sessionId: string;
-  transferId: string;
-  fileName: string;
-  direction: "upload" | "download";
-  bytesDone: number;
-  bytesTotal: number;
-  state: "inProgress" | "completed" | "failed";
-  detail: string | null;
+export type Theme = "system" | "light" | "dark";
+export type Quality = "smooth" | "balanced" | "sharp";
+export type Access = "ask" | "askOrPassword" | "onlyPassword" | "nobody";
+export type LogFilter = "all" | "visit" | "failed" | "file" | "change";
+export type Platform = "windows" | "linux" | "android" | "ios" | "unknown";
+
+export interface Choice<Id extends string = string> {
+  id: Id;
+  label: string;
 }
 
-export type ViewerEvent =
-  | { kind: "awaitingApproval"; shortAuthCode: string }
-  | { kind: "permissionsChanged"; permissions: Permissions }
-  | { kind: "clipboardReceived" }
-  | { kind: "disconnected"; reason: string }
-  | { kind: "transfer"; transfer: Transfer };
-
-export interface HostSession {
-  sessionId: string;
-  viewer: Peer;
-  method: AuthMethod;
-  permissions: Permissions;
-  address: string;
-}
-
-export type HostEvent =
-  | { kind: "sessionStarted"; session: HostSession }
-  | { kind: "sessionEnded"; sessionId: string; reason: string }
-  | { kind: "permissionsChanged"; sessionId: string; permissions: Permissions }
-  | { kind: "authenticationFailed"; address: string }
-  | { kind: "transfer"; transfer: Transfer };
-
-export interface ConsentRequest {
-  requestId: string;
-  viewer: Peer;
-  address: string;
-  requested: Permissions;
-  shortAuthCode: string;
-}
-
-export interface ConsentAnswer {
-  allow: boolean;
-  permissions: Permissions;
-  trustDevice: boolean;
-}
-
-export interface TrustedDevice {
-  name: string;
-  deviceId: string;
-  fingerprint: string;
-  platform: Platform;
-  permissions: Permissions;
-  addedAtUnix: number;
-  lastSeenUnix: number | null;
-}
-
-export interface AuditRecord {
-  unixTime: number;
-  title: string;
-  device: string | null;
+export interface AccessWords {
+  access: Access;
+  label: string;
+  shortLabel: string;
+  meaning: string;
   detail: string;
 }
 
+export interface Words {
+  company: string;
+  /** "computer" */
+  here: string;
+  access: AccessWords[];
+  logFilters: Choice<LogFilter>[];
+  qualities: Choice<Quality>[];
+  themes: Choice<Theme>[];
+  mayControl: string;
+  mayClipboard: string;
+  mayFiles: string;
+  firstStart: string;
+  noNetwork: string;
+  notSaved: string;
+  nothingFound: string;
+  severalFound: string;
+}
+
+/** What a window needs before it can draw anything. */
+export interface Start {
+  look: Look;
+  words: Words;
+  platform: Platform;
+  version: string;
+  theme: Theme;
+  fonts: { family: string; weight: number }[];
+  hasSignInAccess: boolean;
+  /** The app could not start: show only this. */
+  problem: string | null;
+}
+
+// ---------------------------------------------------------------- the main window
+
+export interface Notice {
+  title: string;
+  text: string;
+}
+
+/** What a connected person may do. Seeing the screen is always part of it. */
+export interface Rights {
+  control: boolean;
+  clipboard: boolean;
+  files: boolean;
+}
+
+export type Right = keyof Rights;
+
+export interface AccessState {
+  choice: Access;
+  passwordSet: boolean;
+  passwordText: string;
+  passwordRights: Rights;
+  signInAccess: boolean;
+  problem: Notice | null;
+}
+
+/** Someone who waits for an answer. */
+export interface Ask {
+  id: string;
+  title: string;
+  about: string;
+  name: string;
+  platform: Platform;
+  code: string;
+  codeHint: string;
+  rights: Rights;
+}
+
+export interface Person {
+  sessionId: string;
+  deviceId: string;
+  name: string;
+  platform: Platform;
+  about: string;
+  summary: string;
+  address: string;
+  how: string;
+  rights: Rights;
+  /** It really can use the mouse and keyboard here now, not only was allowed to. */
+  controls: boolean;
+  endLabel: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  platform: Platform;
+  system: string;
+  about: string;
+  address: string;
+  near: boolean;
+  saved: boolean;
+  trusted: boolean;
+  when: string;
+  last: string;
+  lastVisit: string;
+  may: string;
+  rule: string;
+  /** Everything the search field looks through, in small letters. */
+  search: string;
+}
+
+export interface FileRow {
+  id: string;
+  sessionId: string;
+  name: string;
+  note: string;
+  percent: number;
+  busy: boolean;
+  problem: boolean;
+  action: "cancel" | "show" | "close";
+  actionLabel: string;
+  path: string | null;
+}
+
+export interface ActivityRow {
+  kind: "visit" | "failed" | "file" | "change" | "trusted";
+  filter: LogFilter;
+  what: string;
+  who: string;
+  deviceId: string;
+  at: string;
+  day: string;
+  time: string;
+  note: string;
+  long: string;
+  outcome: string;
+  summary: string;
+}
+
+export interface ActivityDay {
+  name: string;
+  minutes: number;
+  percent: number;
+  text: string;
+}
+
+export interface Activity {
+  total: string;
+  caption: string;
+  days: ActivityDay[];
+  recent: ActivityRow[];
+  rows: ActivityRow[];
+}
+
+export interface SettingsState {
+  shareClipboard: boolean;
+  shareFiles: boolean;
+  downloadFolder: string;
+  port: number;
+  theme: Theme;
+  startAtSignIn: boolean;
+}
+
+/** What is known about a newer version. */
+export type UpdateState =
+  /** Nobody has looked yet, or the update server did not answer the last time. */
+  | { kind: "unknown" }
+  | { kind: "upToDate" }
+  /** The number of the version that can be installed. */
+  | { kind: "ready"; value: string };
+
+export interface Overview {
+  here: { id: string; name: string; platform: Platform; about: string; addresses: string[] };
+  access: AccessState;
+  ask: Ask | null;
+  people: { title: string; summary: string; persons: Person[] };
+  devices: {
+    near: Device[];
+    saved: Device[];
+    trusted: Device[];
+    trustedSummary: string;
+    /** What stands in the list of trusted devices while it is empty. */
+    noneTrusted: string;
+  };
+  files: FileRow[];
+  activity: Activity;
+  settings: SettingsState;
+  update: UpdateState;
+}
+
+/** One setting and its new value. */
+export type Change =
+  | { kind: "deviceName"; value: string }
+  | { kind: "shareClipboard"; value: boolean }
+  | { kind: "shareFiles"; value: boolean }
+  | { kind: "downloadFolder"; value: string }
+  | { kind: "port"; value: string }
+  | { kind: "theme"; value: Theme }
+  | { kind: "startAtSignIn"; value: boolean }
+  | { kind: "signInAccess"; value: boolean };
+
+export interface NewPassword {
+  password: string;
+  rights: Rights;
+}
+
+export interface Answer {
+  allow: boolean;
+  rights: Rights;
+  /** Let this device in without asking from now on. */
+  always: boolean;
+}
+
+/** If the typed name does not say for sure which device is meant, the IDs to choose from come back. */
+export type Opening = { kind: "opened" } | { kind: "several"; value: string[] };
+
+// ---------------------------------------------------------------- the session window
+
+/** One calm message before or after a session. */
+export interface Note {
+  kind: string;
+  title: string;
+  text: string;
+  code: string | null;
+  codeHint: string;
+  busy: boolean;
+  /** The label of the password field, if a password helps now. */
+  password: string | null;
+  again: string | null;
+  close: string;
+  canForget: boolean;
+  /** The device answered, so its picture is lit. */
+  isThere: boolean;
+}
+
+export interface SessionTarget {
+  id: string;
+  name: string;
+  platform: Platform;
+  note: Note;
+}
+
+/** An entry of the menu "Keys", or a button of a phone. */
+export interface KeyAction {
+  id: string;
+  label: string;
+  keys: string;
+  codes: number[];
+}
+
+export interface RemoteScreen {
+  deviceId: string;
+  name: string;
+  platform: Platform;
+  isPhone: boolean;
+  rights: Rights;
+  screens: { id: number; label: string }[];
+  /** The ID of the screen that a session shows at the start. */
+  firstScreen: number | null;
+  keys: KeyAction[];
+  buttons: KeyAction[];
+}
+
+export interface StartedSession extends RemoteScreen {
+  sessionId: string;
+  code: string;
+}
+
+export type Attempt =
+  | { kind: "started"; value: StartedSession }
+  | { kind: "refused"; value: Note }
+  /** The window was closed, or another attempt took over. */
+  | { kind: "cancelled" };
+
+export type SessionNews =
+  | { kind: "waiting"; value: Note }
+  | { kind: "rights"; value: Rights }
+  | { kind: "clipboardReceived" }
+  | { kind: "ended"; value: Note };
+
 export type MouseButtonName = "left" | "right" | "middle" | "back" | "forward";
 
-export type InputMessage =
+export type PageInput =
   | { kind: "move"; x: number; y: number }
   | { kind: "button"; button: MouseButtonName; pressed: boolean }
   | { kind: "wheel"; dx: number; dy: number }
-  | { kind: "key"; code: string; pressed: boolean }
-  | { kind: "text"; text: string };
-
-export type Quality = "smooth" | "balanced" | "sharp";
-
-export type Unsubscribe = () => void;
-
-export interface UpdateInfo {
-  version: string;
-  notes: string | null;
-}
+  | { kind: "key"; code: string; pressed: boolean };

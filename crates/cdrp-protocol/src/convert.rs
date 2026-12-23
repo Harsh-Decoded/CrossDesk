@@ -72,6 +72,7 @@ pub fn close_reason_to_wire(reason: CloseReason) -> pb::CloseReason {
         CloseReason::NetworkLost => pb::CloseReason::NetworkLost,
         CloseReason::TooManyAttempts => pb::CloseReason::TooManyAttempts,
         CloseReason::ScreenUnavailable => pb::CloseReason::ScreenUnavailable,
+        CloseReason::Busy => pb::CloseReason::Busy,
     }
 }
 
@@ -90,6 +91,7 @@ pub fn close_reason_from_wire(reason: pb::CloseReason) -> CloseReason {
         pb::CloseReason::NetworkLost => CloseReason::NetworkLost,
         pb::CloseReason::TooManyAttempts => CloseReason::TooManyAttempts,
         pb::CloseReason::ScreenUnavailable => CloseReason::ScreenUnavailable,
+        pb::CloseReason::Busy => CloseReason::Busy,
     }
 }
 
@@ -269,8 +271,9 @@ mod tests {
         ] {
             assert_eq!(platform_from_wire(platform_to_wire(platform)), platform);
         }
-        let reason = CloseReason::DeviceRevoked;
-        assert_eq!(close_reason_from_wire(close_reason_to_wire(reason)), reason);
+        for reason in [CloseReason::DeviceRevoked, CloseReason::Busy] {
+            assert_eq!(close_reason_from_wire(close_reason_to_wire(reason)), reason);
+        }
     }
 
     #[test]

@@ -16,10 +16,14 @@ pub type ByteReceiver = Box<dyn AsyncRead + Send + Unpin>;
 pub enum TransportError {
     #[error("could not connect: {0}")]
     Connect(String),
+    /// The other device takes nobody more at the moment.
+    #[error("the other device is busy")]
+    Busy,
     #[error("connection closed")]
     Closed,
-    #[error("peer opened a stream with unknown tag {0}")]
-    UnknownStream(u8),
+    /// Only this stream. The connection and its other streams go on.
+    #[error("the peer opened a stream that cannot be used: {0}")]
+    UnusableStream(String),
     #[error("transport error: {0}")]
     Other(String),
 }
@@ -61,15 +65,22 @@ pub trait PeerConnection: Send + Sync {
         kind: StreamKind,
     ) -> Result<(ByteSender, ByteReceiver), TransportError>;
     async fn open_unidirectional(&self, kind: StreamKind) -> Result<ByteSender, TransportError>;
+    /// Waits for the next stream that the peer opens.
     async fn accept_stream(&self) -> Result<IncomingStream, TransportError>;
     fn close(&self, reason: CloseReason);
     /// Resolves when the connection is gone for any reason.
     async fn closed(&self);
+    /// What the peer gave as the reason when it closed the connection. `None` while the connection
+    /// is there, when it got lost, and when the peer said nothing.
+    fn closed_by_peer(&self) -> Option<CloseReason>;
 }
 
 #[async_trait]
 pub trait Dialer: Send + Sync {
     async fn dial(&self, address: SocketAddr) -> Result<Arc<dyn PeerConnection>, TransportError>;
+    /// Returns when the end of a connection that was closed just now is on its way to the other
+    /// side, so that the program may end.
+    async fn flush_closed(&self);
 }
 
 #[async_trait]
@@ -77,5 +88,7 @@ pub trait Listener: Send + Sync {
     /// Waits for the next incoming connection. `None` once the listener is shut down.
     async fn accept(&self) -> Option<Result<Arc<dyn PeerConnection>, TransportError>>;
     fn local_address(&self) -> Result<SocketAddr, TransportError>;
-    fn shutdown(&self);
+    /// Closes every connection and takes no more. Returns when that is on its way to everybody,
+    /// so that the program may end.
+    async fn shutdown(&self);
 }

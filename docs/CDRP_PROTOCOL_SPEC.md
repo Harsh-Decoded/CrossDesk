@@ -30,7 +30,7 @@ Each QUIC stream starts with one byte that names its kind. After it come message
 | `0x03` | Video | Host → viewer | Host | 8 MiB |
 | `0x04` | File | Bidirectional | Sender | 512 KiB |
 
-A message larger than the limit, an unknown tag or a malformed protobuf closes the connection with `PROTOCOL_VIOLATION`.
+On the control stream, a message larger than the limit or a malformed protobuf ends the session with `PROTOCOL_VIOLATION`. On another stream it ends that stream. A stream with an unknown tag, or one that does not belong there, is ignored, so that a later version can add streams; after 100 of them that side accepts no more streams in this connection.
 
 ## Handshake
 
@@ -38,7 +38,7 @@ A message larger than the limit, an unknown tag or a malformed protobuf closes t
 Viewer                                         Host
   │ Hello{version, name, platform, method, requested}
   │ ─────────────────────────────────────────────▶
-  │ HelloAck{version, name, platform, password_params?, viewer_trusted}
+  │ HelloAck{version, name, platform, password_params?, viewer_trusted, ways_in}
   │ ◀─────────────────────────────────────────────
   │        (one of the three methods below)
   │ AuthResult{granted, permissions, reason, retry_after_secs}
@@ -47,11 +47,13 @@ Viewer                                         Host
   │ ◀─────────────────────────────────────────────
 ```
 
-Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s), `SessionStarted` 30 s.
+Timeouts: `Hello` 10 s, each PAKE step 30 s, consent 60 s on the host (the viewer waits up to 90 s), `SessionStarted` 30 s. A side that takes no control message for 30 s counts as gone.
 
-Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. A session is announced on the host only after `SessionStarted`.
+Between `AuthResult` and `SessionStarted` the host opens its screen. On Wayland that asks the person at the host which screen to share. If they refuse, or the screen cannot be captured, the host sends `Goodbye{reason}` instead of `SessionStarted` (`CONSENT_DENIED` for a refusal), and the viewer reports that reason. Then the host looks again at why it let the viewer in: if the device was removed or the password changed meanwhile, it says `Goodbye` with `DEVICE_REVOKED` or `AUTHENTICATION_FAILED`. A session is announced on the host only after that.
 
 A viewer that gives up (Cancel, or a timeout) closes the connection. The host then stops waiting at once: the core dismisses its consent question, and on Wayland the host withdraws its screen-sharing request (portal `Request.Close`; closing the portal session leaves GNOME's dialog on screen). A later attempt never meets a stale question.
+
+`HelloAck.ways_in` tells a viewer that is not trusted whether a password is set and whether someone is asked. So the viewer offers only what can work, and a password typed for a host without one is not called wrong. Hosts before 1.4.0 do not send it; the viewer then offers both.
 
 ### Trusted device
 
@@ -73,7 +75,21 @@ The viewer's fingerprint is in the host's trust store. mTLS already proved the v
 
 ### Throttling
 
-Failed password or trusted-device attempts are counted per IP address: 3 free attempts, then a lockout that doubles from 5 s up to 15 min. During lockout the host answers `AuthResult{granted: false, reason: TOO_MANY_ATTEMPTS, retry_after_secs}`.
+Wrong passwords, untrusted devices that say they are trusted, and requests that were declined or not answered are counted per IP address: 3 free attempts, then a lockout that doubles from 5 s up to 15 min. Coming without a password while nobody is asked, or with one while none is set, proves nothing wrong: it is refused with `AUTHENTICATION_FAILED`, but neither counted nor logged. During lockout the host answers `AuthResult{granted: false, reason: TOO_MANY_ATTEMPTS, retry_after_secs}`.
+
+### Busy
+
+At most 4 people are connected and 8 sign in at the same time, and only one question is open at the host. Whoever comes then learns `BUSY`, which is neither a failed attempt nor a refusal:
+
+- Another question is open: `AuthResult{granted: false, reason: BUSY}`.
+- Too many people: the host closes the connection with the close code of `BUSY` before it reads `Hello`, or sends `Goodbye{BUSY}` when the last place was taken while a screen was chosen.
+- Too many TLS handshakes: QUIC refuses the connection (`CONNECTION_REFUSED`).
+
+A host before 1.4.0 closes with the code of `HOST_DISCONNECTED` when it is full, and nothing else ends a connection that way before `HelloAck`. The viewer reads that as `BUSY` too.
+
+### The close code
+
+The application close code of the QUIC connection is the wire value of the `CloseReason`. It tells the reason when no message could: before the control stream exists, and when the other side reads no more. `0` stands for no reason.
 
 ## Permissions
 
@@ -95,14 +111,16 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | `SelectMonitor` | Viewer | Switch the captured monitor |
 | `VideoQuality` | Viewer | Max FPS (1–60) and bitrate (250–50 000 kbps), clamped by the host |
 | `RequestKeyframe` | Viewer | Decoder lost sync |
-| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard |
+| `ClipboardUpdate` | Either | Text only, up to 1 MiB, both sides must allow clipboard. A clipboard is read only while that is so |
 | `PermissionsUpdate` | Host | New permission set |
 | `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
-| `Goodbye` | Either | Orderly close with a `CloseReason` |
+| `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening. Nobody waits longer than 1 s to get it out: then the close code tells the reason |
 
 ## Input
 
 `InputMessage` on the input stream. Pointer positions are normalized to 0…1 of the active monitor. Keys are Linux evdev codes (≤ 0x2FF), independent of keyboard layout; `TextInput` carries text from soft keyboards (max 256 characters). Wheel deltas are in lines (±100 max).
+
+When the viewer may not control any more, or the session ends, the host lets go of the keys and buttons that this viewer still holds down.
 
 ## Video
 
@@ -113,8 +131,9 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 1. Sender opens a file stream and sends `FileOffer{transfer_id, file_name, size}` (max 16 GiB, name sanitized by the receiver).
 2. Receiver answers `FileOfferReply`. A host never writes outside its download folder.
 3. Sender streams `FileMessage.chunk` (≤ 256 KiB) and ends with `FileMessage.end{sha256}`.
-4. Receiver writes to a `.part` file, checks size and SHA-256, renames, and answers `FileResult`.
+4. Receiver writes to a `.part` file, checks size and SHA-256, renames, and answers `FileResult`. However a file ends without that, the `.part` file is removed.
+5. Either side stops a file by ending early: the sender its stream, the receiver with a `FileResult`. Both do so when the file transfer permission is taken away.
 
 ## Versioning
 
-`protocol_version` is `1`. A host that does not speak the viewer's version answers `VERSION_MISMATCH`. New optional protobuf fields do not change the version; changed meaning or removed fields do.
+`protocol_version` is `1`. A host that does not speak the viewer's version answers `VERSION_MISMATCH`. New optional protobuf fields and new close reasons do not change the version; changed meaning or removed fields do. An unknown close reason is read as `HOST_DISCONNECTED`.

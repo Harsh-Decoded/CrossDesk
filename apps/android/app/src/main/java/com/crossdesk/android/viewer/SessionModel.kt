@@ -1,0 +1,173 @@
+package com.crossdesk.android.viewer
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.crossdesk_ffi.Connection
+import uniffi.crossdesk_ffi.CrossDeskCore
+import uniffi.crossdesk_ffi.FfiException
+import uniffi.crossdesk_ffi.FfiFrame
+import uniffi.crossdesk_ffi.Note
+import uniffi.crossdesk_ffi.NoteKind
+import uniffi.crossdesk_ffi.Rights
+import uniffi.crossdesk_ffi.SessionNews
+import uniffi.crossdesk_ffi.SessionScreen
+
+/** The device to connect to. [id] is its ID, or an address if it told none. */
+data class Target(
+    val id: String,
+    val name: String,
+    val platform: String,
+)
+
+/** One message, or the screen of the other device. */
+sealed interface SessionView {
+    data class Message(
+        val target: Target,
+        val note: Note,
+    ) : SessionView
+
+    data class Live(
+        val session: LiveSession,
+    ) : SessionView
+}
+
+/** This phone at another device: the messages before and after, and the session itself. */
+class SessionModel(
+    private val core: CrossDeskCore,
+    private val inputModes: InputModeChoice,
+    private val scope: CoroutineScope,
+    private val worker: CoroutineDispatcher,
+) {
+    private val _view = MutableStateFlow<SessionView?>(null)
+
+    /** Nothing, while this phone is at no other device. */
+    val view: StateFlow<SessionView?> = _view.asStateFlow()
+
+    /** The newest one. What an older one still has to say does not count. */
+    private var attempt: Attempt? = null
+
+    /** Without a password, the person there is asked. */
+    fun connect(
+        target: Target,
+        password: String? = null,
+    ) {
+        val mine = Attempt(target)
+        val note = core.connectingNote(target.id)
+        synchronized(this) {
+            attempt = mine
+            mine.show(note)
+        }
+        scope.launch {
+            val answer = withContext(worker) { mine.ask(password) }
+            mine.finish(answer)
+        }
+    }
+
+    /** Ends the session. The other side of it is a message that says how long it was. */
+    fun disconnect() {
+        (_view.value as? SessionView.Live)?.session?.end()
+    }
+
+    /** Leaves the page, whatever it shows: an attempt is stopped, and a session ends. */
+    fun close() {
+        synchronized(this) {
+            attempt = null
+            _view.value = null
+        }
+        core.disconnect()
+    }
+
+    private fun isNewest(mine: Attempt) = synchronized(this) { attempt === mine }
+
+    /** Does [action], unless [mine] was left or replaced. Tells whether it did. */
+    private fun whileNewest(
+        mine: Attempt,
+        action: () -> Unit,
+    ): Boolean = synchronized(this) { isNewest(mine).also { if (it) action() } }
+
+    /** One try to connect, and the session that comes out of it. */
+    private inner class Attempt(
+        private var target: Target,
+    ) : SessionScreen {
+        private val pictures = PictureFeed()
+
+        // News can be here before the answer that the session has started.
+        private var newRights: Rights? = null
+        private var hasEnded = false
+
+        fun show(note: Note) {
+            _view.value = SessionView.Message(target, note)
+        }
+
+        fun ask(password: String?): Connection =
+            try {
+                // It can be left before its turn comes. Then the core must not hear of it at all.
+                if (isNewest(this)) core.connect(target.id, password, this) else Connection.Cancelled
+            } catch (error: FfiException) {
+                Connection.Refused(brokenNote(error))
+            }
+
+        fun finish(answer: Connection) {
+            when (answer) {
+                is Connection.Started -> {
+                    // Asks the core, so nothing is locked yet.
+                    val live = LiveSession(answer.session, pictures, inputModes)
+                    val isShown = whileNewest(this) { if (!hasEnded) start(live) }
+                    // Without a page, nobody could end it.
+                    if (!isShown) live.end()
+                }
+                is Connection.Refused -> whileNewest(this) { show(answer.note) }
+                Connection.Cancelled -> Unit
+            }
+        }
+
+        private fun start(live: LiveSession) {
+            newRights?.let(live::changeRights)
+            // A typed address turns into a device with a name once it has answered.
+            target = with(live.remote) { Target(deviceId, name, platform) }
+            _view.value = SessionView.Live(live)
+        }
+
+        override fun onFrame(frame: FfiFrame) = pictures.show(frame)
+
+        override fun onNews(news: SessionNews) {
+            whileNewest(this) {
+                when (news) {
+                    is SessionNews.Waiting -> show(news.v1)
+                    is SessionNews.Rights -> changeRights(news.v1)
+                    SessionNews.ClipboardReceived -> Unit
+                    is SessionNews.Ended -> {
+                        hasEnded = true
+                        show(news.v1)
+                    }
+                }
+            }
+        }
+
+        private fun changeRights(rights: Rights) {
+            newRights = rights
+            (_view.value as? SessionView.Live)?.session?.changeRights(rights)
+        }
+    }
+}
+
+/** Shown when the core could not even be asked. */
+private fun brokenNote(error: FfiException) =
+    Note(
+        kind = NoteKind.FAILED,
+        title = "The connection failed",
+        text = error.message.orEmpty(),
+        busy = false,
+        code = null,
+        codeHint = "",
+        password = null,
+        again = null,
+        close = "Close",
+        canForget = false,
+        isThere = false,
+    )

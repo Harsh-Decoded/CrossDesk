@@ -216,6 +216,9 @@ pub fn evdev_to_windows_scan(evdev: u16) -> Option<ScanCode> {
 
 /// evdev code of the Pause key; Windows needs a virtual-key code for it.
 pub const EVDEV_PAUSE: u16 = 119;
+pub const EVDEV_L: u16 = 38;
+pub const EVDEV_LEFT_WIN: u16 = 125;
+pub const EVDEV_RIGHT_WIN: u16 = 126;
 
 #[cfg(test)]
 mod tests {

@@ -19,6 +19,12 @@ struct Viewport: Equatable {
         )
     }
 
+    /// The zoom at which the picture leaves nothing of the view empty.
+    var fillZoom: CGFloat {
+        guard picture.width > 0, picture.height > 0 else { return Self.minZoom }
+        return max(viewSize.width / picture.width, viewSize.height / picture.height)
+    }
+
     func toContent(_ point: CGPoint) -> CGPoint {
         CGPoint(x: (point.x - offset.x) / zoom, y: (point.y - offset.y) / zoom)
     }
@@ -42,8 +48,12 @@ struct Viewport: Equatable {
 
     /// Zooms by `factor`, keeping the content under `focus` in place.
     func zoomed(by factor: CGFloat, around focus: CGPoint) -> Viewport {
+        zoomed(to: zoom * factor, around: focus)
+    }
+
+    func zoomed(to wanted: CGFloat, around focus: CGPoint) -> Viewport {
         var next = self
-        next.zoom = min(max(zoom * factor, Self.minZoom), Self.maxZoom)
+        next.zoom = min(max(wanted, Self.minZoom), Self.maxZoom)
         let ratio = next.zoom / zoom
         next.offset = CGPoint(x: focus.x - (focus.x - offset.x) * ratio, y: focus.y - (focus.y - offset.y) * ratio)
         return next.clamped()

@@ -1,32 +1,47 @@
 //! CrossDesk core for Android (Kotlin) and iOS (Swift), generated with UniFFI.
 //!
-//! Entry point: [`CrossDeskCore`]. Viewers call `connect`; Android hosts call
-//! `start_hosting` with platform implementations of capture, input and consent.
+//! The rules and words live in `cdrp-app` and `cdrp-presentation`; this crate only carries them
+//! over. An app creates an [`Appearance`] to draw its first page, then a [`CrossDeskCore`] for
+//! everything else, and draws the `Overview` each time [`AppListener::changed`] is called.
 
 uniffi::setup_scaffolding!();
 
+mod appearance;
 mod callbacks;
 mod core;
 mod error;
+mod shared_screen;
 mod types;
 mod viewer;
 
-pub use callbacks::{
-    ClipboardBridge, ConsentHandler, FrameSource, FrameSourceFactory, HostListener, InputSink,
-    ViewerListener,
-};
-pub use core::{CrossDeskCore, DiscoveryListener};
-pub use error::FfiError;
-pub use types::*;
-pub use viewer::RemoteSession;
+use cdrp_presentation::{LogoShape, LogoStep};
 
-/// The short device ID people type, for a fingerprint seen on the network (Bonjour TXT "fp").
+pub use appearance::Appearance;
+pub use callbacks::{
+    AppListener, ClipboardBridge, FrameSource, FrameSourceFactory, HostScreen, InputSink,
+    PhoneClock, PhoneFiles, SessionScreen,
+};
+pub use core::CrossDeskCore;
+pub use error::{FfiError, PhoneError};
+pub use types::{Announcement, FfiFrame, FfiInputEvent, FfiMonitor, FfiMouseButton, Found};
+pub use viewer::{Connection, RemoteSession};
+
+/// The steps of an SVG path, for the icons of an app that cannot read one (iOS). Empty if the path
+/// is not written correctly.
 #[uniffi::export]
-pub fn device_id_for_fingerprint(fingerprint: String) -> Option<String> {
-    fingerprint
-        .parse::<cdrp_domain::DeviceFingerprint>()
-        .ok()
-        .map(|parsed| parsed.device_id().to_string())
+pub fn path_steps(data: String) -> Vec<LogoStep> {
+    LogoShape::from_path_data(&data).map_or_else(|_| Vec::new(), |shape| shape.steps)
+}
+
+/// Calls that take long must come from a thread of the app. Inside a callback they would hold up
+/// the core, or wait for themselves.
+fn ensure_platform_thread() -> Result<(), FfiError> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(FfiError::Invalid(
+            "Call this from a background thread, not from a CrossDesk callback.".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -34,9 +49,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn device_id_comes_from_a_valid_fingerprint_only() {
-        assert!(device_id_for_fingerprint("not hex".to_owned()).is_none());
-        let id = device_id_for_fingerprint("ab".repeat(32)).unwrap();
-        assert_eq!(id.len(), 14);
+    fn an_icon_is_read_step_by_step() {
+        assert_eq!(path_steps("M8 5l5 5l-5 5".to_owned()).len(), 3);
+        assert!(path_steps("no path".to_owned()).is_empty());
     }
 }

@@ -48,6 +48,11 @@ impl PermissionSet {
         Self(Permission::ViewScreen.bit())
     }
 
+    /// What is ticked before someone chooses: everything but files.
+    pub const fn usual() -> Self {
+        Self::all().without(Permission::FileTransfer)
+    }
+
     /// Builds a set from wire bits. Unknown bits are dropped so a peer cannot smuggle flags.
     pub const fn from_bits_truncate(bits: u32) -> Self {
         Self(bits & Self::VALID_BITS)

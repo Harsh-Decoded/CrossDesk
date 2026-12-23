@@ -1,35 +1,32 @@
 //! A running viewer session: shows video, sends input, syncs clipboard, moves files.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
     CloseReason, DeviceInfo, InputEvent, MonitorInfo, Permission, PermissionSet, SessionId,
-    VideoSettings,
+    TransferId, VideoSettings,
 };
-use cdrp_protocol::convert::{
-    close_reason_from_wire, close_reason_to_wire, frame_from_wire, input_to_wire,
-};
+use cdrp_protocol::convert::{close_reason_from_wire, frame_from_wire, input_to_wire};
 use cdrp_protocol::pb::control_message::Body;
 use cdrp_protocol::{StreamKind, pb, read_message, write_message};
-use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
+use tokio::task::coop::consume_budget;
 use tokio_util::sync::CancellationToken;
 
 use super::connect::Established;
 use crate::clipboard_sync::ClipboardSync;
-use crate::control::{ControlReader, ControlWriter, run_writer};
+use crate::control::{ControlReader, ControlWriter, GOODBYE_TIME, WriterTask};
 use crate::error::SessionError;
+use crate::incoming::IncomingStreams;
 use crate::ports::{
     ByteReceiver, ClipboardPort, DownloadStore, IncomingStream, OutgoingFile, PeerConnection,
     VideoSink, ViewerEvent, ViewerObserver,
 };
-use crate::transfer::{TransferContext, receive_file, send_file};
+use crate::transfer::{RunningTransfers, TransferContext, UpdateFn, receive_file, send_file};
 
 const INPUT_QUEUE: usize = 1024;
-const GOODBYE_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// What the session reports to and gets from the UI.
 #[derive(Clone)]
@@ -59,9 +56,10 @@ struct Shared {
     permissions: watch::Receiver<PermissionSet>,
     control_tx: mpsc::Sender<Body>,
     input_tx: mpsc::Sender<InputEvent>,
-    clipboard_enabled: Arc<AtomicBool>,
+    clipboard: Option<ClipboardSync>,
     cancel: CancellationToken,
     events: Arc<dyn ViewerObserver>,
+    transfers: Arc<RunningTransfers>,
 }
 
 impl std::fmt::Debug for ViewerSession {
@@ -104,8 +102,9 @@ impl ViewerSession {
         let (control_tx, control_rx) = mpsc::channel::<Body>(64);
         let (input_tx, input_rx) = mpsc::channel::<InputEvent>(INPUT_QUEUE);
         let (permissions_tx, permissions_rx) = watch::channel(permissions);
-        let clipboard_enabled = Arc::new(AtomicBool::new(true));
+        let clipboard = clipboard.map(|port| ClipboardSync::new(port, permissions_rx.clone()));
         let short_auth_code = connection.short_auth_code().unwrap_or_default();
+        let transfers = Arc::new(RunningTransfers::default());
 
         let shared = Arc::new(Shared {
             connection: Arc::clone(&connection),
@@ -116,9 +115,10 @@ impl ViewerSession {
             permissions: permissions_rx.clone(),
             control_tx: control_tx.clone(),
             input_tx,
-            clipboard_enabled: Arc::clone(&clipboard_enabled),
+            clipboard: clipboard.clone(),
             cancel: cancel.clone(),
             events: Arc::clone(&outputs.events),
+            transfers: Arc::clone(&transfers),
         });
 
         outputs.events.on_viewer_event(ViewerEvent::Connected {
@@ -129,7 +129,6 @@ impl ViewerSession {
             permissions,
         });
 
-        let clipboard = clipboard.map(ClipboardSync::new);
         let runtime = Runtime {
             connection,
             session_id,
@@ -137,7 +136,7 @@ impl ViewerSession {
             downloads,
             permissions: permissions_rx,
             clipboard,
-            clipboard_enabled,
+            transfers,
             cancel,
         };
         tokio::spawn(runtime.run(
@@ -199,31 +198,29 @@ impl ViewerSession {
     }
 
     pub fn set_clipboard_sync(&self, enabled: bool) {
-        self.shared
-            .clipboard_enabled
-            .store(enabled, Ordering::Relaxed);
+        if let Some(sync) = &self.shared.clipboard {
+            sync.switch(enabled);
+        }
     }
 
     pub async fn send_file(&self, file: OutgoingFile) -> Result<(), SessionError> {
-        if !self.permissions().allows(Permission::FileTransfer) {
-            return Err(SessionError::NotPermitted);
-        }
-        let events = Arc::clone(&self.shared.events);
         let context = TransferContext {
             session_id: self.shared.session_id,
             direction: TransferDirection::Upload,
-            on_update: Arc::new(move |update| {
-                events.on_viewer_event(ViewerEvent::Transfer(update))
-            }),
+            permissions: self.shared.permissions.clone(),
+            running: Arc::clone(&self.shared.transfers),
+            on_update: tell_transfers(&self.shared.events),
         };
         send_file(self.shared.connection.as_ref(), file, &context).await
     }
 
+    /// Stops a file that is coming in or going out. Returns `false` if it is already over.
+    pub fn stop_transfer(&self, transfer_id: &TransferId) -> bool {
+        self.shared.transfers.stop(transfer_id)
+    }
+
+    /// Ends the session. The screen hears so at once, the host with a goodbye.
     pub fn disconnect(&self) {
-        let goodbye = pb::Goodbye {
-            reason: close_reason_to_wire(CloseReason::ViewerDisconnected).into(),
-        };
-        self.send_control(Body::Goodbye(goodbye));
         self.shared.cancel.cancel();
     }
 
@@ -234,6 +231,11 @@ impl ViewerSession {
     }
 }
 
+fn tell_transfers(events: &Arc<dyn ViewerObserver>) -> UpdateFn {
+    let events = Arc::clone(events);
+    Arc::new(move |update| events.on_viewer_event(ViewerEvent::Transfer(update)))
+}
+
 struct Runtime {
     connection: Arc<dyn PeerConnection>,
     session_id: SessionId,
@@ -241,7 +243,7 @@ struct Runtime {
     downloads: Arc<dyn DownloadStore>,
     permissions: watch::Receiver<PermissionSet>,
     clipboard: Option<ClipboardSync>,
-    clipboard_enabled: Arc<AtomicBool>,
+    transfers: Arc<RunningTransfers>,
     cancel: CancellationToken,
 }
 
@@ -255,41 +257,54 @@ impl Runtime {
         control_tx: mpsc::Sender<Body>,
         input_rx: mpsc::Receiver<InputEvent>,
     ) {
-        let task_cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        tasks.spawn(run_writer(writer, outgoing, task_cancel.clone()));
+        let writing = WriterTask::start(writer, outgoing);
         tasks.spawn(send_input(
             Arc::clone(&self.connection),
             input_rx,
-            task_cancel.clone(),
+            self.cancel.clone(),
         ));
-        tasks.spawn(self.accept_streams(task_cancel.clone()));
+        tasks.spawn(self.accept_streams());
         if let Some(sync) = self.clipboard.clone() {
-            let permissions = self.permissions.clone();
-            let enabled = Arc::clone(&self.clipboard_enabled);
-            tasks.spawn(sync.watch_local(
-                control_tx.clone(),
-                move || {
-                    enabled.load(Ordering::Relaxed)
-                        && permissions.borrow().allows(Permission::Clipboard)
-                },
-                task_cancel.clone(),
-            ));
+            tasks.spawn(sync.watch_local(control_tx.clone(), self.cancel.clone()));
         }
-        drop(control_tx);
 
-        let reason = self.read_control(reader, &permissions_tx).await;
+        let reason = self.wait_for_end(reader, &permissions_tx, control_tx).await;
         self.cancel.cancel();
-        task_cancel.cancel();
-        while tasks.join_next().await.is_some() {}
-        if reason == CloseReason::ViewerDisconnected {
-            // Give the host time to read our Goodbye: closing at once can drop it.
-            let _ = tokio::time::timeout(GOODBYE_GRACE, self.connection.closed()).await;
-        }
-        self.connection.close(reason);
+        // The person sees it now. What follows takes a while when the host does not answer.
         self.outputs
             .events
             .on_viewer_event(ViewerEvent::Disconnected { reason });
+        if reason == CloseReason::ViewerDisconnected && writing.say_goodbye(reason).await {
+            // Give the host time to read it: closing at once can drop it.
+            let _ = tokio::time::timeout(GOODBYE_TIME, self.connection.closed()).await;
+        }
+        self.connection.close(reason);
+        while tasks.join_next().await.is_some() {}
+    }
+
+    /// Whatever ends a session is awaited beside the work for the host, so that nothing in that
+    /// work can hold it up.
+    async fn wait_for_end(
+        &self,
+        reader: ControlReader,
+        permissions_tx: &watch::Sender<PermissionSet>,
+        outgoing: mpsc::Sender<Body>,
+    ) -> CloseReason {
+        let reason = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => CloseReason::ViewerDisconnected,
+            // The last message says why, and can arrive together with the end.
+            reason = self.read_control(reader, permissions_tx) => reason,
+            // The host takes no messages any more.
+            () = outgoing.closed() => CloseReason::NetworkLost,
+            () = self.connection.closed() => CloseReason::NetworkLost,
+        };
+        match reason {
+            // A host that could not say goodbye gives the reason with the end of the connection.
+            CloseReason::NetworkLost => self.connection.closed_by_peer().unwrap_or(reason),
+            _ => reason,
+        }
     }
 
     async fn read_control(
@@ -298,12 +313,9 @@ impl Runtime {
         permissions_tx: &watch::Sender<PermissionSet>,
     ) -> CloseReason {
         loop {
-            let message = tokio::select! {
-                () = self.cancel.cancelled() => return CloseReason::ViewerDisconnected,
-                () = self.connection.closed() => return CloseReason::NetworkLost,
-                message = reader.next() => message,
-            };
-            let body = match message {
+            // A host that never stops talking must not keep the others from getting a word in.
+            consume_budget().await;
+            let body = match reader.next().await {
                 Ok(Some(body)) => body,
                 Ok(None) => return CloseReason::HostDisconnected,
                 Err(error) => return error.close_reason(),
@@ -325,64 +337,53 @@ impl Runtime {
     }
 
     async fn apply_clipboard(&self, text: String) {
-        let allowed = self.clipboard_enabled.load(Ordering::Relaxed)
-            && self.permissions.borrow().allows(Permission::Clipboard);
-        if let (true, Some(sync)) = (allowed, &self.clipboard) {
-            sync.apply_remote(text).await;
+        if let Some(sync) = &self.clipboard
+            && sync.apply_remote(text).await
+        {
             self.outputs
                 .events
                 .on_viewer_event(ViewerEvent::ClipboardReceived);
         }
     }
 
-    fn accept_streams(
-        &self,
-        cancel: CancellationToken,
-    ) -> impl Future<Output = ()> + Send + 'static {
-        let connection = Arc::clone(&self.connection);
+    fn accept_streams(&self) -> impl Future<Output = ()> + Send + 'static {
+        let cancel = self.cancel.clone();
+        let mut streams = IncomingStreams::new(Arc::clone(&self.connection));
         let video = Arc::clone(&self.outputs.video);
-        let events = Arc::clone(&self.outputs.events);
+        let context = TransferContext {
+            session_id: self.session_id,
+            direction: TransferDirection::Download,
+            permissions: self.permissions.clone(),
+            running: Arc::clone(&self.transfers),
+            on_update: tell_transfers(&self.outputs.events),
+        };
         let downloads = Arc::clone(&self.downloads);
-        let permissions = self.permissions.clone();
-        let session_id = self.session_id;
         async move {
             let mut children = JoinSet::new();
-            loop {
-                let incoming = tokio::select! {
-                    () = cancel.cancelled() => break,
-                    incoming = connection.accept_stream() => incoming,
-                };
+            while let Some(Some(incoming)) = cancel.run_until_cancelled(streams.next()).await {
                 match incoming {
-                    Ok(IncomingStream::Unidirectional {
+                    IncomingStream::Unidirectional {
                         kind: StreamKind::Video,
                         recv,
-                    }) => {
+                    } => {
                         children.spawn(receive_video(recv, Arc::clone(&video)));
                     }
-                    Ok(IncomingStream::Bidirectional {
+                    IncomingStream::Bidirectional {
                         kind: StreamKind::File,
                         send,
                         recv,
-                    }) => {
-                        let allowed = permissions.borrow().allows(Permission::FileTransfer);
+                    } => {
                         let downloads = Arc::clone(&downloads);
-                        let events = Arc::clone(&events);
+                        let context = context.clone();
                         children.spawn(async move {
-                            let context = TransferContext {
-                                session_id,
-                                direction: TransferDirection::Download,
-                                on_update: Arc::new(move |update| {
-                                    events.on_viewer_event(ViewerEvent::Transfer(update));
-                                }),
-                            };
-                            let _ = receive_file(send, recv, allowed, downloads.as_ref(), &context)
-                                .await;
+                            let _ = receive_file(send, recv, downloads.as_ref(), &context).await;
                         });
                     }
-                    Ok(other) => tracing::debug!(?other, "ignoring unexpected stream"),
-                    Err(_) => break,
+                    other => streams.ignore(&other),
                 }
             }
+            // Nothing new comes in, but what runs goes on until the session is over.
+            cancel.cancelled().await;
             children.abort_all();
         }
     }
@@ -395,31 +396,21 @@ async fn receive_video(mut recv: ByteReceiver, sink: Arc<dyn VideoSink>) {
     }
 }
 
+/// Ends with the session, also when the host does not take the event that is on its way.
 async fn send_input(
     connection: Arc<dyn PeerConnection>,
     mut events: mpsc::Receiver<InputEvent>,
     cancel: CancellationToken,
 ) {
-    let mut send = match connection.open_unidirectional(StreamKind::Input).await {
-        Ok(send) => send,
-        Err(error) => {
-            tracing::warn!(%error, "cannot open input stream");
-            return;
+    let sending = async {
+        let mut send = connection.open_unidirectional(StreamKind::Input).await?;
+        let max = StreamKind::Input.max_message_bytes();
+        while let Some(event) = events.recv().await {
+            write_message(&mut send, &input_to_wire(&event), max).await?;
         }
+        Ok::<(), SessionError>(())
     };
-    let max = StreamKind::Input.max_message_bytes();
-    loop {
-        let event = tokio::select! {
-            () = cancel.cancelled() => break,
-            event = events.recv() => event,
-        };
-        let Some(event) = event else { break };
-        if write_message(&mut send, &input_to_wire(&event), max)
-            .await
-            .is_err()
-        {
-            break;
-        }
+    if let Some(Err(error)) = cancel.run_until_cancelled(sending).await {
+        tracing::warn!(%error, "cannot send input any more");
     }
-    let _ = send.shutdown().await;
 }

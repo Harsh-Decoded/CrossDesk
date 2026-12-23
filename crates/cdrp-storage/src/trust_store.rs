@@ -1,64 +1,42 @@
 //! Trusted devices saved as JSON.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use cdrp_application::ports::{StorageError, TrustStore};
 use cdrp_domain::{DeviceFingerprint, TrustedDevice};
 
-use crate::json_file::{read_json, write_json};
+use crate::json_file::JsonList;
 
 #[derive(Debug)]
 pub struct JsonTrustStore {
-    path: PathBuf,
-    devices: Mutex<Vec<TrustedDevice>>,
+    devices: JsonList<TrustedDevice>,
 }
 
 impl JsonTrustStore {
     pub fn open(path: PathBuf) -> Result<Self, StorageError> {
-        let devices = read_json(&path)?.unwrap_or_default();
-        Ok(Self {
-            path,
-            devices: Mutex::new(devices),
-        })
-    }
-
-    fn update<T>(
-        &self,
-        change: impl FnOnce(&mut Vec<TrustedDevice>) -> T,
-    ) -> Result<T, StorageError> {
-        let mut devices = self
-            .devices
-            .lock()
-            .map_err(|_| StorageError::Io("trust store lock poisoned".to_owned()))?;
-        let result = change(&mut devices);
-        write_json(&self.path, &*devices)?;
-        Ok(result)
+        let devices = JsonList::open(path)?;
+        Ok(Self { devices })
     }
 }
 
 impl TrustStore for JsonTrustStore {
     fn find(&self, fingerprint: &DeviceFingerprint) -> Option<TrustedDevice> {
-        let devices = self.devices.lock().ok()?;
-        devices
-            .iter()
-            .find(|d| d.device.fingerprint == *fingerprint)
-            .cloned()
+        self.devices.find(|d| d.device.fingerprint == *fingerprint)
     }
 
     fn list(&self) -> Vec<TrustedDevice> {
-        self.devices.lock().map(|d| d.clone()).unwrap_or_default()
+        self.devices.all()
     }
 
     fn add(&self, device: TrustedDevice) -> Result<(), StorageError> {
-        self.update(|devices| {
+        self.devices.update(|devices| {
             devices.retain(|d| d.device.fingerprint != device.device.fingerprint);
             devices.push(device);
         })
     }
 
     fn remove(&self, fingerprint: &DeviceFingerprint) -> Result<bool, StorageError> {
-        self.update(|devices| {
+        self.devices.update(|devices| {
             let before = devices.len();
             devices.retain(|d| d.device.fingerprint != *fingerprint);
             devices.len() != before
@@ -66,7 +44,7 @@ impl TrustStore for JsonTrustStore {
     }
 
     fn mark_seen(&self, fingerprint: &DeviceFingerprint, unix_time: u64) {
-        let result = self.update(|devices| {
+        let result = self.devices.update(|devices| {
             for device in devices
                 .iter_mut()
                 .filter(|d| d.device.fingerprint == *fingerprint)
@@ -129,6 +107,20 @@ mod tests {
                 .find(&DeviceFingerprint::from_bytes([1; 32]))
                 .is_none()
         );
+    }
+
+    /// Version 1.3.2 took such a name.
+    #[test]
+    fn a_name_that_is_not_accepted_any_more_does_not_hide_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("trusted.json");
+        let store = JsonTrustStore::open(path.clone()).unwrap();
+        store.add(device(1)).unwrap();
+        let stored = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, stored.replace("Laptop", "\u{3164}")).unwrap();
+
+        let reopened = JsonTrustStore::open(path).unwrap();
+        assert_eq!(reopened.list()[0].device.name.as_str(), "Unknown device");
     }
 
     #[test]

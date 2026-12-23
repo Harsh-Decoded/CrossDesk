@@ -1,16 +1,17 @@
 //! The viewer's address book. The saved fingerprint pins each host's identity.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use cdrp_application::ports::StorageError;
-use cdrp_domain::{DeviceFingerprint, Platform};
-use serde::{Deserialize, Serialize};
+use cdrp_domain::{DeviceFingerprint, DeviceName, Platform};
+use cdrp_presentation::SavedDevice;
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::json_file::{read_json, write_json};
+use crate::json_file::JsonList;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedHost {
+    #[serde(deserialize_with = "readable_name")]
     pub name: String,
     pub address: String,
     pub fingerprint: DeviceFingerprint,
@@ -18,54 +19,55 @@ pub struct SavedHost {
     pub last_connected_unix: u64,
 }
 
+/// Earlier versions also saved names with hidden characters.
+fn readable_name<'de, D: Deserializer<'de>>(stored: D) -> Result<String, D::Error> {
+    DeviceName::deserialize(stored).map(String::from)
+}
+
+impl From<SavedHost> for SavedDevice {
+    fn from(host: SavedHost) -> Self {
+        Self {
+            name: host.name,
+            address: host.address,
+            fingerprint: host.fingerprint,
+            platform: host.platform,
+            last_connected_unix: host.last_connected_unix,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct SavedHostStore {
-    path: PathBuf,
-    hosts: Mutex<Vec<SavedHost>>,
+    hosts: JsonList<SavedHost>,
 }
 
 impl SavedHostStore {
     pub fn open(path: PathBuf) -> Result<Self, StorageError> {
-        let hosts = read_json(&path)?.unwrap_or_default();
-        Ok(Self {
-            path,
-            hosts: Mutex::new(hosts),
-        })
+        let hosts = JsonList::open(path)?;
+        Ok(Self { hosts })
     }
 
     pub fn list(&self) -> Vec<SavedHost> {
-        let mut hosts = self.hosts.lock().map(|h| h.clone()).unwrap_or_default();
+        let mut hosts = self.hosts.all();
         hosts.sort_by_key(|h| std::cmp::Reverse(h.last_connected_unix));
         hosts
     }
 
     pub fn find(&self, fingerprint: &DeviceFingerprint) -> Option<SavedHost> {
-        let hosts = self.hosts.lock().ok()?;
-        hosts
-            .iter()
-            .find(|h| h.fingerprint == *fingerprint)
-            .cloned()
+        self.hosts.find(|h| h.fingerprint == *fingerprint)
     }
 
     /// Adds or refreshes a host, matched by fingerprint.
     pub fn upsert(&self, host: SavedHost) -> Result<(), StorageError> {
-        self.update(|hosts| {
+        self.hosts.update(|hosts| {
             hosts.retain(|h| h.fingerprint != host.fingerprint);
             hosts.push(host);
         })
     }
 
     pub fn remove(&self, fingerprint: &DeviceFingerprint) -> Result<(), StorageError> {
-        self.update(|hosts| hosts.retain(|h| h.fingerprint != *fingerprint))
-    }
-
-    fn update(&self, change: impl FnOnce(&mut Vec<SavedHost>)) -> Result<(), StorageError> {
-        let mut hosts = self
-            .hosts
-            .lock()
-            .map_err(|_| StorageError::Io("saved hosts lock poisoned".to_owned()))?;
-        change(&mut hosts);
-        write_json(&self.path, &*hosts)
+        self.hosts
+            .update(|hosts| hosts.retain(|h| h.fingerprint != *fingerprint))
     }
 }
 
@@ -81,6 +83,22 @@ mod tests {
             platform: Platform::Windows,
             last_connected_unix: time,
         }
+    }
+
+    #[test]
+    fn hidden_characters_in_a_stored_name_are_not_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosts.json");
+        let odd = SavedHost {
+            name: "\u{202e}Front desk".to_owned(),
+            ..host(1, 10)
+        };
+        SavedHostStore::open(path.clone())
+            .unwrap()
+            .upsert(odd)
+            .unwrap();
+        let reopened = SavedHostStore::open(path).unwrap();
+        assert_eq!(reopened.list()[0].name, "Front desk");
     }
 
     #[test]

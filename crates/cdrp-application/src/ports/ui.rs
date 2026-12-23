@@ -4,9 +4,9 @@ use std::net::SocketAddr;
 
 use async_trait::async_trait;
 use cdrp_domain::transfer::TransferDirection;
-use cdrp_domain::{
-    AuthMethod, CloseReason, DeviceInfo, MonitorInfo, PermissionSet, SessionId, TransferId,
-};
+use cdrp_domain::{CloseReason, DeviceInfo, MonitorInfo, PermissionSet, SessionId, TransferId};
+
+use crate::host::ActiveSessionInfo;
 
 /// Shown to the person at the host when someone asks to connect.
 #[derive(Debug, Clone)]
@@ -43,6 +43,8 @@ pub enum TransferState {
     InProgress,
     Completed,
     Failed,
+    /// Someone at either end stopped it.
+    Stopped,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,12 +62,7 @@ pub struct TransferUpdate {
 
 #[derive(Debug, Clone)]
 pub enum HostEvent {
-    SessionStarted {
-        session_id: SessionId,
-        viewer: DeviceInfo,
-        method: AuthMethod,
-        permissions: PermissionSet,
-    },
+    SessionStarted(ActiveSessionInfo),
     PermissionsChanged {
         session_id: SessionId,
         permissions: PermissionSet,
@@ -89,6 +86,8 @@ pub enum ViewerEvent {
     /// Attended mode: waiting for the host user. Show this code to the user.
     AwaitingApproval {
         short_auth_code: String,
+        /// The host has a password too. Also true when it does not tell.
+        has_password: bool,
     },
     Connected {
         session_id: SessionId,

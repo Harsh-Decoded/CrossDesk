@@ -18,6 +18,7 @@ pub struct ActiveSessionInfo {
     pub method: AuthMethod,
     pub permissions: PermissionSet,
     pub address: String,
+    pub started_unix: u64,
 }
 
 pub(crate) struct SessionHandle {
@@ -33,10 +34,17 @@ pub(crate) struct SessionRegistry {
 }
 
 impl SessionRegistry {
-    pub(crate) fn insert(&self, handle: SessionHandle) {
-        if let Ok(mut sessions) = self.sessions.lock() {
+    /// Returns `false` when as many sessions as may be are running already.
+    #[must_use]
+    pub(crate) fn insert(&self, handle: SessionHandle, most: usize) -> bool {
+        let Ok(mut sessions) = self.sessions.lock() else {
+            return false;
+        };
+        let has_room = sessions.len() < most;
+        if has_room {
             sessions.insert(handle.info.session_id, handle);
         }
+        has_room
     }
 
     pub(crate) fn remove(&self, id: &SessionId) {
@@ -49,29 +57,36 @@ impl SessionRegistry {
         self.sessions.lock().map(|s| s.len()).unwrap_or(0)
     }
 
+    /// Whoever came first is first.
     pub(crate) fn list(&self) -> Vec<ActiveSessionInfo> {
         self.sessions
             .lock()
             .map(|sessions| {
-                sessions
+                let mut infos: Vec<ActiveSessionInfo> = sessions
                     .values()
                     .map(|handle| {
                         let mut info = handle.info.clone();
                         info.permissions = *handle.permissions.borrow();
                         info
                     })
-                    .collect()
+                    .collect();
+                infos.sort_by_key(|info| (info.started_unix, info.session_id.as_uuid()));
+                infos
             })
             .unwrap_or_default()
     }
 
+    /// The connection of a session, and what may be done there from now on.
     pub(crate) fn connection(
         &self,
         id: &SessionId,
-    ) -> Option<(Arc<dyn PeerConnection>, PermissionSet)> {
+    ) -> Option<(Arc<dyn PeerConnection>, watch::Receiver<PermissionSet>)> {
         let sessions = self.sessions.lock().ok()?;
         let handle = sessions.get(id)?;
-        Some((Arc::clone(&handle.connection), *handle.permissions.borrow()))
+        Some((
+            Arc::clone(&handle.connection),
+            handle.permissions.subscribe(),
+        ))
     }
 
     pub(crate) fn close(&self, id: &SessionId, reason: CloseReason) -> bool {

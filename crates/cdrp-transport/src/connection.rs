@@ -1,18 +1,22 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use cdrp_application::ports::{
     ByteReceiver, ByteSender, IncomingStream, PeerConnection, TransportError,
 };
 use cdrp_domain::{CloseReason, DeviceFingerprint};
-use cdrp_protocol::StreamKind;
-use cdrp_protocol::convert::close_reason_to_wire;
+use cdrp_protocol::convert::{close_reason_from_wire, close_reason_to_wire};
+use cdrp_protocol::{StreamKind, pb};
 use cdrp_security::{
     EXPORTER_LABEL_PAKE, EXPORTER_LABEL_SAS, EXPORTER_LEN, fingerprint_from_certificate,
     short_auth_code,
 };
 use rustls::pki_types::CertificateDer;
 use tokio::io::AsyncReadExt;
+
+/// Whoever opens a stream sends its first byte at once.
+const TAG_TIME: Duration = Duration::from_secs(10);
 
 /// A QUIC connection whose peer key fingerprint is already known.
 #[derive(Debug)]
@@ -58,18 +62,41 @@ fn map_connection_error(error: quinn::ConnectionError) -> TransportError {
     }
 }
 
+/// Why a connection could not be made.
+pub(crate) fn dial_error(error: quinn::ConnectionError) -> TransportError {
+    match error {
+        quinn::ConnectionError::ConnectionClosed(close)
+            if close.error_code == quinn::TransportErrorCode::CONNECTION_REFUSED =>
+        {
+            TransportError::Busy
+        }
+        other => TransportError::Connect(other.to_string()),
+    }
+}
+
+/// The reason that a peer named with [`PeerConnection::close`]. Code 0 names none.
+fn named_reason(code: quinn::VarInt) -> Option<CloseReason> {
+    let code = i32::try_from(code.into_inner()).ok()?;
+    match pb::CloseReason::try_from(code).ok()? {
+        pb::CloseReason::Unspecified => None,
+        reason => Some(close_reason_from_wire(reason)),
+    }
+}
+
 async fn write_tag(send: &mut quinn::SendStream, kind: StreamKind) -> Result<(), TransportError> {
     send.write_all(&[kind.tag()])
         .await
         .map_err(|error| TransportError::Other(error.to_string()))
 }
 
+/// A stream says what it is with its first byte. If it does not, only this stream is of no use.
 async fn read_tag(recv: &mut quinn::RecvStream) -> Result<StreamKind, TransportError> {
-    let tag = recv
-        .read_u8()
+    let unusable = |why: String| TransportError::UnusableStream(why);
+    let tag = tokio::time::timeout(TAG_TIME, recv.read_u8())
         .await
-        .map_err(|error| TransportError::Other(error.to_string()))?;
-    StreamKind::from_tag(tag).ok_or(TransportError::UnknownStream(tag))
+        .map_err(|_| unusable("it says nothing".to_owned()))?
+        .map_err(|error| unusable(error.to_string()))?;
+    StreamKind::from_tag(tag).ok_or_else(|| unusable(format!("unknown tag {tag}")))
 }
 
 #[async_trait]
@@ -127,5 +154,54 @@ impl PeerConnection for QuicConnection {
 
     async fn closed(&self) {
         self.inner.closed().await;
+    }
+
+    fn closed_by_peer(&self) -> Option<CloseReason> {
+        match self.inner.close_reason()? {
+            quinn::ConnectionError::ApplicationClosed(close) => named_reason(close.error_code),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cdrp_application::ports::Listener;
+    use cdrp_security::DeviceIdentity;
+
+    use super::*;
+    use crate::{QuicDialer, QuicListener};
+
+    async fn open_with(connection: &quinn::Connection, first_bytes: &[u8]) {
+        let mut stream = connection.open_uni().await.unwrap();
+        stream.write_all(first_bytes).await.unwrap();
+        stream.finish().unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_strange_stream_does_not_end_the_others() {
+        let any_port = "127.0.0.1:0".parse().unwrap();
+        let identity = DeviceIdentity::generate().unwrap();
+        let listener = QuicListener::bind_to(&identity, any_port).unwrap();
+        let address = listener.local_address().unwrap();
+        let dialer = QuicDialer::new(&DeviceIdentity::generate().unwrap()).unwrap();
+        let (accepted, dialed) = tokio::join!(listener.accept(), dialer.connect(address));
+        let (here, there) = (accepted.unwrap().unwrap(), dialed.unwrap().inner);
+
+        open_with(&there, &[0x7f]).await;
+        open_with(&there, &[]).await;
+        for _ in 0..2 {
+            let strange = here.accept_stream().await;
+            assert!(matches!(strange, Err(TransportError::UnusableStream(_))));
+        }
+        open_with(&there, &[StreamKind::Input.tag()]).await;
+        let known = here.accept_stream().await.unwrap();
+        assert!(matches!(
+            known,
+            IncomingStream::Unidirectional {
+                kind: StreamKind::Input,
+                ..
+            }
+        ));
     }
 }

@@ -2,7 +2,10 @@
 
 use async_trait::async_trait;
 use cdrp_domain::transfer::SafeFileName;
-use cdrp_domain::{AuthMethod, CloseReason, DeviceFingerprint, PermissionSet, TrustedDevice};
+use cdrp_domain::{
+    AuthMethod, CloseReason, DeviceFingerprint, PermissionSet, SessionId, TrustedDevice,
+};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::ByteReceiver;
@@ -25,12 +28,14 @@ pub trait TrustStore: Send + Sync {
 }
 
 /// A file being received. Data goes to a temporary file until `commit`.
+///
+/// Dropping it without `commit` must remove that temporary file: a session can end in the middle
+/// of a transfer, and then nothing else runs.
 #[async_trait]
 pub trait IncomingFile: Send {
     async fn write(&mut self, chunk: &[u8]) -> Result<(), StorageError>;
     /// Moves the file into place and returns its final path.
     async fn commit(self: Box<Self>) -> Result<String, StorageError>;
-    async fn discard(self: Box<Self>);
 }
 
 /// Where received files are saved.
@@ -59,6 +64,7 @@ impl std::fmt::Debug for OutgoingFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuditEvent {
     SessionStarted {
+        session_id: SessionId,
         viewer: DeviceFingerprint,
         viewer_name: String,
         address: String,
@@ -66,7 +72,9 @@ pub enum AuditEvent {
         permissions: PermissionSet,
     },
     SessionEnded {
+        session_id: SessionId,
         viewer: DeviceFingerprint,
+        viewer_name: String,
         reason: CloseReason,
     },
     /// The viewer signed in, but no session started: the screen was declined or unavailable,
@@ -84,17 +92,169 @@ pub enum AuditEvent {
     },
     DeviceTrusted {
         device: DeviceFingerprint,
+        name: String,
     },
     DeviceRevoked {
         device: DeviceFingerprint,
+        name: String,
     },
     FileReceived {
         viewer: DeviceFingerprint,
+        viewer_name: String,
         bytes: u64,
     },
     SettingsChanged {
-        what: String,
+        setting: ChangedSetting,
     },
+}
+
+/// A setting that decides what others can do on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangedSetting {
+    /// Who can connect.
+    Access,
+    Password,
+    Clipboard,
+    Files,
+    DeviceName,
+    /// Windows: others can also connect before anyone signs in (ADR-013).
+    SignInAccess,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditKind {
+    SessionStarted,
+    SessionEnded,
+    ScreenNotShared,
+    AuthenticationFailed,
+    DeviceTrusted,
+    DeviceRevoked,
+    FileReceived,
+    SettingsChanged,
+    /// Written by another version.
+    #[serde(other)]
+    Other,
+}
+
+/// One line of the activity log, as it is stored. Lines written before 1.4.0 have only the first
+/// four values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditRecord {
+    pub unix_time: u64,
+    pub kind: AuditKind,
+    /// Short device ID (never a secret).
+    pub device: Option<String>,
+    /// A sentence, in old lines only.
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<AuthMethod>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<PermissionSet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<CloseReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setting: Option<ChangedSetting>,
+}
+
+impl AuditRecord {
+    /// A line with a kind and a time, and nothing else.
+    pub fn new(kind: AuditKind, unix_time: u64) -> Self {
+        Self {
+            unix_time,
+            kind,
+            device: None,
+            detail: String::new(),
+            session: None,
+            name: None,
+            address: None,
+            method: None,
+            permissions: None,
+            reason: None,
+            bytes: None,
+            setting: None,
+        }
+    }
+
+    pub fn from_event(event: AuditEvent, unix_time: u64) -> Self {
+        let line = |kind| Self::new(kind, unix_time);
+        let about = |kind, device: DeviceFingerprint, name: String| Self {
+            device: Some(device.device_id().to_string()),
+            name: Some(name),
+            ..Self::new(kind, unix_time)
+        };
+        match event {
+            AuditEvent::SessionStarted {
+                session_id,
+                viewer,
+                viewer_name,
+                address,
+                method,
+                permissions,
+            } => Self {
+                session: Some(session_id),
+                address: Some(address),
+                method: Some(method),
+                permissions: Some(permissions),
+                ..about(AuditKind::SessionStarted, viewer, viewer_name)
+            },
+            AuditEvent::SessionEnded {
+                session_id,
+                viewer,
+                viewer_name,
+                reason,
+            } => Self {
+                session: Some(session_id),
+                reason: Some(reason),
+                ..about(AuditKind::SessionEnded, viewer, viewer_name)
+            },
+            AuditEvent::ScreenNotShared {
+                viewer,
+                viewer_name,
+                address,
+                method,
+                reason,
+            } => Self {
+                address: Some(address),
+                method: Some(method),
+                reason: Some(reason),
+                ..about(AuditKind::ScreenNotShared, viewer, viewer_name)
+            },
+            AuditEvent::AuthenticationFailed { address, method } => Self {
+                address: Some(address),
+                method: Some(method),
+                ..line(AuditKind::AuthenticationFailed)
+            },
+            AuditEvent::DeviceTrusted { device, name } => {
+                about(AuditKind::DeviceTrusted, device, name)
+            }
+            AuditEvent::DeviceRevoked { device, name } => {
+                about(AuditKind::DeviceRevoked, device, name)
+            }
+            AuditEvent::FileReceived {
+                viewer,
+                viewer_name,
+                bytes,
+            } => Self {
+                bytes: Some(bytes),
+                ..about(AuditKind::FileReceived, viewer, viewer_name)
+            },
+            AuditEvent::SettingsChanged { setting } => Self {
+                setting: Some(setting),
+                ..line(AuditKind::SettingsChanged)
+            },
+        }
+    }
 }
 
 pub trait AuditLog: Send + Sync {

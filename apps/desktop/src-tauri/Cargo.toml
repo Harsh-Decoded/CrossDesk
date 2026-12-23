@@ -15,16 +15,13 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-async-trait.workspace = true
+cdrp-app.workspace = true
 cdrp-application.workspace = true
-cdrp-discovery.workspace = true
 cdrp-domain.workspace = true
 cdrp-media.workspace = true
 cdrp-platform.workspace = true
-cdrp-protocol.workspace = true
-cdrp-security.workspace = true
+cdrp-presentation.workspace = true
 cdrp-storage.workspace = true
-cdrp-transport.workspace = true
 if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -40,6 +37,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

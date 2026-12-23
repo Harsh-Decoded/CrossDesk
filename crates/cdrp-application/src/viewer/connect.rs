@@ -72,7 +72,7 @@ pub struct ConnectRequest {
 #[derive(Debug, Error)]
 pub enum ConnectError {
     #[error("could not reach the host: {0}")]
-    Unreachable(#[from] TransportError),
+    Unreachable(TransportError),
     #[error("the host's identity changed (expected {expected}, got {actual}); refusing to connect")]
     HostIdentityChanged {
         expected: cdrp_domain::DeviceId,
@@ -85,10 +85,48 @@ pub enum ConnectError {
         reason: CloseReason,
         retry_after_secs: u32,
     },
+    /// A password was typed, but none is set there.
+    #[error("the host has no password")]
+    NoPassword,
+    /// No password is set there, and nobody is asked either.
+    #[error("the host lets nobody new in")]
+    NoWayIn,
     #[error(transparent)]
     Session(#[from] SessionError),
     #[error("connecting was cancelled")]
     Cancelled,
+}
+
+impl From<TransportError> for ConnectError {
+    fn from(error: TransportError) -> Self {
+        match error {
+            TransportError::Busy => Self::rejected(CloseReason::Busy),
+            other => Self::Unreachable(other),
+        }
+    }
+}
+
+impl ConnectError {
+    const fn rejected(reason: CloseReason) -> Self {
+        Self::Rejected {
+            reason,
+            retry_after_secs: 0,
+        }
+    }
+
+    /// A host that takes nobody more closes the connection without a message. The reason is then
+    /// only in the way it was closed.
+    fn or_why_it_was_closed(self, connection: &dyn PeerConnection) -> Self {
+        if !matches!(self, Self::Unreachable(_) | Self::Session(_)) {
+            return self;
+        }
+        match connection.closed_by_peer() {
+            // What versions before 1.4.0 say when too many people are connected.
+            Some(CloseReason::HostDisconnected) => Self::rejected(CloseReason::Busy),
+            Some(reason) => Self::rejected(reason),
+            None => self,
+        }
+    }
 }
 
 pub(crate) struct Established {
@@ -107,6 +145,17 @@ pub(crate) async fn handshake(
     device_name: &DeviceName,
     observer: &dyn ViewerObserver,
 ) -> Result<Established, ConnectError> {
+    sign_in(connection, request, device_name, observer)
+        .await
+        .map_err(|error| error.or_why_it_was_closed(connection.as_ref()))
+}
+
+async fn sign_in(
+    connection: &Arc<dyn PeerConnection>,
+    request: &ConnectRequest,
+    device_name: &DeviceName,
+    observer: &dyn ViewerObserver,
+) -> Result<Established, ConnectError> {
     if let Some(expected) = request.expected_host {
         let actual = connection.peer_fingerprint();
         if actual != expected {
@@ -117,7 +166,10 @@ pub(crate) async fn handshake(
         }
     }
 
-    let (send, recv) = connection.open_bidirectional(StreamKind::Control).await?;
+    let opening = connection.open_bidirectional(StreamKind::Control);
+    let (send, recv) = tokio::time::timeout(HELLO_TIMEOUT, opening)
+        .await
+        .map_err(|_| SessionError::Timeout("control stream"))??;
     let mut reader = ControlReader::new(recv);
     let mut writer = ControlWriter::new(send);
 
@@ -144,17 +196,19 @@ pub(crate) async fn handshake(
 
     let mut result_timeout = AUTH_TIMEOUT;
     if !ack.viewer_trusted {
-        match (&request.credentials, ack.password_params) {
+        match (&request.credentials, &ack.password_params) {
             (ViewerCredentials::Password(password), Some(params)) => {
                 let early =
                     password_login(connection, &mut reader, &mut writer, password, params).await?;
                 if let Some(result) = early {
-                    return Err(rejection(&result));
+                    return Err(refusal(&result, &request.credentials, &ack));
                 }
             }
-            (ViewerCredentials::Attended, _) => {
-                let short_auth_code = connection.short_auth_code()?;
-                observer.on_viewer_event(ViewerEvent::AwaitingApproval { short_auth_code });
+            (ViewerCredentials::Attended, _) if asks_someone(&ack) => {
+                observer.on_viewer_event(ViewerEvent::AwaitingApproval {
+                    short_auth_code: connection.short_auth_code()?,
+                    has_password: has_password(&ack),
+                });
                 result_timeout = APPROVAL_TIMEOUT;
             }
             _ => {}
@@ -165,7 +219,7 @@ pub(crate) async fn handshake(
         return Err(SessionError::Protocol("expected AuthResult").into());
     };
     if !result.granted {
-        return Err(rejection(&result));
+        return Err(refusal(&result, &request.credentials, &ack));
     }
 
     // The host may still be asking its user which screen to share (Wayland). If that takes
@@ -174,10 +228,9 @@ pub(crate) async fn handshake(
         Body::SessionStarted(started) => started,
         // The host could not share its screen, or its user chose not to.
         Body::Goodbye(goodbye) => {
-            return Err(ConnectError::Rejected {
-                reason: close_reason_from_wire(goodbye.reason()),
-                retry_after_secs: 0,
-            });
+            return Err(ConnectError::rejected(close_reason_from_wire(
+                goodbye.reason(),
+            )));
         }
         _ => return Err(SessionError::Protocol("expected SessionStarted").into()),
     };
@@ -199,10 +252,39 @@ pub(crate) async fn handshake(
     })
 }
 
-fn rejection(result: &pb::AuthResult) -> ConnectError {
-    ConnectError::Rejected {
-        reason: close_reason_from_wire(result.reason()),
-        retry_after_secs: result.retry_after_secs,
+/// Whether the host asks its user about a new device. An older host does not tell; most of them do.
+fn asks_someone(ack: &pb::HelloAck) -> bool {
+    ack.ways_in.as_ref().is_none_or(|ways| ways.asking)
+}
+
+/// Whether the host has a password. An older host does not tell; many of them do.
+fn has_password(ack: &pb::HelloAck) -> bool {
+    ack.ways_in.as_ref().is_none_or(|ways| ways.password)
+}
+
+/// Why this device may not come in. The host gives one reason for everything that did not prove
+/// enough, so that it tells no secret. What it said about its ways in tells more.
+fn refusal(
+    result: &pb::AuthResult,
+    credentials: &ViewerCredentials,
+    ack: &pb::HelloAck,
+) -> ConnectError {
+    let reason = close_reason_from_wire(result.reason());
+    let without_password = match credentials {
+        // Every host answers a typed password with the settings to check it, if it has one.
+        ViewerCredentials::Password(_) => ack.password_params.is_none(),
+        ViewerCredentials::Attended => !has_password(ack),
+        ViewerCredentials::TrustedDevice => false,
+    };
+    if reason != CloseReason::AuthenticationFailed || !without_password {
+        return ConnectError::Rejected {
+            reason,
+            retry_after_secs: result.retry_after_secs,
+        };
+    }
+    match credentials {
+        ViewerCredentials::Password(_) if asks_someone(ack) => ConnectError::NoPassword,
+        _ => ConnectError::NoWayIn,
     }
 }
 
@@ -212,10 +294,10 @@ async fn password_login(
     reader: &mut ControlReader,
     writer: &mut ControlWriter,
     password: &Zeroizing<String>,
-    params: pb::Argon2Params,
+    params: &pb::Argon2Params,
 ) -> Result<Option<pb::AuthResult>, ConnectError> {
     let settings = Argon2Settings {
-        salt: params.salt,
+        salt: params.salt.clone(),
         memory_kib: params.memory_kib,
         iterations: params.iterations,
         parallelism: params.parallelism,
@@ -253,5 +335,62 @@ async fn password_login(
         }
         Body::AuthResult(result) => Ok(Some(result)),
         _ => Err(SessionError::Protocol("expected PakeConfirm").into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refused_by_a_host_before_1_4_0(
+        credentials: ViewerCredentials,
+        has_password: bool,
+        reason: pb::CloseReason,
+    ) -> ConnectError {
+        let result = pb::AuthResult {
+            reason: reason.into(),
+            ..pb::AuthResult::default()
+        };
+        let ack = pb::HelloAck {
+            password_params: has_password.then(pb::Argon2Params::default),
+            ..pb::HelloAck::default()
+        };
+        refusal(&result, &credentials, &ack)
+    }
+
+    fn typed() -> ViewerCredentials {
+        ViewerCredentials::Password(Zeroizing::new("some password".to_owned()))
+    }
+
+    #[test]
+    fn an_old_host_without_a_password_is_understood_too() {
+        let failed = pb::CloseReason::AuthenticationFailed;
+        let refused = refused_by_a_host_before_1_4_0;
+        assert!(matches!(
+            refused(typed(), false, failed),
+            ConnectError::NoPassword
+        ));
+        assert!(matches!(
+            refused(typed(), true, failed),
+            ConnectError::Rejected { .. }
+        ));
+        // It does not tell whether there is a password, so the person may type one.
+        assert!(matches!(
+            refused(ViewerCredentials::Attended, false, failed),
+            ConnectError::Rejected { .. }
+        ));
+    }
+
+    #[test]
+    fn other_reasons_are_kept_also_without_a_password() {
+        let error =
+            refused_by_a_host_before_1_4_0(typed(), false, pb::CloseReason::TooManyAttempts);
+        assert!(matches!(
+            error,
+            ConnectError::Rejected {
+                reason: CloseReason::TooManyAttempts,
+                ..
+            }
+        ));
     }
 }

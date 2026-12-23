@@ -1,166 +1,117 @@
 import Foundation
-import UIKit
 
-enum ViewerState: Equatable {
-    case idle
-    case connecting(address: String)
-    case awaiting(address: String, code: String)
-    case live(info: FfiSessionInfo, permissions: FfiPermissions)
+/// The page that is shown while there is no session.
+enum Place: Equatable {
+    case home
+    case device(Device)
+    case settings
 }
 
-/// A password means signing in with it. Without one the other person is asked; devices they trust get in at once.
-func authMethod(forPassword password: String) -> FfiAuthMethod {
-    password.isEmpty ? .attended : .password
-}
-
-/// Connects to other devices and keeps the state the screens show.
+/// What the app shows: a page with the devices the core knows, and at most one session over it.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var state: ViewerState = .idle
-    @Published private(set) var nearby: [NearbyHost] = []
-    @Published private(set) var saved: [FfiSavedHost] = []
-    @Published private(set) var clipboardSync = true
-    @Published var message: String?
+    @Published private(set) var overview: Overview
+    @Published var search = DeviceSearch()
+    /// The connection being made, the screen of the other device, or how it ended.
+    @Published private(set) var session: SessionModel?
+    /// iOS does not let the app look for devices on the network.
+    @Published var isNetworkRefused = false
+    @Published private var page = Page.home
 
-    let device: FfiDevice
-    let renderer = VideoRenderer()
+    let design: Design
     private let core: CrossDeskCore
-    private let browser = NearbyBrowser()
-    private var session: RemoteSession?
+    private let pasteboard: PasteboardBridge
 
-    init() throws {
-        core = try CrossDeskCore(
-            dataDir: try Self.dataFolder().path,
-            deviceName: UIDevice.current.name,
-            clipboard: PasteboardBridge()
-        )
-        device = core.device()
-        saved = savedByRecency()
-        browser.onChange = { [weak self] hosts in self?.nearby = hosts }
-        browser.start()
+    private enum Page {
+        case home, settings
+        case device(id: String)
     }
 
-    /// `address` may also be the device ID of a device found nearby or connected to before.
-    func connect(address typed: String, password: String = "") {
-        // The core keeps one connection at a time: it ends the one there was.
+    init(core: CrossDeskCore, design: Design, pasteboard: PasteboardBridge, events: CoreEvents) {
+        self.core = core
+        self.design = design
+        self.pasteboard = pasteboard
+        overview = core.overview(addresses: [])
+        events.onChange = { [weak self] in self?.renew() }
+        events.onFile = { [weak self] file in self?.session?.show(file) }
+    }
+
+    /// A device that is gone from the list has no page any more.
+    var place: Place {
+        switch page {
+        case .home: return .home
+        case .settings: return .settings
+        case .device(let id):
+            let devices = overview.devices.near + overview.devices.saved
+            return devices.first { $0.id == id }.map(Place.device) ?? .home
+        }
+    }
+
+    func renew() {
+        overview = core.overview(addresses: [])
+    }
+
+    /// The app is in front again. "Today" may be yesterday by now, and iOS may have thrown away the
+    /// picture of the session.
+    func comeBack() {
+        renew()
+        session?.renewPicture()
+    }
+
+    func open(_ device: Device) {
+        page = .device(id: device.id)
+    }
+
+    func openSettings() {
+        page = .settings
+    }
+
+    func goBack() {
+        page = .home
+    }
+
+    /// Connects to the ID, name or address in the field.
+    func connectToTyped() {
+        guard !search.typed.isEmpty else { return }
+        do {
+            switch try core.find(text: search.typed) {
+            case .one(let id, let name, let platform):
+                connect(to: SessionTarget(id: id, name: name, platform: platform))
+            case .several(let ids):
+                search.choose(from: ids)
+            }
+        } catch {
+            search.fail(problemText(error))
+        }
+    }
+
+    func connect(to device: Device) {
+        connect(to: SessionTarget(id: device.id, name: device.name, platform: device.platform))
+    }
+
+    func forget(_ deviceId: String) throws {
+        try core.forget(deviceId: deviceId)
+        renew()
+    }
+
+    func useTheme(_ theme: Theme) throws {
+        try core.useTheme(theme: theme)
+        renew()
+    }
+
+    private func connect(to target: SessionTarget) {
+        // A second quick touch must not start a second connection.
+        guard session == nil else { return }
+        let session = SessionModel(core: core, target: target, pasteboard: pasteboard)
+        self.session = session
+        session.connect()
+    }
+
+    /// Stops the connection, if there is one, and shows the devices again.
+    func closeSession() {
+        session?.close()
         session = nil
-        message = nil
-        clipboardSync = true
-        state = .connecting(address: typed)
-        let method = authMethod(forPassword: password)
-        let secret: String? = password.isEmpty ? nil : password
-        let address = DeviceTarget.resolve(typed, nearby: nearby, saved: saved)
-        let listener = SessionListener(model: self, renderer: renderer)
-        let core = core
-        Task.detached {
-            do {
-                let session = try core.connect(
-                    address: address, method: method, password: secret, remember: true, listener: listener
-                )
-                await self.didConnect(session)
-            } catch FfiError.Cancelled {
-                // Replaced by a newer connection, or the person pressed Cancel: nothing to show.
-            } catch {
-                await self.didFail(readableMessage(error))
-            }
-        }
-    }
-
-    func send(_ event: FfiInputEvent) {
-        // Never blocks: the core queues the event, so calling in order keeps clicks in order.
-        _ = try? session?.sendInput(event: event)
-    }
-
-    func selectMonitor(_ id: UInt32) {
-        session?.selectMonitor(monitorId: id)
-    }
-
-    func setClipboardSync(_ enabled: Bool) {
-        session?.setClipboardSync(enabled: enabled)
-        clipboardSync = enabled
-    }
-
-    func requestKeyframe() {
-        session?.requestKeyframe()
-    }
-
-    /// Ends the connection being made or the session being shown; the other device closes its questions.
-    func disconnect() {
-        core.disconnect()
-        session = nil
-        state = .idle
-    }
-
-    func forget(_ host: FfiSavedHost) {
-        try? core.forgetSavedHost(fingerprint: host.fingerprint)
-        saved = savedByRecency()
-    }
-
-    fileprivate func handle(_ event: FfiViewerEvent) {
-        switch event {
-        case .awaitingApproval(let code):
-            if case .connecting(let address) = state {
-                state = .awaiting(address: address, code: code)
-            }
-        case .permissionsChanged(let permissions):
-            if case .live(let info, _) = state {
-                state = .live(info: info, permissions: permissions)
-            }
-        case .disconnected(let reason):
-            session = nil
-            state = .idle
-            message = reason
-        case .clipboardReceived, .transfer:
-            break
-        }
-    }
-
-    private func didConnect(_ connected: RemoteSession) {
-        // Cancel may have ended it a moment ago.
-        guard connected.isActive() else { return }
-        session = connected
-        let info = connected.info()
-        state = .live(info: info, permissions: info.permissions)
-        saved = savedByRecency()
-    }
-
-    private func didFail(_ text: String) {
-        state = .idle
-        message = text
-    }
-
-    private func savedByRecency() -> [FfiSavedHost] {
-        core.savedHosts().sorted { $0.lastConnectedUnix > $1.lastConnectedUnix }
-    }
-
-    private static func dataFolder() throws -> URL {
-        let support = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        )
-        let folder = support.appendingPathComponent("CrossDesk", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-}
-
-/// Receives frames on a core thread and events for the UI.
-private final class SessionListener: ViewerListener, @unchecked Sendable {
-    private weak var model: AppModel?
-    private let renderer: VideoRenderer
-
-    init(model: AppModel, renderer: VideoRenderer) {
-        self.model = model
-        self.renderer = renderer
-        renderer.onNeedKeyframe = { [weak model] in
-            Task { @MainActor in model?.requestKeyframe() }
-        }
-    }
-
-    func onFrame(frame: FfiFrame) {
-        renderer.render(frame)
-    }
-
-    func onEvent(event: FfiViewerEvent) {
-        Task { @MainActor [weak model] in model?.handle(event) }
+        page = .home
+        search = DeviceSearch()
     }
 }

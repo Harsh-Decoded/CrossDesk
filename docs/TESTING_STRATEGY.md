@@ -4,15 +4,17 @@
 
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
-| Unit | Domain rules, framing, crypto helpers, key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `ViewerLogicTest.kt`, `ViewerLogicTests.swift` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, cancelling (the host's question closes), one connection per phone app | `crates/cdrp-application/tests/session_flow.rs`, `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
+| Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
 | Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
-| Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, decline, password, allow; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
+| Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
 | Network (opt-in) | Real download and use of Cisco's OpenH264 | `cargo test -p cdrp-media -- --ignored` | No (needs internet) |
 | Agent protocol | Messages between the app and the Windows SYSTEM agent | `cdrp-platform` unit tests | Yes |
-| UI | React screens against the mock backend | `apps/desktop/src/**/*.test.tsx` | Yes |
+| UI | React screens against sample data that the real backend writes (`src/api/samples.json`) | `apps/desktop/src/**/*.test.tsx` | Yes |
 | End-to-end manual | Real devices, see checklist below | — | Before each release |
 
 ## Headless GNOME
@@ -41,22 +43,36 @@ If `python3` has no Atspi bindings, point `CROSSDESK_PYTHON` at a Python that ha
 
 Run on real machines with the release build.
 
+**Every system**
+- [ ] A visit: the device appears under "Connected now" at once, on every page; the tray icon (computer) or the lasting notice (Android) shows the number; the main window does not come to the front
+- [ ] Someone asks: the window comes to the front, Enter and Escape do not allow, the codes match on both screens
+- [ ] End one person from the list, from the tray menu and from the phone's notice; "End all" with two people
+- [ ] Connect to a device by its name; with two devices of the same name both are shown first
+- [ ] Cancel a large file on either side: both stop, no half file stays, the session goes on
+- [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
+- [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
+- [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
+
 **Windows 10 and 11**
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens
 - [ ] Unattended password; wrong password three times triggers lockout
 - [ ] Mouse, keyboard (including Ctrl+Alt+arrow keys), clipboard both ways, file both ways
+- [ ] From a Windows PC with a German keyboard layout, control a Linux computer and a Windows computer with the same layout: AltGr+Q types @ and AltGr+E types €, also in a password field; Ctrl with the left Alt key and an arrow key still works. Only a real PC shows which keys Windows sends for AltGr
 - [ ] Multiple monitors, switch monitor, DPI 150 %
 - [ ] Revoke a trusted device during a session: session ends, next attempt refused
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
 - [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
-- [ ] Settings → "Let people connect before anyone signs in" on, with an unattended password and "Start CrossDesk when I sign in": sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
+- [ ] Keys → Lock: the host locks. After signing in again, typing E writes an e and does not open the Explorer. From a Linux computer, Win+Ctrl+L does not lock it
+- [ ] Who can connect → a choice with a password, in its window "Connect before anyone signs in to Windows" ticked, and Settings → "Start when I sign in" on: sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
 - [ ] Same after a restart of the PC, before anyone signs in
-- [ ] With that switch off, nothing answers while nobody is signed in
+- [ ] With that switch off, nothing answers while nobody is signed in. The same after "Anyone I allow" or "Nobody" was chosen: the old password does not work at the sign-in screen any more
 - [ ] At the sign-in screen an attended request (no password, device not trusted) is refused; a removed trusted device is refused
-- [ ] First host start downloads the Cisco codec; Settings → About credits Cisco
+- [ ] First host start downloads the Cisco codec; the end of Settings credits Cisco
 - [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
 - [ ] Update over an installed version: settings, trusted devices and "connect before sign-in" survive
+- [ ] Install an update while a phone controls this computer and this computer controls another one. The other computer reads within a second or two that the session ended, not that the network dropped. The phone too on Linux; on Windows it stays connected until Windows allowed the installer, and then reads that the connection was lost. With Quit in the tray both read that it ended
+- [ ] Windows: say No when Windows asks about the update. CrossDesk starts again, and others can connect again. Do the same as a visitor who controls the computer: the question of Windows can be seen and answered from there
 
 **Windows and Android hosts** (the Ubuntu host is covered by the Scenarios job)
 - [ ] Connect without a password, then press Cancel while the host shows "Allow?": the host's prompt (and its Android notification) closes at once
@@ -75,13 +91,40 @@ Run on real machines with the release build.
 - [ ] Capture and XTEST input
 
 **Android 10 and 15**
-- [ ] Share screen: consent dialog, live banner, notification names the viewer
+- [ ] Who can connect → "Anyone I allow": Android asks to share the screen; saying no goes back to "Nobody"; the lasting notice names the person who is connected
+- [ ] Android 14 or newer: that question offers only the whole screen, not a single app
+- [ ] Android 13 or newer, refuse the notices when Android asks: "Who can connect" says "Notices are off". "Allow notices" asks once more, and after a second no it opens the settings of the app. Allowed there, the line is gone after coming back. The same after only "Screen sharing" was switched off in those settings
+- [ ] Android 14 or newer: allow the sharing, wait ten minutes, then connect for the first time: the picture is there. End the session, wait again, connect again
+- [ ] Scroll a list on the phone from the touchpad of a laptop, also a little sideways: nothing is tapped. Turn the phone sideways: scrolling and clicking on the black border beside it does nothing
+- [ ] Android 15 or newer: lock the phone while it is shared. Newer versions of Android stop the sharing then: everybody is disconnected and the notice says so
+- [ ] Two to four people at once: all see the screen, and when one leaves the others still do
+- [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
+- [ ] Restart the phone: it is back at "Nobody"
 - [ ] Accessibility input: tap, long press, drag, typing
+- [ ] Tap the smallest things at all four edges, also below the camera cutout and in the bar with "Back"; the same after the shared phone was turned to each side
+- [ ] Take "tap and type" away, or end the session, while the visitor holds the mouse button in the middle of a drag: nothing is tapped or moved on the phone
+- [ ] Type a password of eight characters from a computer into the sign-in of an app, a web page and Android's Wi-Fi settings: it is right, also with Backspace, and again after a wrong one. A field that already holds something stays as it is
+- [ ] Enter from a computer: Android 10 starts a new line in a field with several lines; from Android 11 on it searches, sends or goes on
+- [ ] Android 10 or 11: an app that shows itself over others (a screen dimmer, a chat bubble) lies over "wants to connect": "Allow" does nothing and the question says why; without that app it works. Android 12 or newer: the other app is hidden while the question is open and comes back after it. A small video window (picture in picture) over the question stays, and "Allow" does nothing until it is closed
+- [ ] The question can be answered with TalkBack, and while a notice of Android slides in from above
 - [ ] Viewer: hardware decode, gestures, soft and hardware keyboard
+- [ ] Viewer: "Back" during a session, also as a swipe from the edge of the picture: the app goes to the background and the session is still there after opening it again. With a sheet open, only the sheet closes
+- [ ] Viewer: watch without touching the phone for longer than the time after which its screen goes dark. It stays on while there is a picture, and goes dark as always on every other page
+- [ ] Viewer with a real keyboard: arrows, Home, End, Page up and down, Delete, Ctrl+C, Ctrl+V and Alt+F do on the computer what they say; letters, punctuation and @ arrive once
+- [ ] The same while someone asks to connect to this phone: hold Ctrl when the question opens; on the computer Ctrl is up, and after the answer the real keyboard goes on typing
+- [ ] Viewer with the keyboard of the phone: suggestions, swiping over the letters, emoji, Backspace held down, and another script such as Japanese
 
 **iOS 16 and latest**
 - [ ] Local network permission prompt, Bonjour discovery
+- [ ] Refuse the local network: once iOS has its answer, not before, the home page says "This iPhone may not look for others" (on an iPad "This iPad …"). "Open settings" opens the page of the app; allow it there and come back: the line is gone and devices appear
 - [ ] Viewer: video, gestures, keyboard, iPad hardware keyboard
+- [ ] The pages on a small iPhone, a large iPhone and an iPad: upright, sideways, dark, with the largest text; VoiceOver reads them and says when control is taken away
+- [ ] Copy text elsewhere, then use the app: iOS asks to paste only while a session shares the clipboard
+- [ ] Leave the app during a session and come back: the picture moves on
+- [ ] Watch for longer than the phone's auto-lock time without touching it: the screen stays on and the session goes on. On the home page, and after the session, the phone locks itself as usual
+- [ ] Receive a file and end the session at once, without "Show": it is in the Files app under On My iPhone → CrossDesk, opens there and can be deleted there. "Show" still offers the share sheet
+- [ ] Update over a version that kept received files inside the app: they are in the Files app now, and nothing else is in that folder. After a restore from a backup the phone has another ID and no received files
+- [ ] Settings, About shows the version of the release
 
 **Network**
 - [ ] Wi-Fi to Ethernet, 5 % packet loss (`tc netem`): video recovers with a keyframe

@@ -12,20 +12,23 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 | 2 | Passwords are never stored in plaintext | The host stores only an Argon2id verifier (64 MiB, 3 passes). The password never crosses the network: SPAKE2 proves knowledge of it (`cdrp-security::password`, `pake`). |
 | 3 | Session keys are unique | Every session is a new QUIC/TLS 1.3 handshake with ephemeral (EC)DHE, hybrid post-quantum where available. PAKE keys are bound to that handshake through a TLS exporter. |
 | 4 | Every session has explicit authorization | One of: enrolled device, unattended password, or a person clicking Allow after comparing a 6-digit code. Nothing else opens a session (`host::admission`). |
-| 5 | File transfers have independent permissions | `FileTransfer` is its own permission bit, plus a host-wide switch. Received files land only in the download folder with sanitized names and SHA-256 checks. |
+| 5 | File transfers have independent permissions | `FileTransfer` is its own permission bit, plus a host-wide switch. Received files land only in the download folder with sanitized names and SHA-256 checks. On an iPhone the Files app shows that folder, so settings and keys never lie in it. |
 | 6 | Clipboard access is configurable | `Clipboard` permission bit, a host-wide switch and a per-session switch in the viewer. Text only, max 1 MiB. |
-| 7 | Device revocation invalidates future sessions | Revoking removes the device from the trust store and closes its live sessions with `DEVICE_REVOKED`. |
-| 8 | Remote sessions are visible to the host user | Amber live banner, tray icon and notification on desktop; foreground notification and banner on Android. Every session can be ended from there. |
+| 7 | Device revocation invalidates future sessions | Revoking removes the device from the trust store and closes its live sessions with `DEVICE_REVOKED`. A device that is signing in at that moment stays out, and so does whoever is signing in with a password that was changed or removed. |
+| 8 | Remote sessions are visible to the host user | Desktop: "Connected now" at the top of the list, an amber tray icon with the number of people, and a notification. Android: a line at the bottom of every page and a lasting notification; while Android does not show notifications of the app, "Who can connect" says so. Every session can be ended from there in one step, whatever the viewer does or does not answer. A brand cannot change this (docs/design/DESIGN.md, section 2). |
 | 9 | Updates are cryptographically signed | Tauri updater verifies a minisign signature against the public key compiled into the app; Android builds are signed with the release key; release artifacts carry build provenance once the repository is public. The downloaded Cisco codec is loaded only if its SHA-256 matches a known Cisco release. |
-| 10 | No sensitive information in logs | Passwords, keys, PAKE material, clipboard text and file contents are never logged. Secret types use `Zeroizing` and redact `Debug`. The audit log records only events, device IDs and addresses. |
+| 10 | No sensitive information in logs | Passwords, keys, PAKE material, clipboard text and file contents are never logged. Secret types use `Zeroizing` and redact `Debug`. The audit log records only events, with the name, ID and address of the other device, how it got in, what it was allowed to do, and sizes, never the names, of files. |
 
 ## Other controls
 
 - Brute-force protection: per-IP throttle, 3 free attempts then exponential lockout up to 15 minutes. Declined or ignored consent requests count too.
-- Flood protection: at most 8 viewers may be signing in at once and 4 sessions may run; only one consent prompt is shown at a time.
+- Flood protection: at most 32 devices may be in the TLS handshake at once, each for 10 seconds at most, 8 viewers may be signing in, and 4 sessions may run; only one consent prompt is shown at a time.
+- Names of devices and files lose hidden characters and marks that turn the direction of the text before anybody sees them (`cdrp-domain::names`), so a name cannot look empty or show `exe` as something else.
 - Typed text and key codes are hidden from `Debug` output so they cannot reach logs by accident.
+- Android: a password that a visitor types on the phone is kept in memory, because Android shows nothing but dots there. It is forgotten when another field gets the focus, when nobody may type any more and when the accessibility service stops. Android does not say that a field has lost the focus, so after a sign-in it can stay until then.
 - Every host message handler checks the session's live permission set before acting.
-- All network input is size-limited per stream and validated before use; malformed input closes the connection.
+- Android: while someone asks to connect, no other app can lie over the question. Touches on a covered question do nothing (`FLAG_WINDOW_IS_OBSCURED`, `FLAG_WINDOW_IS_PARTIALLY_OBSCURED`), and from Android 12 on the windows of other apps are hidden (`setHideOverlayWindows`). The keyboard, the bars of Android and screen readers go on working.
+- All network input is size-limited per stream and validated before use; a malformed control message ends the session, malformed data on another stream ends that stream.
 - `unsafe_code` is denied workspace-wide. The only exceptions are individual Windows API calls in `cdrp-platform`, each marked with `#[allow(unsafe_code)]` and a `SAFETY` comment. No `unwrap`/`expect` in production code.
 - Data files are written atomically with owner-only permissions (0600 on Unix).
 - Desktop webview runs with a strict Content Security Policy and only the commands it needs.

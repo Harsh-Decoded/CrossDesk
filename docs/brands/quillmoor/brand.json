@@ -1,0 +1,10 @@
+{
+  "name": "Quillmoor College",
+  "logo": "logo.svg",
+  "color": "#7A1D3C",
+  "frame": "color",
+  "corners": 4,
+  "font": "Source Sans 3",
+  "headingFont": "Source Serif 4",
+  "help": "IT desk, Library ground floor"
+}

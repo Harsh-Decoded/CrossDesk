@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
+import com.crossdesk.android.core.unlessStopped
 import uniffi.crossdesk_ffi.FfiFrame
 
 /**
@@ -27,9 +28,16 @@ class H264Decoder(
     private var width = 0
     private var height = 0
     private var waitingForKeyframe = true
+    private var isReleased = false
 
+    /** Never throws: the core calls it. A decoder that fails starts again with the next keyframe. */
     @Synchronized
     fun decode(frame: FfiFrame) {
+        if (isReleased) return
+        runCatching { accept(frame) }.onFailure { startAgain() }
+    }
+
+    private fun accept(frame: FfiFrame) {
         if (frame.keyframe && sizeChanged(frame)) restart(frame.width.toInt(), frame.height.toInt())
         if (codec == null || (waitingForKeyframe && !frame.keyframe)) return
         waitingForKeyframe = false
@@ -53,13 +61,16 @@ class H264Decoder(
     ) {
         if (source !== codec) return
         freeInputs.addLast(index)
-        feed()
+        runCatching { feed() }.onFailure { startAgain() }
     }
 
     @Synchronized
     private fun onFailed(source: MediaCodec) {
-        if (source !== codec) return
-        waiting.clear()
+        if (source === codec) startAgain()
+    }
+
+    private fun startAgain() {
+        stopCodec()
         waitingForKeyframe = true
         onNeedKeyframe()
     }
@@ -86,12 +97,12 @@ class H264Decoder(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
-        codec =
-            MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).apply {
-                setCallback(Callbacks(), handler)
-                configure(format, surface, null, 0)
-                start()
-            }
+        val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        // Kept before it is set up: if that fails, it still has to be released.
+        codec = decoder
+        decoder.setCallback(Callbacks(), handler)
+        decoder.configure(format, surface, null, 0)
+        decoder.start()
         width = newWidth
         height = newHeight
         waitingForKeyframe = true
@@ -99,7 +110,7 @@ class H264Decoder(
 
     private fun stopCodec() {
         codec?.run {
-            runCatching { stop() }
+            unlessStopped { stop() }
             release()
         }
         codec = null
@@ -109,6 +120,7 @@ class H264Decoder(
 
     @Synchronized
     fun release() {
+        isReleased = true
         stopCodec()
         thread.quitSafely()
     }
@@ -125,7 +137,7 @@ class H264Decoder(
             info: MediaCodec.BufferInfo,
         ) {
             // Draws the picture now. Fails harmlessly if the codec was just released.
-            runCatching { codec.releaseOutputBuffer(index, true) }
+            unlessStopped { codec.releaseOutputBuffer(index, true) }
         }
 
         override fun onError(

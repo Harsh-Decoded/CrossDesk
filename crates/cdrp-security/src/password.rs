@@ -90,6 +90,11 @@ impl PasswordVerifier {
         })
     }
 
+    /// Whether both were made when the same password was set. Each time gets its own salt.
+    pub fn is_same_as(&self, other: &Self) -> bool {
+        self.settings.salt == other.settings.salt
+    }
+
     pub fn settings(&self) -> &Argon2Settings {
         &self.settings
     }
@@ -144,6 +149,7 @@ mod tests {
         let first = PasswordVerifier::create("correct horse").unwrap();
         let second = PasswordVerifier::create("correct horse").unwrap();
         assert_ne!(first.settings().salt, second.settings().salt);
+        assert!(!first.is_same_as(&second));
         assert_ne!(first.pake_secret(), second.pake_secret());
     }
 
@@ -177,5 +183,6 @@ mod tests {
         let json = serde_json::to_string(&verifier).unwrap();
         let restored: PasswordVerifier = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.pake_secret(), verifier.pake_secret());
+        assert!(restored.is_same_as(&verifier));
     }
 }

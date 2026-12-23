@@ -5,7 +5,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uniffi.crossdesk_ffi.FfiInputEvent
 import uniffi.crossdesk_ffi.FfiMouseButton
-import kotlin.math.abs
+
+data class PictureSize(
+    val width: Float,
+    val height: Float,
+)
 
 /** What the session screen draws: the zoomed picture and the remote cursor. */
 data class RemoteViewState(
@@ -17,6 +21,9 @@ data class RemoteViewState(
 
 private const val CENTRE = 0.5f
 
+/** While the pointer moves, it stays this far away from the edge of what is shown. */
+private const val FOLLOW_MARGIN_PX = 64f
+
 /**
  * Turns touch gestures into mouse actions on the remote computer, and keeps the zoom.
  * Gesture detection lives in the UI; this class only decides what each gesture means.
@@ -25,35 +32,50 @@ private const val CENTRE = 0.5f
  * long press = right click, long press then move = drag with the left button held.
  */
 class RemoteInputController(
-    private val send: (FfiInputEvent) -> Unit,
+    send: (FfiInputEvent) -> Unit,
     mode: InputMode,
 ) {
+    private val mouse = RemoteMouse(send)
     private val _state = MutableStateFlow(RemoteViewState(mode))
     val state: StateFlow<RemoteViewState> = _state.asStateFlow()
 
-    private var leftHeld = false
+    /** How the picture started: it does so again when the phone is held the other way. */
+    private var startedZoomedIn: Boolean? = null
     private var longPressed = false
-    private var scrolled = 0f
 
     fun setMode(mode: InputMode) {
         _state.value = _state.value.copy(mode = mode)
     }
 
-    /** Zoom, pan or resize the picture, e.g. `changeView { it.fitted() }`. */
+    /** Zooms or moves the picture. */
     fun changeView(change: (Viewport) -> Viewport) {
         val current = _state.value
         _state.value = current.copy(viewport = change(current.viewport))
     }
 
+    /** The view or the picture has a new size. The zoom stays, unless the phone was turned. */
+    fun layOut(
+        view: PictureSize,
+        remote: PictureSize,
+        startZoomedIn: Boolean,
+    ) {
+        changeView { it.resized(view.width, view.height, remote.width, remote.height) }
+        if (startZoomedIn == startedZoomedIn) return
+        startedZoomedIn = startZoomedIn
+        zoom(isIn = startZoomedIn)
+    }
+
+    fun zoom(isIn: Boolean) = changeView { if (isIn) it.zoomedIn(_state.value.cursor) else it.fitted() }
+
     fun tap(at: ViewPoint) {
         when (_state.value.mode) {
             InputMode.TOUCH -> moveTo(at)
-            InputMode.MOUSE -> setCursor(_state.value.cursor, follow = false)
+            InputMode.MOUSE -> mouse.move(_state.value.cursor)
         }
-        click(FfiMouseButton.LEFT)
+        mouse.click(FfiMouseButton.LEFT)
     }
 
-    fun twoFingerTap() = click(FfiMouseButton.RIGHT)
+    fun twoFingerTap() = mouse.click(FfiMouseButton.RIGHT)
 
     fun longPress(at: ViewPoint) {
         if (_state.value.mode == InputMode.TOUCH) moveTo(at)
@@ -64,7 +86,7 @@ class RemoteInputController(
     fun dragStart(at: ViewPoint) {
         if (_state.value.mode == InputMode.TOUCH) {
             moveTo(at)
-            pressLeft()
+            mouse.pressLeft()
         }
     }
 
@@ -73,79 +95,41 @@ class RemoteInputController(
         dx: Float,
         dy: Float,
     ) {
-        if (longPressed) pressLeft()
-        when (_state.value.mode) {
+        if (longPressed) mouse.pressLeft()
+        val (mode, viewport, cursor) = _state.value
+        when (mode) {
             InputMode.TOUCH -> moveTo(at)
-            InputMode.MOUSE -> moveBy(dx, dy)
+            InputMode.MOUSE -> {
+                val moved = viewport.moved(cursor, dx, dy)
+                // When zoomed in, the view follows the pointer.
+                showCursor(moved, viewport.following(viewport.remoteToView(moved), FOLLOW_MARGIN_PX))
+            }
         }
     }
 
     fun dragEnd() {
-        when {
-            leftHeld -> send(FfiInputEvent.Button(FfiMouseButton.LEFT, false))
-            longPressed -> click(FfiMouseButton.RIGHT)
-        }
-        leftHeld = false
+        if (longPressed && !mouse.isLeftHeld) mouse.click(FfiMouseButton.RIGHT)
+        cancel()
+    }
+
+    /** The gesture ended without a meaning, but no button may stay held. */
+    fun cancel() {
+        mouse.releaseLeft()
         longPressed = false
     }
 
-    /** Fingers moving up scroll the page down, like on a touchpad. */
-    fun scroll(dy: Float) {
-        scrolled += dy
-        while (abs(scrolled) >= SCROLL_STEP_PX) {
-            val down = scrolled < 0
-            send(FfiInputEvent.Wheel(0, if (down) 1 else -1))
-            scrolled += if (down) SCROLL_STEP_PX else -SCROLL_STEP_PX
-        }
-    }
-
-    private fun pressLeft() {
-        if (leftHeld) return
-        leftHeld = true
-        send(FfiInputEvent.Button(FfiMouseButton.LEFT, true))
-    }
-
-    private fun click(button: FfiMouseButton) {
-        send(FfiInputEvent.Button(button, true))
-        send(FfiInputEvent.Button(button, false))
-    }
+    fun scroll(dy: Float) = mouse.scroll(dy)
 
     private fun moveTo(at: ViewPoint) {
-        val current = _state.value
-        setCursor(current.viewport.viewToRemote(at), follow = false)
+        val viewport = _state.value.viewport
+        showCursor(viewport.viewToRemote(at), viewport)
     }
 
-    private fun moveBy(
-        dx: Float,
-        dy: Float,
-    ) {
-        val current = _state.value
-        val viewport = current.viewport
-        val shownWidth = viewport.picture.width * viewport.zoom
-        val shownHeight = viewport.picture.height * viewport.zoom
-        if (shownWidth <= 0f || shownHeight <= 0f) return
-        val cursor =
-            ViewPoint(
-                (current.cursor.x + dx / shownWidth).coerceIn(0f, 1f),
-                (current.cursor.y + dy / shownHeight).coerceIn(0f, 1f),
-            )
-        setCursor(cursor, follow = true)
-    }
-
-    /** Sends the cursor position. When zoomed in, the view follows the cursor. */
-    private fun setCursor(
+    private fun showCursor(
         cursor: ViewPoint,
-        follow: Boolean,
+        viewport: Viewport,
     ) {
-        val current = _state.value
-        val viewport =
-            if (follow) current.viewport.following(current.viewport.remoteToView(cursor), FOLLOW_MARGIN_PX) else current.viewport
-        _state.value = current.copy(cursor = cursor, viewport = viewport)
-        send(FfiInputEvent.Pointer(cursor.x, cursor.y))
-    }
-
-    private companion object {
-        const val SCROLL_STEP_PX = 40f
-        const val FOLLOW_MARGIN_PX = 64f
+        _state.value = _state.value.copy(cursor = cursor, viewport = viewport)
+        mouse.move(cursor)
     }
 }

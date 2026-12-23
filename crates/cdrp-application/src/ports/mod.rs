@@ -13,7 +13,8 @@ pub use media::{
     MediaError, RawFrame, ScreenCapture, VideoEncoder, VideoSink, VideoSource, VideoSourceFactory,
 };
 pub use storage::{
-    AuditEvent, AuditLog, DownloadStore, IncomingFile, OutgoingFile, StorageError, TrustStore,
+    AuditEvent, AuditKind, AuditLog, AuditRecord, ChangedSetting, DownloadStore, IncomingFile,
+    OutgoingFile, StorageError, TrustStore,
 };
 pub use system::{ClipboardPort, InputInjector, SystemError};
 pub use transport::{

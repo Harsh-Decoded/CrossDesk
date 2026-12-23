@@ -2,19 +2,13 @@ package com.crossdesk.android.viewer
 
 import android.view.KeyEvent
 
-/** A key the phone keyboard does not have, sent from the extra keys bar. */
+/** A key the phone keyboard does not have, sent from the extra keys. */
 data class RemoteKey(
     val label: String,
     val evdev: Int,
 )
 
-/** A shortcut the remote computer understands, e.g. Ctrl+Alt+Del. */
-data class Shortcut(
-    val label: String,
-    val evdevs: List<Int>,
-)
-
-/** Keys that stay held for the next key press, like Ctrl on the extra keys bar. */
+/** Keys that stay held for the next key press, like Ctrl. */
 enum class ModifierKey(
     val label: String,
     val evdev: Int,
@@ -29,6 +23,7 @@ enum class ModifierKey(
 object KeyMap {
     const val BACKSPACE = 14
     const val ENTER = 28
+    const val ALT_RIGHT = 100
 
     val extraKeys =
         listOf(
@@ -42,45 +37,11 @@ object KeyMap {
             RemoteKey("End", 107),
             RemoteKey("PgUp", 104),
             RemoteKey("PgDn", 109),
-            RemoteKey("Ins", 110),
             RemoteKey("Del", 111),
-            RemoteKey("PrtSc", 99),
-        ) + (1..12).map { number -> RemoteKey("F$number", functionKey(number)) }
-
-    val shortcuts =
-        listOf(
-            Shortcut("Ctrl+Alt+Del", listOf(29, 56, 111)),
-            Shortcut("Task Manager (Ctrl+Shift+Esc)", listOf(29, 42, 1)),
-            Shortcut("Switch windows (Alt+Tab)", listOf(56, 15)),
-            Shortcut("Close window (Alt+F4)", listOf(56, 62)),
-            Shortcut("Start menu (Win)", listOf(125)),
-            Shortcut("Show desktop (Win+D)", listOf(125, 32)),
-            Shortcut("Lock (Win+L)", listOf(125, 38)),
-            Shortcut("Copy (Ctrl+C)", listOf(29, 46)),
-            Shortcut("Paste (Ctrl+V)", listOf(29, 47)),
+            RemoteKey("F1", 59),
+            RemoteKey("F2", 60),
+            RemoteKey("F5", 63),
         )
-
-    /** Buttons of a remote phone. The Android host turns these codes into system actions. */
-    val phoneBack = Shortcut("Back", listOf(158))
-    val phoneHome = Shortcut("Home", listOf(172))
-    val phoneRecentApps = Shortcut("Recent apps", listOf(580))
-    val phoneActions =
-        listOf(
-            Shortcut("Notifications", listOf(444)),
-            Shortcut("Lock screen", listOf(152)),
-            Shortcut("Take a screenshot", listOf(99)),
-            Shortcut("Power menu", listOf(116)),
-        )
-
-    /** Phones and tablets get phone buttons instead of computer shortcuts. */
-    fun isPhone(platform: String): Boolean = platform == "android" || platform == "ios"
-
-    private fun functionKey(number: Int): Int =
-        when (number) {
-            11 -> 87
-            12 -> 88
-            else -> 58 + number
-        }
 
     /** Letters and digits typed while Ctrl or Alt is held must be sent as keys, not text. */
     fun charToEvdev(char: Char): Int? =
@@ -120,7 +81,7 @@ object KeyMap {
             KeyEvent.KEYCODE_SPACE to 57,
             KeyEvent.KEYCODE_CAPS_LOCK to 58,
             KeyEvent.KEYCODE_CTRL_RIGHT to 97,
-            KeyEvent.KEYCODE_ALT_RIGHT to 100,
+            KeyEvent.KEYCODE_ALT_RIGHT to ALT_RIGHT,
             KeyEvent.KEYCODE_MOVE_HOME to 102,
             KeyEvent.KEYCODE_DPAD_UP to 103,
             KeyEvent.KEYCODE_PAGE_UP to 104,
@@ -136,11 +97,10 @@ object KeyMap {
             KeyEvent.KEYCODE_SYSRQ to 99,
         )
 
-    /** Letters, digits and space arrive through the text field; other keys go as key presses. */
-    fun isText(keyCode: Int): Boolean =
-        keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ||
-            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
-            keyCode == KeyEvent.KEYCODE_SPACE
+    /** Shift, Ctrl, Alt and the Windows key, on both sides. */
+    private val modifiers = setOf(42, 54, 29, 97, 56, ALT_RIGHT, 125, 126)
+
+    fun isModifier(evdev: Int) = evdev in modifiers
 
     fun toEvdev(keyCode: Int): Int? =
         when (keyCode) {

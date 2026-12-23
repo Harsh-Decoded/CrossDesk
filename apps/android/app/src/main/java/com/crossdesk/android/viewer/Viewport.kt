@@ -18,6 +18,8 @@ data class Viewport(
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
 ) {
+    val isFitted get() = zoom <= MIN_ZOOM
+
     /** View point under the finger to a point on the fitted (unzoomed) picture. */
     fun toContent(point: ViewPoint) = ViewPoint((point.x - offsetX) / zoom, (point.y - offsetY) / zoom)
 
@@ -31,6 +33,16 @@ data class Viewport(
         val content = toContent(point)
         val (x, y) = RemoteGeometry.toRemote(content.x, content.y, picture)
         return ViewPoint(x, y)
+    }
+
+    /** Where a remote point (0..1) goes when it moves by [dx] and [dy] view pixels. It stays on the picture. */
+    fun moved(
+        remote: ViewPoint,
+        dx: Float,
+        dy: Float,
+    ): ViewPoint {
+        val at = remoteToView(remote)
+        return viewToRemote(ViewPoint(at.x + dx, at.y + dy))
     }
 
     fun resized(
@@ -59,6 +71,15 @@ data class Viewport(
 
     /** Back to the whole picture. */
     fun fitted(): Viewport = zoomedBy(MIN_ZOOM / zoom, ViewPoint(0f, 0f))
+
+    /** Large enough to read: the picture covers the view, with [remote] (0..1) in the middle. */
+    fun zoomedIn(remote: ViewPoint): Viewport {
+        if (picture.width <= 0f || picture.height <= 0f) return this
+        val covering = maxOf(viewWidth / picture.width, viewHeight / picture.height)
+        val near = fitted().zoomedBy(maxOf(covering, READABLE_ZOOM), ViewPoint(0f, 0f))
+        val middle = near.remoteToView(remote)
+        return near.pannedBy(viewWidth / 2f - middle.x, viewHeight / 2f - middle.y)
+    }
 
     fun pannedBy(
         dx: Float,
@@ -108,5 +129,6 @@ data class Viewport(
     companion object {
         const val MIN_ZOOM = 1f
         const val MAX_ZOOM = 5f
+        private const val READABLE_ZOOM = 2f
     }
 }

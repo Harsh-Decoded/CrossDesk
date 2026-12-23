@@ -1,55 +1,55 @@
-import "@fontsource-variable/archivo/standard.css";
 import "./styles/app.css";
 
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { App } from "./App";
 import { BackendContext, isTauri, type Backend } from "./api";
-import { isSessionWindow } from "./api/appWindow";
-import { createMockBackend } from "./api/mockBackend";
+import { currentWindow, isSessionWindow } from "./api/appWindow";
 import { tauriBackend } from "./api/tauriBackend";
-import type { AuthMethod } from "./api/types";
+import { MainWindow } from "./features/main/MainWindow";
 import { SessionWindow } from "./features/session/SessionWindow";
-import { applyTheme, followThemeChanges, loadTheme } from "./lib/theme";
+import { StartProblem } from "./features/StartProblem";
+import { StartContext } from "./look";
+import { PageLook } from "./look/applyLook";
+import { loadFonts } from "./look/loadFonts";
+import { takeOverOldTheme } from "./look/oldTheme";
 
 const HEARTBEAT_MS = 1000;
 
-/** Browser preview: a mock core. A session "window" is a new tab with ?window=session. */
-function previewBackend(): Backend {
-  const params = new URLSearchParams(window.location.search);
-  const mock = createMockBackend({
-    pending: {
-      address: params.get("address") ?? "Front desk PC",
-      method: (params.get("method") as AuthMethod | null) ?? "attended",
-      remember: false,
-    },
-    onOpenSession: (request) => {
-      const query = new URLSearchParams({
-        window: "session",
-        address: request.address,
-        method: request.method,
-      });
-      window.open(`?${query.toString()}`, "_blank");
-    },
-  });
-  // `window.crossdeskDemo` triggers sample events.
-  Object.assign(window, { crossdeskDemo: mock.simulate });
-  return mock.backend;
+/** The core in the app. While developing in a browser: samples, which are not part of a release. */
+async function openBackend(): Promise<Backend> {
+  if (import.meta.env.DEV && !isTauri()) {
+    const { browserBackend } = await import("./api/browserBackend");
+    return browserBackend(new URLSearchParams(window.location.search));
+  }
+  return tauriBackend;
 }
 
-const backend = isTauri() ? tauriBackend : previewBackend();
-applyTheme(loadTheme());
-followThemeChanges();
-setInterval(() => void backend.heartbeat().catch(() => undefined), HEARTBEAT_MS);
+function page(problem: string | null): ReactNode {
+  if (problem) return <StartProblem text={problem} />;
+  return isSessionWindow() ? <SessionWindow /> : <MainWindow />;
+}
 
-const root = document.getElementById("root");
-if (root) {
+async function run() {
+  const backend = await openBackend();
+  setInterval(() => void backend.heartbeat().catch(() => undefined), HEARTBEAT_MS);
+
+  const start = await backend.getStart();
+  const look = new PageLook(start.look);
+  look.apply(await takeOverOldTheme(backend, start));
+  void backend.onThemeChanged((theme) => look.apply(theme));
+  void loadFonts(backend, start.fonts);
+  if (!isSessionWindow()) void currentWindow().setTitle(start.look.company);
+
+  const root = document.getElementById("root");
+  if (!root) return;
   createRoot(root).render(
     <StrictMode>
       <BackendContext.Provider value={backend}>
-        {isSessionWindow() ? <SessionWindow /> : <App />}
+        <StartContext.Provider value={start}>{page(start.problem)}</StartContext.Provider>
       </BackendContext.Provider>
     </StrictMode>,
   );
 }
+
+void run();

@@ -10,12 +10,15 @@ Q-001 | 2026-12-22 | Merge the approved design into the default branch? | merge 
 Q-002 | 2026-12-22 | Move the agent memory to .agent/, as the engineering standard asks? | move / keep .claude/memory/ | answered | Move. | 2026-12-23 | ADR-014
 Q-004 | - | When does the code go into main? (Not asked: the owner decided it.) | with the first release / later | answered | Now, and main becomes the default branch. | 2026-12-23 | CD-003
 Q-008 | 2026-12-23 | Merge PR 29, the move of the agent memory? | merge when checks are green / wait for a review | answered | Merge when checks are green. | 2026-12-23 | PR 29
+Q-007 | - | Is the approval of the whole design canvas enough for section 17.0, or does each screen need its own approval? (Not asked: the owner asked to build the approved design.) | enough, with one brief per feature / one approval per screen | answered | Enough. | 2026-12-23 | CD-004
+Q-010 | 2026-12-23 | Build everything the new screens need, also what the apps cannot do today (briefs/CD-004_NEW_DESIGN.txt)? | build all of it / only the new look first | answered | build all of it | 2026-12-23 | the brief
+
+WAITING FOR AN ANSWER
+nothing
 
 NOT ASKED YET
-Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each. Ask
-Q-007 when the owner wants the design built.
+Ask Q-003, Q-005, Q-006 and Q-009 together, in one message with a recommendation for each.
 Q-003 | - | When is the first release published, and does the repository stay public then? Auto-update and downloads fail while it is private, unless the files move to another public server (docs/RELEASE_PROCESS.md, "Private repository limits"). | publish after CD-001 and keep it public / host the files elsewhere / wait | to ask | - | - | -
 Q-005 | - | May an agent commit and push to its own branch and open a pull request for a task the owner gave, without asking each time (15.7)? | yes, but ask before a merge / ask each time | to ask | - | - | -
 Q-006 | - | Which of the other differences in section 7 of the addendum stay, and which follow the standard? | keep docs/adr/ and the stricter licence list, follow the standard in the rest / keep all / follow in all | to ask | - | - | -
-Q-007 | - | Is the approval of the whole design canvas enough for section 17.0, or does each screen need its own approval? | enough, with one brief per feature / one approval per screen | to ask | - | - | -
 Q-009 | - | Does main become a protected branch: changes only through pull requests with green checks, no force pushes (15.4)? | yes, without a required review while the owner works alone / later / no | to ask | - | - | -

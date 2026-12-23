@@ -1,532 +1,284 @@
-//! `CrossDeskCore`: the one object a mobile app creates. Composition root for mobile.
+//! `CrossDeskCore`: the one object a mobile app keeps while it runs. Composition root for mobile.
 
-use std::future::Future;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use cdrp_application::host::{HostDependencies, HostService};
-use cdrp_application::ports::{ClipboardPort, Listener};
-use cdrp_application::viewer::{
-    ConnectError, ConnectRequest, ViewerCredentials, ViewerDependencies, ViewerOutputs,
-    ViewerService,
-};
-use cdrp_discovery::{Advertisement, DiscoveryEvent, LanDiscovery};
-use cdrp_domain::password_policy::validate_access_password;
-use cdrp_domain::{DeviceName, PermissionSet, Platform, SessionId};
-use cdrp_security::{DeviceIdentity, PasswordVerifier};
-use cdrp_storage::{
-    AppPaths, AppSettings, FolderDownloadStore, JsonTrustStore, JsonlAuditLog, SavedHost,
-    SavedHostStore, SettingsStore, load_or_create_identity,
-};
-use cdrp_transport::{QuicDialer, QuicListener, resolve_address};
+use cdrp_app::{Answer, App, AppConfig, Change, HostPorts, NewPassword, Overview};
+use cdrp_application::ports::ClipboardPort;
+use cdrp_discovery::DiscoveryEvent;
+use cdrp_presentation::{Access, Note, Right, Rights, Theme};
+use cdrp_storage::{AppPaths, move_received_files};
+use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
 
+use crate::appearance::Appearance;
 use crate::callbacks::{
-    ClipboardBridge, ConsentHandler, ForeignClipboard, ForeignConsent, ForeignHostObserver,
-    ForeignInput, ForeignVideoFactory, FrameSourceFactory, HostListener, InputSink, ViewerBridge,
-    ViewerListener,
+    AppListener, ClipboardBridge, ForeignClipboard, ForeignHostScreen, ForeignInput,
+    ForeignListener, ForeignSessionScreen, FrameSourceFactory, HostScreen, InputSink,
+    SessionScreen,
 };
+use crate::ensure_platform_thread;
 use crate::error::FfiError;
-use crate::types::{
-    FfiAuditRecord, FfiAuthMethod, FfiDevice, FfiHostConfig, FfiHostSession, FfiNearbyDevice,
-    FfiPeer, FfiPermissions, FfiSavedHost, FfiTrustedDevice,
-};
-use crate::viewer::{RemoteSession, Viewing};
-
-const MAX_AUDIT_RECORDS: usize = 1000;
-
-#[uniffi::export(with_foreign)]
-pub trait DiscoveryListener: Send + Sync {
-    fn on_found(&self, device: FfiNearbyDevice);
-    fn on_lost(&self, instance: String);
-}
-
-struct Hosting {
-    service: HostService,
-    listener: Arc<QuicListener>,
-}
+use crate::shared_screen::SharedScreen;
+use crate::types::{Announcement, Found};
+use crate::viewer::{Connection, RemoteSession, Viewing};
 
 #[derive(uniffi::Object)]
 pub struct CrossDeskCore {
-    runtime: tokio::runtime::Runtime,
-    settings_store: SettingsStore,
-    settings: Mutex<AppSettings>,
-    identity: DeviceIdentity,
-    viewer: ViewerService,
-    clipboard: Option<Arc<dyn ClipboardPort>>,
-    downloads: Arc<FolderDownloadStore>,
-    saved_hosts: SavedHostStore,
-    trust: Arc<JsonTrustStore>,
-    audit: Arc<JsonlAuditLog>,
-    discovery: Option<LanDiscovery>,
-    hosting: Mutex<Option<Hosting>>,
+    // Dropped before the runtime, because its connections run there.
+    app: App,
     viewing: Viewing,
+    runtime: Runtime,
 }
 
 impl std::fmt::Debug for CrossDeskCore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CrossDeskCore").finish_non_exhaustive()
-    }
-}
-
-/// Blocking calls must come from a platform thread, not from a CrossDesk callback.
-fn ensure_platform_thread() -> Result<(), FfiError> {
-    if tokio::runtime::Handle::try_current().is_ok() {
-        return Err(FfiError::Invalid(
-            "Call this from a background thread, not from a CrossDesk callback.".to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
-impl CrossDeskCore {
-    /// Runs async core code from a platform thread.
-    fn block_on<F: Future>(&self, future: F) -> Result<F::Output, FfiError> {
-        ensure_platform_thread()?;
-        Ok(self.runtime.block_on(future))
-    }
-
-    fn settings(&self) -> AppSettings {
-        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
-    }
-
-    fn store_settings(&self, settings: AppSettings) -> Result<(), FfiError> {
-        self.settings_store
-            .save(&settings)
-            .map_err(FfiError::failed)?;
-        if let Some(hosting) = self.hosting.lock().ok().as_ref().and_then(|h| h.as_ref()) {
-            hosting.service.update_policy(settings.host_policy());
-        }
-        if let Ok(mut current) = self.settings.lock() {
-            *current = settings;
-        }
-        Ok(())
-    }
-
-    fn host_service(&self) -> Result<HostService, FfiError> {
-        self.hosting
-            .lock()
-            .ok()
-            .and_then(|h| h.as_ref().map(|h| h.service.clone()))
-            .ok_or_else(|| FfiError::Invalid("Sharing is not turned on.".to_owned()))
+        f.debug_struct("CrossDeskCore")
+            .field("app", &self.app)
+            .finish_non_exhaustive()
     }
 }
 
 #[uniffi::export]
 impl CrossDeskCore {
-    /// Opens (or creates) this device's identity and settings in `data_dir`.
-    #[uniffi::constructor]
+    /// Opens (or creates) everything this phone keeps in `data_dir`. If that fails, the message
+    /// is the one of `Appearance.cannotStart`, and the reason is in the log.
+    ///
+    /// Received files go into `data_dir` too, unless there is a `download_folder` where the
+    /// person finds them (iOS). Files that are already in `data_dir` move there.
+    #[uniffi::constructor(default(download_folder = None))]
     pub fn new(
         data_dir: String,
         device_name: String,
         clipboard: Option<Arc<dyn ClipboardBridge>>,
+        appearance: Arc<Appearance>,
+        listener: Arc<dyn AppListener>,
+        download_folder: Option<String>,
     ) -> Result<Arc<Self>, FfiError> {
+        let cannot_start = || FfiError::Failed(appearance.cannot_start());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
-            .map_err(FfiError::failed)?;
-        let paths = AppPaths::in_folder(&PathBuf::from(data_dir));
-        let settings_store = SettingsStore::new(paths.settings_file());
-        let mut settings = settings_store.load().map_err(FfiError::failed)?;
-        if let Ok(name) = DeviceName::new(&device_name) {
-            settings.device_name = name.as_str().to_owned();
-        }
-        let identity = load_or_create_identity(&paths.data_dir).map_err(FfiError::failed)?;
-        let downloads = Arc::new(FolderDownloadStore::new(paths.default_downloads.clone()));
-        let clipboard: Option<Arc<dyn ClipboardPort>> =
-            clipboard.map(|c| Arc::new(ForeignClipboard(c)) as Arc<dyn ClipboardPort>);
-        let dialer = runtime
-            .block_on(async { QuicDialer::new(&identity) })
-            .map_err(FfiError::failed)?;
-        let viewer = ViewerService::new(ViewerDependencies {
-            dialer: Arc::new(dialer),
-            device_name: DeviceName::sanitize_or_default(&settings.device_name),
-            clipboard: clipboard.clone(),
-            downloads: downloads.clone(),
-        });
-        let core = Self {
-            saved_hosts: SavedHostStore::open(paths.saved_hosts_file())
-                .map_err(FfiError::failed)?,
-            trust: Arc::new(
-                JsonTrustStore::open(paths.trusted_devices_file()).map_err(FfiError::failed)?,
-            ),
-            audit: Arc::new(JsonlAuditLog::new(paths.audit_log_file())),
-            discovery: LanDiscovery::new().ok(),
-            runtime,
-            settings_store,
-            settings: Mutex::new(settings),
-            identity,
-            viewer,
-            clipboard,
-            downloads,
-            hosting: Mutex::new(None),
+            .inspect_err(|error| tracing::warn!(%error, "no threads for the core"))
+            .map_err(|_| cannot_start())?;
+        let app = App::open(AppConfig {
+            paths: app_paths(&data_dir, download_folder),
+            presenter: appearance.presenter(),
+            clipboard: clipboard
+                .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
+            device_name: Some(device_name),
+            sign_in_service: None,
+            listener: Arc::new(ForeignListener {
+                listener,
+                core: runtime.handle().clone(),
+            }),
+            runtime: runtime.handle().clone(),
+        })
+        .map_err(|_| cannot_start())?;
+        Ok(Arc::new(Self {
+            app,
             viewing: Viewing::default(),
-        };
-        Ok(Arc::new(core))
+            runtime,
+        }))
     }
 
-    pub fn device(&self) -> FfiDevice {
-        let fingerprint = self.identity.fingerprint();
-        FfiDevice {
-            device_id: fingerprint.device_id().to_string(),
-            fingerprint: fingerprint.to_hex(),
-            name: self.settings().device_name,
-            platform: Platform::current().as_str().to_owned(),
-        }
+    /// Everything the pages show. `addresses` are the ones of this phone, the best one first,
+    /// as the system writes them; what is not an IP address is left out.
+    pub fn overview(&self, addresses: Vec<String>) -> Overview {
+        let addresses: Vec<IpAddr> = addresses
+            .iter()
+            .filter_map(|address| address.parse().ok())
+            .collect();
+        self.app.overview(&addresses)
     }
 
-    pub fn downloads_folder(&self) -> String {
-        self.downloads.folder().display().to_string()
+    // ------------------------------------------------------------ other devices
+
+    /// Looks for devices on the network until [`Self::stop_browsing`] was called as often as this
+    /// (Android). Then no device counts as near any more.
+    pub fn browse(&self) {
+        self.app.browse();
     }
 
-    // ---------- viewer ----------
-
-    pub fn saved_hosts(&self) -> Vec<FfiSavedHost> {
-        self.saved_hosts
-            .list()
-            .into_iter()
-            .map(|host| FfiSavedHost {
-                device_id: host.fingerprint.device_id().to_string(),
-                fingerprint: host.fingerprint.to_hex(),
-                name: host.name,
-                address: host.address,
-                platform: host.platform.as_str().to_owned(),
-                last_connected_unix: host.last_connected_unix,
-            })
-            .collect()
+    pub fn stop_browsing(&self) {
+        self.app.stop_browsing();
     }
 
-    pub fn forget_saved_host(&self, fingerprint: String) -> Result<(), FfiError> {
-        let fingerprint = fingerprint
-            .parse()
-            .map_err(|_| FfiError::Invalid("Unknown device.".to_owned()))?;
-        self.saved_hosts
-            .remove(&fingerprint)
-            .map_err(FfiError::failed)
+    /// The phone itself saw a device (iOS, which does not let apps look on their own).
+    pub fn found(&self, announcement: Announcement) {
+        self.app
+            .report_nearby(DiscoveryEvent::Found(announcement.into()));
     }
 
-    pub fn start_discovery(&self, listener: Arc<dyn DiscoveryListener>) -> Result<(), FfiError> {
-        let discovery = self
-            .discovery
-            .as_ref()
-            .ok_or_else(|| FfiError::Failed("Network discovery is not available.".to_owned()))?;
-        let own = self.identity.fingerprint();
-        discovery
-            .browse(move |event| match event {
-                DiscoveryEvent::Found(device) if device.fingerprint != Some(own) => {
-                    listener.on_found(FfiNearbyDevice {
-                        instance: device.instance,
-                        name: device.name,
-                        device_id: device.fingerprint.map(|f| f.device_id().to_string()),
-                        platform: device.platform.as_str().to_owned(),
-                        addresses: device.addresses.iter().map(ToString::to_string).collect(),
-                    });
-                }
-                DiscoveryEvent::Lost { instance } => listener.on_lost(instance),
-                DiscoveryEvent::Found(_) => {}
-            })
-            .map_err(FfiError::failed)
+    pub fn lost(&self, instance: String) {
+        self.app.report_nearby(DiscoveryEvent::Lost { instance });
     }
 
-    pub fn stop_discovery(&self) {
-        if let Some(discovery) = &self.discovery {
-            discovery.stop_browsing();
-        }
+    /// Finds the device for a typed ID, name or address.
+    pub fn find(&self, text: String) -> Result<Found, FfiError> {
+        Ok(self.app.find(&text)?.into())
     }
 
-    /// Connects to a host. Blocks until the session starts or fails; call it from a
-    /// background thread.
+    /// Takes the device out of the saved ones. While it is near, it is still listed.
+    pub fn forget(&self, device_id: String) -> Result<(), FfiError> {
+        Ok(self.app.forget(&device_id)?)
+    }
+
+    /// The device is no longer let in without asking. Ends its sessions.
+    pub fn make_ask(&self, device_id: String) -> Result<(), FfiError> {
+        Ok(self.app.make_ask(&device_id)?)
+    }
+
+    // ------------------------------------------------------------ this phone at another device
+
+    /// What to show while [`Self::connect`] is running.
+    pub fn connecting_note(&self, target: String) -> Note {
+        self.app.connecting_note(&target)
+    }
+
+    /// Connects to a device: `target` is the ID of a listed one, or an address. Without a
+    /// password, the person there is asked. Blocks until the session starts or fails; call it
+    /// from a background thread.
     ///
     /// One connection at a time: this first ends the connection being made and the session
     /// being shown. A connection that is replaced, or stopped with [`Self::disconnect`], ends
-    /// with [`FfiError::Cancelled`] and reports nothing more to its listener.
+    /// as `Cancelled` and tells its screen nothing more.
     pub fn connect(
         &self,
-        address: String,
-        method: FfiAuthMethod,
+        target: String,
         password: Option<String>,
-        remember: bool,
-        listener: Arc<dyn ViewerListener>,
-    ) -> Result<Arc<RemoteSession>, FfiError> {
-        let credentials = match method {
-            FfiAuthMethod::Attended => ViewerCredentials::Attended,
-            FfiAuthMethod::TrustedDevice => ViewerCredentials::TrustedDevice,
-            FfiAuthMethod::Password => ViewerCredentials::Password(Zeroizing::new(
-                password
-                    .filter(|p| !p.is_empty())
-                    .ok_or_else(|| FfiError::Invalid("Enter the password.".to_owned()))?,
-            )),
-        };
+        screen: Arc<dyn SessionScreen>,
+    ) -> Result<Connection, FfiError> {
+        let password = password
+            .map(Zeroizing::new)
+            .filter(|password| !password.is_empty());
         // Refuse before ending the session being shown.
         ensure_platform_thread()?;
         let attempt = self.viewing.begin();
-        let bridge = Arc::new(ViewerBridge::new(listener, attempt.clone()));
-        let outputs = ViewerOutputs {
-            events: bridge.clone(),
-            video: bridge,
-        };
-        let port = self.settings().port;
-        let session = self.block_on(async {
-            let address = resolve_address(&address, port)
-                .await
-                .map_err(FfiError::failed)?;
-            let expected_host = self
-                .saved_hosts
-                .list()
-                .into_iter()
-                .find(|host| host.address == address.to_string())
-                .map(|host| host.fingerprint);
-            let request = ConnectRequest {
-                address,
-                expected_host,
-                credentials,
-                requested_permissions: PermissionSet::all(),
-            };
-            let session = self
-                .viewer
-                .connect(request, outputs, &attempt)
-                .await
-                .map_err(|error| match error {
-                    ConnectError::Cancelled => FfiError::Cancelled,
-                    other => FfiError::failed(other),
-                })?;
-            Ok::<_, FfiError>((session, address))
-        })??;
-        let (session, address) = session;
-        if remember {
-            let host = session.host();
-            let saved = SavedHost {
-                name: host.name.as_str().to_owned(),
-                address: address.to_string(),
-                fingerprint: host.fingerprint,
-                platform: host.platform,
-                last_connected_unix: now(),
-            };
-            if let Err(error) = self.saved_hosts.upsert(saved) {
-                tracing::warn!(%error, "could not save host");
-            }
-        }
-        let session = Arc::new(RemoteSession::new(session, self.runtime.handle().clone()));
-        self.viewing.keep(&attempt, session)
+        let screen = Arc::new(ForeignSessionScreen(screen));
+        let connecting = self.app.connect(&target, password, screen, &attempt);
+        let result = self
+            .runtime
+            .block_on(connecting)
+            .map(|connected| RemoteSession::new(connected, self.runtime.handle().clone()));
+        Ok(self.viewing.finish(&attempt, result))
     }
 
-    /// Ends the connection being made, or the session being shown. The host closes any
-    /// question it still shows ("Allow?", "Share screen?"), and the listener hears nothing more.
+    /// Ends the connection being made, or the session being shown. The other device closes any
+    /// question it still shows ("Allow?", "Share screen?"), and the screen hears nothing more.
     pub fn disconnect(&self) {
         self.viewing.stop();
     }
 
-    // ---------- host (Android) ----------
+    // ------------------------------------------------------------ settings
 
-    pub fn start_hosting(
+    pub fn share_clipboard(&self, on: bool) -> Result<(), FfiError> {
+        Ok(self.app.change(Change::ShareClipboard(on))?)
+    }
+
+    pub fn share_files(&self, on: bool) -> Result<(), FfiError> {
+        Ok(self.app.change(Change::ShareFiles(on))?)
+    }
+
+    /// `text` is the port as it was typed.
+    pub fn use_port(&self, text: String) -> Result<(), FfiError> {
+        Ok(self.app.change(Change::Port(text))?)
+    }
+
+    pub fn use_theme(&self, theme: Theme) -> Result<(), FfiError> {
+        Ok(self.app.change(Change::Theme(theme))?)
+    }
+
+    // ------------------------------------------------------------ others at this phone (Android)
+
+    /// Hands in what is needed to share this screen. Nobody can connect before
+    /// [`Self::set_access`]. This ends what was shared before.
+    pub fn share_with(
         &self,
-        config: FfiHostConfig,
         video: Arc<dyn FrameSourceFactory>,
         input: Arc<dyn InputSink>,
-        consent: Arc<dyn ConsentHandler>,
-        listener: Arc<dyn HostListener>,
-    ) -> Result<(), FfiError> {
-        let mut settings = self.settings();
-        settings.port = config.port;
-        settings.allow_attended = config.allow_attended;
-        settings.clipboard_enabled = config.clipboard_enabled;
-        settings.file_transfer_enabled = config.file_transfer_enabled;
-        settings.hosting_enabled = true;
-        self.store_settings(settings.clone())?;
-
-        let mut hosting = self.hosting.lock().map_err(FfiError::failed)?;
-        if hosting.is_some() {
-            return Ok(());
-        }
-        let service = HostService::new(
-            HostDependencies {
-                video: Arc::new(ForeignVideoFactory(video)),
-                input: Arc::new(ForeignInput(input)),
-                clipboard: self.clipboard.clone(),
-                consent: Arc::new(ForeignConsent(consent)),
-                trust: self.trust.clone(),
-                downloads: self.downloads.clone(),
-                audit: self.audit.clone(),
-                observer: Arc::new(ForeignHostObserver(listener)),
-            },
-            settings.host_policy(),
-        );
-        let listener = self
-            .block_on(async { QuicListener::bind(&self.identity, settings.port) })?
-            .map_err(FfiError::failed)?;
-        let listener = Arc::new(listener);
-        let serving = service.clone();
-        let serve_listener: Arc<dyn Listener> = listener.clone();
-        self.runtime
-            .spawn(async move { serving.serve(serve_listener).await });
-        if let Some(discovery) = &self.discovery {
-            let advertisement = Advertisement {
-                fingerprint: self.identity.fingerprint(),
-                name: DeviceName::sanitize_or_default(&settings.device_name),
-                platform: Platform::current(),
-                port: settings.port,
-            };
-            if let Err(error) = discovery.advertise(&advertisement) {
-                tracing::warn!(%error, "could not announce on the LAN");
-            }
-        }
-        *hosting = Some(Hosting { service, listener });
-        Ok(())
+        screen: Arc<dyn HostScreen>,
+    ) {
+        self.app.share_with(HostPorts {
+            video: Arc::new(SharedScreen::new(video)),
+            input: Arc::new(ForeignInput(input)),
+            screen: Arc::new(ForeignHostScreen(screen)),
+        });
     }
 
-    pub fn stop_hosting(&self) {
-        let stopped = self.hosting.lock().ok().and_then(|mut h| h.take());
-        if let Some(hosting) = stopped {
-            hosting.service.end_all_sessions();
-            hosting.listener.shutdown();
-        }
-        if let Some(discovery) = &self.discovery {
-            discovery.stop_advertising();
-        }
-    }
-
-    pub fn is_hosting(&self) -> bool {
-        self.hosting.lock().map(|h| h.is_some()).unwrap_or(false)
-    }
-
-    pub fn host_sessions(&self) -> Vec<FfiHostSession> {
-        let Ok(service) = self.host_service() else {
-            return Vec::new();
-        };
-        service
-            .sessions()
-            .iter()
-            .map(|info| FfiHostSession {
-                session_id: info.session_id.to_string(),
-                viewer: FfiPeer::from(&info.viewer),
-                permissions: info.permissions.into(),
-                address: info.address.clone(),
-            })
-            .collect()
-    }
-
-    pub fn end_host_session(&self, session_id: String) -> Result<(), FfiError> {
-        let id = uuid::Uuid::parse_str(&session_id)
-            .map(SessionId::from_uuid)
-            .map_err(|_| FfiError::Invalid("Unknown session.".to_owned()))?;
-        self.host_service()?.end_session(&id);
-        Ok(())
-    }
-
-    pub fn end_all_host_sessions(&self) {
-        if let Ok(service) = self.host_service() {
-            service.end_all_sessions();
-        }
-    }
-
-    pub fn set_host_session_permissions(
+    /// Chooses who can connect. With a new password, `rights` are what people who have it may
+    /// do; without one they are not used. Slow with a password, on purpose: call it from a
+    /// background thread.
+    pub fn set_access(
         &self,
-        session_id: String,
-        permissions: FfiPermissions,
+        access: Access,
+        password: Option<String>,
+        rights: Rights,
     ) -> Result<(), FfiError> {
-        let id = uuid::Uuid::parse_str(&session_id)
-            .map(SessionId::from_uuid)
-            .map_err(|_| FfiError::Invalid("Unknown session.".to_owned()))?;
-        self.host_service()?
-            .set_session_permissions(&id, permissions.into());
-        Ok(())
+        let password = password.map(|password| NewPassword {
+            password: Zeroizing::new(password),
+            rights,
+        });
+        ensure_platform_thread()?;
+        Ok(self.app.set_access(access, password)?)
     }
 
-    pub fn has_unattended_password(&self) -> bool {
-        self.settings().unattended_password.is_some()
+    /// Nobody can connect any more, until [`Self::share_with`]. The settings stay as they are.
+    pub fn stop_sharing(&self) {
+        self.app.stop_sharing();
     }
 
-    /// Hashes and stores the unattended password. Slow on purpose (Argon2id).
-    pub fn set_unattended_password(&self, password: String) -> Result<(), FfiError> {
-        let password = Zeroizing::new(password);
-        validate_access_password(&password).map_err(|e| FfiError::Invalid(e.to_string()))?;
-        let verifier = PasswordVerifier::create(&password).map_err(FfiError::failed)?;
-        let mut settings = self.settings();
-        settings.unattended_password = Some(verifier);
-        self.store_settings(settings)
+    pub fn is_reachable(&self) -> bool {
+        self.app.is_reachable()
     }
 
-    pub fn clear_unattended_password(&self) -> Result<(), FfiError> {
-        let mut settings = self.settings();
-        settings.unattended_password = None;
-        self.store_settings(settings)
+    /// Whether others can really tap and type here now: Android decides that in its Accessibility
+    /// settings. The rights of the people stay as they are, only what the pages and the lasting
+    /// notice say changes.
+    pub fn set_can_be_controlled(&self, can: bool) {
+        self.app.set_can_be_controlled(can);
     }
 
-    pub fn trusted_devices(&self) -> Vec<FfiTrustedDevice> {
-        use cdrp_application::ports::TrustStore;
-        self.trust
-            .list()
-            .iter()
-            .map(|trusted| FfiTrustedDevice {
-                device: FfiPeer::from(&trusted.device),
-                permissions: trusted.permissions.into(),
-                added_at_unix: trusted.added_at_unix,
-                last_seen_unix: trusted.last_seen_unix,
-            })
-            .collect()
+    /// Answers an `Ask`. Too late, nothing happens: the other device was already told.
+    pub fn answer(&self, ask_id: String, answer: Answer) {
+        self.app.answer(&ask_id, answer);
     }
 
-    /// The saved sharing choices; `start_hosting` should be called with these.
-    pub fn host_config(&self) -> FfiHostConfig {
-        let settings = self.settings();
-        FfiHostConfig {
-            port: settings.port,
-            allow_attended: settings.allow_attended,
-            clipboard_enabled: settings.clipboard_enabled,
-            file_transfer_enabled: settings.file_transfer_enabled,
-        }
+    pub fn end_person(&self, session_id: String) -> Result<(), FfiError> {
+        Ok(self.app.end_person(&session_id)?)
     }
 
-    /// Saves sharing choices. Running sessions lose what is switched off at once;
-    /// a new port is used the next time sharing starts.
-    pub fn save_host_config(&self, config: FfiHostConfig) -> Result<(), FfiError> {
-        let mut settings = self.settings();
-        settings.port = config.port;
-        settings.allow_attended = config.allow_attended;
-        settings.clipboard_enabled = config.clipboard_enabled;
-        settings.file_transfer_enabled = config.file_transfer_enabled;
-        self.store_settings(settings)
+    pub fn end_everyone(&self) {
+        self.app.end_everyone();
     }
 
-    /// Newest first: who connected, failed sign-ins, trust changes.
-    pub fn audit_log(&self, limit: u32) -> Vec<FfiAuditRecord> {
-        let limit = usize::try_from(limit)
-            .unwrap_or(usize::MAX)
-            .min(MAX_AUDIT_RECORDS);
-        self.audit
-            .recent(limit)
-            .into_iter()
-            .map(|record| FfiAuditRecord {
-                unix_time: record.unix_time,
-                title: record.title().to_owned(),
-                device_id: record.device,
-                detail: record.detail,
-            })
-            .collect()
+    /// Turns one right of a connected person on or off, at once and only for this session. The
+    /// other rights stay as they are.
+    pub fn allow(&self, session_id: String, right: Right, on: bool) -> Result<(), FfiError> {
+        Ok(self.app.allow(&session_id, right, on)?)
     }
 
-    pub fn revoke_device(&self, fingerprint: String) -> Result<(), FfiError> {
-        use cdrp_application::ports::TrustStore;
-        let fingerprint = fingerprint
-            .parse()
-            .map_err(|_| FfiError::Invalid("Unknown device.".to_owned()))?;
-        match self.host_service() {
-            Ok(service) => service.revoke_device(&fingerprint).map(|_| ()),
-            Err(_) => self.trust.remove(&fingerprint).map(|_| ()),
-        }
-        .map_err(FfiError::failed)
+    /// Stops a file to or from a person who is connected to this phone. For a file of the
+    /// session this phone is shown, there is `RemoteSession.stopFile`.
+    pub fn stop_file(&self, file_id: String) {
+        self.app.stop_file(&file_id);
+    }
+
+    /// Takes the line of a file that is no longer on its way off the screen.
+    pub fn close_file(&self, file_id: String) {
+        self.app.close_file(&file_id);
     }
 }
 
-impl Drop for CrossDeskCore {
-    fn drop(&mut self) {
-        self.stop_hosting();
+fn app_paths(data_dir: &str, download_folder: Option<String>) -> AppPaths {
+    let paths = AppPaths::in_folder(Path::new(data_dir));
+    let Some(folder) = download_folder.map(PathBuf::from) else {
+        return paths;
+    };
+    move_received_files(&paths.default_downloads, &folder);
+    AppPaths {
+        default_downloads: folder,
+        ..paths
     }
 }

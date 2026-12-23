@@ -1,190 +1,59 @@
-//! Interfaces implemented in Kotlin or Swift, and the Rust adapters that turn them
-//! into application ports.
+//! Interfaces implemented in Kotlin or Swift, and the Rust adapters that turn them into what the
+//! core asks for. How frames travel is in `shared_screen`.
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
-use cdrp_application::CancellationToken;
-use cdrp_application::ports::{
-    ClipboardPort, ConsentDecision, ConsentPrompt, ConsentRequest, HostEvent, HostObserver,
-    InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
-    ViewerEvent, ViewerObserver,
-};
-use cdrp_domain::{EncodedFrame, InputEvent, MonitorInfo, VideoSettings};
+use cdrp_app::SessionNews;
+use cdrp_application::ports::{ClipboardPort, InputInjector, SystemError, VideoSink};
+use cdrp_domain::{EncodedFrame, InputEvent, MonitorInfo};
+use cdrp_presentation::{Ask, BrandFiles, FileRow, LocalClock, LocalTime, Notice, Person};
+use tokio::runtime::Handle;
 
-use crate::error::FfiError;
-use crate::types::{
-    FfiConsentDecision, FfiConsentRequest, FfiFrame, FfiHostEvent, FfiInputEvent, FfiMonitor,
-    FfiPeer, FfiTransfer, FfiViewerEvent,
-};
+use crate::error::PhoneError;
+use crate::types::{FfiFrame, FfiInputEvent, FfiMonitor};
 
-// ---------- viewer side ----------
+// ---------------------------------------------------------------- what the phone knows
 
+/// The brand folder inside the app.
 #[uniffi::export(with_foreign)]
-pub trait ViewerListener: Send + Sync {
-    /// H.264 Annex-B access unit to decode (MediaCodec / VideoToolbox).
-    fn on_frame(&self, frame: FfiFrame);
-    fn on_event(&self, event: FfiViewerEvent);
+pub trait PhoneFiles: Send + Sync {
+    /// The content of one file, or nothing if it is not there.
+    fn read(&self, file_name: String) -> Option<Vec<u8>>;
 }
 
-/// Passes one connection's frames and events to the app, until that connection is stopped
-/// or replaced: after that the app hears nothing more from it.
-pub(crate) struct ViewerBridge {
-    listener: Arc<dyn ViewerListener>,
-    attempt: CancellationToken,
-}
+pub(crate) struct ForeignFiles(pub Arc<dyn PhoneFiles>);
 
-impl ViewerBridge {
-    pub fn new(listener: Arc<dyn ViewerListener>, attempt: CancellationToken) -> Self {
-        Self { listener, attempt }
-    }
-
-    fn is_current(&self) -> bool {
-        !self.attempt.is_cancelled()
+impl BrandFiles for ForeignFiles {
+    fn read(&self, file_name: &str) -> Option<Vec<u8>> {
+        self.0.read(file_name.to_owned())
     }
 }
 
-impl VideoSink for ViewerBridge {
-    fn on_frame(&self, frame: EncodedFrame) {
-        if self.is_current() {
-            self.listener.on_frame(frame.into());
-        }
+/// The clock of the phone, in the time zone of its owner.
+#[uniffi::export(with_foreign)]
+pub trait PhoneClock: Send + Sync {
+    /// Seconds since 1970, in UTC.
+    fn now(&self) -> u64;
+    /// The same moment on the clock on the wall.
+    fn local(&self, unix_time: u64) -> LocalTime;
+}
+
+pub(crate) struct ForeignClock(pub Arc<dyn PhoneClock>);
+
+impl LocalClock for ForeignClock {
+    fn now(&self) -> u64 {
+        self.0.now()
     }
-}
 
-impl ViewerObserver for ViewerBridge {
-    fn on_viewer_event(&self, event: ViewerEvent) {
-        if !self.is_current() {
-            return;
-        }
-        let event = match event {
-            ViewerEvent::Connected { .. } => return,
-            ViewerEvent::AwaitingApproval { short_auth_code } => {
-                FfiViewerEvent::AwaitingApproval { short_auth_code }
-            }
-            ViewerEvent::PermissionsChanged { permissions } => FfiViewerEvent::PermissionsChanged {
-                permissions: permissions.into(),
-            },
-            ViewerEvent::ClipboardReceived => FfiViewerEvent::ClipboardReceived,
-            ViewerEvent::Disconnected { reason } => FfiViewerEvent::Disconnected {
-                reason: reason.describe().to_owned(),
-            },
-            ViewerEvent::Transfer(update) => FfiViewerEvent::Transfer {
-                transfer: FfiTransfer::from(&update),
-            },
-        };
-        self.listener.on_event(event);
+    fn local(&self, unix_time: u64) -> LocalTime {
+        self.0.local(unix_time)
     }
-}
-
-// ---------- host side (Android) ----------
-
-/// Screen frames already encoded by the platform (MediaProjection + MediaCodec).
-#[uniffi::export(with_foreign)]
-pub trait FrameSource: Send + Sync {
-    fn monitors(&self) -> Vec<FfiMonitor>;
-    fn start(&self, monitor_id: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), FfiError>;
-    /// Waits up to one frame interval. `None` means nothing new.
-    fn next_frame(&self) -> Option<FfiFrame>;
-    fn request_keyframe(&self);
-    fn update_settings(&self, max_fps: u32, bitrate_kbps: u32);
-    fn stop(&self);
-}
-
-#[uniffi::export(with_foreign)]
-pub trait FrameSourceFactory: Send + Sync {
-    fn create(&self) -> Result<Arc<dyn FrameSource>, FfiError>;
-}
-
-#[uniffi::export(with_foreign)]
-pub trait InputSink: Send + Sync {
-    fn inject(
-        &self,
-        event: FfiInputEvent,
-        screen_width: u32,
-        screen_height: u32,
-    ) -> Result<(), FfiError>;
 }
 
 #[uniffi::export(with_foreign)]
 pub trait ClipboardBridge: Send + Sync {
     fn read_text(&self) -> Option<String>;
     fn write_text(&self, text: String);
-}
-
-#[uniffi::export(with_foreign)]
-pub trait ConsentHandler: Send + Sync {
-    /// Blocks until the person at the phone answers (Rust calls it off the async threads).
-    fn ask(&self, request: FfiConsentRequest) -> FfiConsentDecision;
-    /// The request ended without an answer (the viewer left, or nobody answered in time):
-    /// close its prompt and let `ask` return.
-    fn dismiss(&self, request_id: String);
-}
-
-#[uniffi::export(with_foreign)]
-pub trait HostListener: Send + Sync {
-    fn on_event(&self, event: FfiHostEvent);
-}
-
-fn media(error: FfiError) -> MediaError {
-    MediaError::CaptureUnavailable(error.to_string())
-}
-
-struct ForeignVideoSource(Arc<dyn FrameSource>);
-
-impl VideoSource for ForeignVideoSource {
-    fn monitors(&self) -> Result<Vec<MonitorInfo>, MediaError> {
-        Ok(self
-            .0
-            .monitors()
-            .into_iter()
-            .map(MonitorInfo::from)
-            .collect())
-    }
-
-    fn start(&mut self, monitor_id: u32, settings: VideoSettings) -> Result<(), MediaError> {
-        self.0
-            .start(monitor_id, settings.max_fps(), settings.bitrate_kbps())
-            .map_err(media)
-    }
-
-    fn next_frame(&mut self) -> Result<Option<EncodedFrame>, MediaError> {
-        Ok(self.0.next_frame().map(EncodedFrame::from))
-    }
-
-    fn request_keyframe(&mut self) {
-        self.0.request_keyframe();
-    }
-
-    fn update_settings(&mut self, settings: VideoSettings) -> Result<(), MediaError> {
-        self.0
-            .update_settings(settings.max_fps(), settings.bitrate_kbps());
-        Ok(())
-    }
-
-    fn stop(&mut self) {
-        self.0.stop();
-    }
-}
-
-pub(crate) struct ForeignVideoFactory(pub Arc<dyn FrameSourceFactory>);
-
-impl VideoSourceFactory for ForeignVideoFactory {
-    /// Android opens capture at once (it asked for permission when sharing was turned on).
-    fn create(&self, _cancel: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError> {
-        let source = self.0.create().map_err(media)?;
-        Ok(Box::new(ForeignVideoSource(source)))
-    }
-}
-
-pub(crate) struct ForeignInput(pub Arc<dyn InputSink>);
-
-impl InputInjector for ForeignInput {
-    fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
-        self.0
-            .inject(FfiInputEvent::from(event), monitor.width, monitor.height)
-            .map_err(|error| SystemError::Other(error.to_string()))
-    }
 }
 
 pub(crate) struct ForeignClipboard(pub Arc<dyn ClipboardBridge>);
@@ -200,67 +69,129 @@ impl ClipboardPort for ForeignClipboard {
     }
 }
 
-pub(crate) struct ForeignConsent(pub Arc<dyn ConsentHandler>);
+// ---------------------------------------------------------------- what the app is told
 
-#[async_trait]
-impl ConsentPrompt for ForeignConsent {
-    async fn ask(&self, request: ConsentRequest) -> ConsentDecision {
-        let handler = Arc::clone(&self.0);
-        let request = FfiConsentRequest {
-            id: request.id,
-            viewer: FfiPeer::from(&request.viewer),
-            address: request.address.ip().to_string(),
-            requested: request.requested.into(),
-            short_auth_code: request.short_auth_code,
-        };
-        let answer = tokio::task::spawn_blocking(move || handler.ask(request)).await;
-        match answer {
-            Ok(decision) if decision.allow => ConsentDecision::Accept {
-                permissions: decision.permissions.into(),
-                trust_device: decision.trust_device,
-            },
-            _ => ConsentDecision::Deny,
-        }
+/// Hears that something is new. Every call can come from any thread, also from the one that
+/// just called the core. Inside, the core refuses calls that take long, such as `connect`.
+#[uniffi::export(with_foreign)]
+pub trait AppListener: Send + Sync {
+    /// The `Overview` on the screen is out of date.
+    fn changed(&self);
+    /// A file moved on. This happens often, so it does not count as a change of the overview.
+    fn file(&self, row: FileRow);
+}
+
+pub(crate) struct ForeignListener {
+    pub listener: Arc<dyn AppListener>,
+    /// Whichever thread calls, inside it counts as one of the core: see
+    /// [`crate::ensure_platform_thread`].
+    pub core: Handle,
+}
+
+impl cdrp_app::AppListener for ForeignListener {
+    fn changed(&self) {
+        let _inside = self.core.enter();
+        self.listener.changed();
     }
 
-    fn dismiss(&self, id: &str) {
-        self.0.dismiss(id.to_owned());
+    fn file(&self, row: &FileRow) {
+        let _inside = self.core.enter();
+        self.listener.file(row.clone());
     }
 }
 
-pub(crate) struct ForeignHostObserver(pub Arc<dyn HostListener>);
+/// Shows one session: its picture and its news.
+#[uniffi::export(with_foreign)]
+pub trait SessionScreen: Send + Sync {
+    /// H.264 Annex-B access unit to decode (MediaCodec / VideoToolbox).
+    fn on_frame(&self, frame: FfiFrame);
+    fn on_news(&self, news: SessionNews);
+}
 
-impl HostObserver for ForeignHostObserver {
-    fn on_host_event(&self, event: HostEvent) {
-        let event = match event {
-            HostEvent::SessionStarted {
-                session_id,
-                viewer,
-                permissions,
-                ..
-            } => FfiHostEvent::SessionStarted {
-                session_id: session_id.to_string(),
-                viewer: FfiPeer::from(&viewer),
-                permissions: permissions.into(),
-            },
-            HostEvent::SessionEnded { session_id, reason } => FfiHostEvent::SessionEnded {
-                session_id: session_id.to_string(),
-                reason: reason.describe().to_owned(),
-            },
-            HostEvent::PermissionsChanged {
-                session_id,
-                permissions,
-            } => FfiHostEvent::PermissionsChanged {
-                session_id: session_id.to_string(),
-                permissions: permissions.into(),
-            },
-            HostEvent::AuthenticationFailed { address } => FfiHostEvent::AuthenticationFailed {
-                address: address.ip().to_string(),
-            },
-            HostEvent::Transfer(update) => FfiHostEvent::Transfer {
-                transfer: FfiTransfer::from(&update),
-            },
-        };
-        self.0.on_event(event);
+pub(crate) struct ForeignSessionScreen(pub Arc<dyn SessionScreen>);
+
+impl VideoSink for ForeignSessionScreen {
+    fn on_frame(&self, frame: EncodedFrame) {
+        self.0.on_frame(frame.into());
+    }
+}
+
+impl cdrp_app::SessionScreen for ForeignSessionScreen {
+    fn on_news(&self, news: SessionNews) {
+        self.0.on_news(news);
+    }
+}
+
+/// What the app does when others connect, beside showing the new overview.
+#[uniffi::export(with_foreign)]
+pub trait HostScreen: Send + Sync {
+    /// Someone waits for `CrossDeskCore.answer`. The question is in the overview until then.
+    fn someone_asks(&self, ask: Ask, notice: Notice);
+    fn connected(&self, person: Person, notice: Notice);
+}
+
+pub(crate) struct ForeignHostScreen(pub Arc<dyn HostScreen>);
+
+impl cdrp_app::HostScreen for ForeignHostScreen {
+    fn someone_asks(&self, ask: &Ask, notice: &Notice) {
+        self.0.someone_asks(ask.clone(), notice.clone());
+    }
+
+    fn connected(&self, person: &Person, notice: &Notice) {
+        self.0.connected(person.clone(), notice.clone());
+    }
+}
+
+// ---------------------------------------------------------------- sharing this screen (Android)
+
+/// Screen frames already encoded by the platform (MediaProjection + MediaCodec).
+///
+/// However many people watch, one source is used, and its calls come one after the other. They
+/// come from a thread of the core, for a moment also after `CrossDeskCore.stopSharing`. Only
+/// `start` may throw: an exception anywhere else stops the app.
+#[uniffi::export(with_foreign)]
+pub trait FrameSource: Send + Sync {
+    fn monitors(&self) -> Vec<FfiMonitor>;
+    fn start(&self, monitor_id: u32, max_fps: u32, bitrate_kbps: u32) -> Result<(), PhoneError>;
+    /// Waits up to one frame interval. `None` means nothing new.
+    fn next_frame(&self) -> Option<FfiFrame>;
+    fn request_keyframe(&self);
+    fn update_settings(&self, max_fps: u32, bitrate_kbps: u32);
+    fn stop(&self);
+}
+
+#[uniffi::export(with_foreign)]
+pub trait FrameSourceFactory: Send + Sync {
+    /// Called for the first person who watches. The source before it has stopped by then.
+    fn create(&self) -> Result<Arc<dyn FrameSource>, PhoneError>;
+}
+
+#[uniffi::export(with_foreign)]
+pub trait InputSink: Send + Sync {
+    fn inject(
+        &self,
+        event: FfiInputEvent,
+        screen_width: u32,
+        screen_height: u32,
+    ) -> Result<(), PhoneError>;
+
+    /// The person lost control while a button or key was down. `release` is the event that lets
+    /// go of it. A touch that is only carried out once it is over must be forgotten.
+    fn let_go(&self, release: FfiInputEvent) -> Result<(), PhoneError>;
+}
+
+pub(crate) struct ForeignInput(pub Arc<dyn InputSink>);
+
+impl InputInjector for ForeignInput {
+    fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
+        self.0
+            .inject(FfiInputEvent::from(event), monitor.width, monitor.height)
+            .map_err(|error| SystemError::Other(error.to_string()))
+    }
+
+    fn let_go(&self, release: &InputEvent, _: &MonitorInfo) -> Result<(), SystemError> {
+        self.0
+            .let_go(FfiInputEvent::from(release))
+            .map_err(|error| SystemError::Other(error.to_string()))
     }
 }

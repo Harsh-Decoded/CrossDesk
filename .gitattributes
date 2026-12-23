@@ -1,0 +1,3 @@
+# Every system checks out the same files. Without this, Git for Windows changes the line ends.
+* text=auto eol=lf
+*.bat -text

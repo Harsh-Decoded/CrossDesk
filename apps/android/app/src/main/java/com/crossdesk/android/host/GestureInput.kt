@@ -2,80 +2,112 @@ package com.crossdesk.android.host
 
 import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
-import uniffi.crossdesk_ffi.FfiException
 import uniffi.crossdesk_ffi.FfiInputEvent
 import uniffi.crossdesk_ffi.FfiMouseButton
 import uniffi.crossdesk_ffi.InputSink
+import uniffi.crossdesk_ffi.PhoneException
 
 /**
  * Turns remote mouse and keyboard events into touch gestures:
  * left button = touch, right button = long press, wheel = swipe.
  * Phone buttons (Back, Home, Recent apps...) arrive as key codes, see [PHONE_BUTTONS].
  */
-class GestureInput : InputSink {
+class GestureInput(
+    /** Nothing, while the accessibility service is off. */
+    private val phone: () -> PhoneHands? = { RemoteControlService.instance },
+    private val now: () -> Long = SystemClock::uptimeMillis,
+) : InputSink {
     private var pointer = 0.5f to 0.5f
-    private val stroke = mutableListOf<Pair<Float, Float>>()
-    private var pressedAt = 0L
 
+    /** Android does a touch only as a whole, so it is collected here until the button goes up. */
+    private val stroke = mutableListOf<ScreenPoint>()
+    private var pressedAt: Long? = null
+
+    /** Several people can be connected, and each has a thread of its own in the core. */
+    @Synchronized
     override fun inject(
         event: FfiInputEvent,
         screenWidth: UInt,
         screenHeight: UInt,
     ) {
-        val service =
-            RemoteControlService.instance
-                ?: throw FfiException.Failed("Remote control is off. Turn on CrossDesk in Accessibility settings.")
-        val (width, height) = service.screenSize()
+        val hands = phone() ?: throw PhoneException.Failed("The accessibility service is off.")
+        val screen = hands.screen()
 
-        fun pixel(point: Pair<Float, Float>) = point.first * width to point.second * height
+        fun touched() = screen.pointAt(pointer.first, pointer.second, screenWidth.toInt(), screenHeight.toInt())
+
+        fun isOnScreen() = screen.isAt(pointer.first, pointer.second, screenWidth.toInt(), screenHeight.toInt())
 
         when (event) {
             is FfiInputEvent.Pointer -> {
                 pointer = event.x to event.y
-                if (pressedAt != 0L) stroke += pixel(pointer)
+                if (pressedAt != null) stroke += touched()
             }
-            is FfiInputEvent.Button -> handleButton(service, event, ::pixel)
+            is FfiInputEvent.Button -> handleButton(hands, event, touched(), isOnScreen())
             is FfiInputEvent.Wheel -> {
-                val (x, y) = pixel(pointer)
-                val distance = event.dy * SCROLL_STEP_PX
-                service.stroke(listOf(x to y, x to (y - distance).coerceIn(0f, height.toFloat())), SCROLL_MS)
+                val start = touched()
+                val end = start.copy(y = (start.y - event.dy * SCROLL_STEP_PX).coerceIn(0f, screen.height - 1f))
+                // Android takes a swipe without a way for a tap.
+                if (isOnScreen() && end != start) hands.stroke(listOf(start, end), SCROLL_MS)
             }
-            is FfiInputEvent.Key -> if (event.pressed) handleKey(service, event.evdev.toInt())
-            is FfiInputEvent.Text -> service.editFocusedText { it + event.text }
+            is FfiInputEvent.Key -> if (event.pressed) handleKey(hands, event.evdev.toInt())
+            is FfiInputEvent.Text -> hands.editFocusedText { it + event.text }
         }
     }
 
+    /** Whoever was touching this phone may not do it any more, so the touch never happens. */
+    @Synchronized
+    override fun letGo(release: FfiInputEvent) {
+        if (release is FfiInputEvent.Button && release.button == FfiMouseButton.LEFT) forgetTouch()
+    }
+
+    private fun forgetTouch() {
+        stroke.clear()
+        pressedAt = null
+    }
+
     private fun handleButton(
-        service: RemoteControlService,
+        hands: PhoneHands,
         event: FfiInputEvent.Button,
-        pixel: (Pair<Float, Float>) -> Pair<Float, Float>,
+        at: ScreenPoint,
+        isOnScreen: Boolean,
     ) {
         when (event.button) {
             FfiMouseButton.LEFT ->
-                if (event.pressed) {
-                    pressedAt = SystemClock.uptimeMillis()
-                    stroke.clear()
-                    stroke += pixel(pointer)
-                } else if (pressedAt != 0L) {
-                    stroke += pixel(pointer)
-                    service.stroke(stroke.toList(), SystemClock.uptimeMillis() - pressedAt)
-                    pressedAt = 0L
+                when {
+                    !event.pressed -> finishTouch(hands, at)
+                    isOnScreen -> startTouch(at)
                 }
-            FfiMouseButton.RIGHT -> if (event.pressed) service.stroke(listOf(pixel(pointer)), LONG_PRESS_MS)
-            FfiMouseButton.BACK -> if (event.pressed) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            FfiMouseButton.RIGHT -> if (event.pressed && isOnScreen) hands.stroke(listOf(at), LONG_PRESS_MS)
+            FfiMouseButton.BACK -> if (event.pressed) hands.press(AccessibilityService.GLOBAL_ACTION_BACK)
             FfiMouseButton.MIDDLE, FfiMouseButton.FORWARD -> Unit
         }
     }
 
+    private fun startTouch(at: ScreenPoint) {
+        forgetTouch()
+        pressedAt = now()
+        stroke += at
+    }
+
+    private fun finishTouch(
+        hands: PhoneHands,
+        at: ScreenPoint,
+    ) {
+        val start = pressedAt ?: return
+        val points = stroke + at
+        forgetTouch()
+        hands.stroke(points, now() - start)
+    }
+
     private fun handleKey(
-        service: RemoteControlService,
+        hands: PhoneHands,
         evdev: Int,
     ) {
-        val globalAction = PHONE_BUTTONS[evdev]
+        val phoneButton = PHONE_BUTTONS[evdev]
         when {
-            globalAction != null -> service.performGlobalAction(globalAction)
-            evdev == EVDEV_BACKSPACE -> service.editFocusedText { it.dropLast(1) }
-            evdev == EVDEV_ENTER -> service.pressEnter()
+            phoneButton != null -> hands.press(phoneButton)
+            evdev == EVDEV_BACKSPACE -> hands.editFocusedText(::withoutLastCharacter)
+            evdev == EVDEV_ENTER -> hands.pressEnter()
         }
     }
 
@@ -100,3 +132,6 @@ class GestureInput : InputSink {
             )
     }
 }
+
+/** An emoji goes as a whole, although it is two Chars. */
+internal fun withoutLastCharacter(text: String) = if (text.isEmpty()) text else text.take(text.offsetByCodePoints(text.length, -1))

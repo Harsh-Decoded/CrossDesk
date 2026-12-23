@@ -68,8 +68,11 @@ impl DeviceId {
     const GROUPS: usize = 3;
 
     fn from_fingerprint(fingerprint: &DeviceFingerprint) -> Self {
-        let encoded = BASE32_NOPAD.encode(fingerprint.as_bytes());
-        let groups: Vec<String> = encoded
+        Self::from_letters(&BASE32_NOPAD.encode(fingerprint.as_bytes()))
+    }
+
+    fn from_letters(letters: &str) -> Self {
+        let groups: Vec<String> = letters
             .chars()
             .take(Self::GROUP_LEN * Self::GROUPS)
             .collect::<Vec<char>>()
@@ -77,6 +80,22 @@ impl DeviceId {
             .map(|chunk| chunk.iter().collect())
             .collect();
         Self(groups.join("-"))
+    }
+
+    /// Reads an ID that a person typed: "k7qm 2xad 4ftr" and "K7QM2XAD4FTR" are the same one.
+    /// `None` if the text cannot be an ID.
+    pub fn from_typed(text: &str) -> Option<Self> {
+        let groups: Vec<&str> = text
+            .split(|c: char| c == '-' || c.is_whitespace())
+            .filter(|group| !group.is_empty())
+            .collect();
+        let letters = groups.concat().to_ascii_uppercase();
+        let is_id = letters.len() == Self::GROUP_LEN * Self::GROUPS
+            && groups
+                .iter()
+                .all(|group| group.len() % Self::GROUP_LEN == 0)
+            && letters.chars().all(|c| matches!(c, 'A'..='Z' | '2'..='7'));
+        is_id.then(|| Self::from_letters(&letters))
     }
 
     pub fn as_str(&self) -> &str {
@@ -179,6 +198,24 @@ mod tests {
         let groups: Vec<&str> = id.as_str().split('-').collect();
         assert_eq!(groups.len(), 3);
         assert!(groups.iter().all(|group| group.len() == 4));
+    }
+
+    #[test]
+    fn a_typed_id_is_read_however_it_is_written() {
+        let id = DeviceId::from_typed("K7QM-2XAD-4FTR").unwrap();
+        assert_eq!(id.as_str(), "K7QM-2XAD-4FTR");
+        for same in ["k7qm 2xad 4ftr", " K7QM2XAD4FTR ", "k7qm2xad - 4ftr"] {
+            assert_eq!(DeviceId::from_typed(same).as_ref(), Some(&id), "{same}");
+        }
+        for other in [
+            "",
+            "K7QM-2XAD",
+            "K7QM-2XAD-4FT1",
+            "K7Q-M2XAD-4FTR",
+            "Front desk PC",
+        ] {
+            assert_eq!(DeviceId::from_typed(other), None, "{other}");
+        }
     }
 
     #[test]

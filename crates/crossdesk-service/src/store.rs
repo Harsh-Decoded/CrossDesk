@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use cdrp_domain::TrustedDevice;
-use cdrp_storage::{AppPaths, AppSettings, identity_from_bytes, write_private};
+use cdrp_storage::{AppPaths, AppSettings, data_folder, identity_from_bytes, write_private};
 
 const FOLDER: &str = "sign-in";
 
@@ -38,7 +38,7 @@ impl MachineStore {
 
     /// The store of the account this program runs as (SYSTEM for the service).
     pub fn for_this_machine() -> Option<Self> {
-        AppPaths::for_current_user().map(|paths| Self::in_folder(&paths.data_dir.join(FOLDER)))
+        data_folder().map(|folder| Self::in_folder(&folder.join(FOLDER)))
     }
 
     pub fn folder(&self) -> &Path {

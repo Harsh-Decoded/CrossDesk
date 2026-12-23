@@ -3,7 +3,7 @@
 mod connect;
 mod session;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use cdrp_domain::{CloseReason, DeviceName};
 
@@ -32,12 +32,28 @@ impl std::fmt::Debug for ViewerDependencies {
 #[derive(Debug, Clone)]
 pub struct ViewerService {
     deps: Arc<ViewerDependencies>,
+    /// The name that other devices see in the next connection.
+    device_name: Arc<RwLock<DeviceName>>,
 }
 
 impl ViewerService {
     pub fn new(deps: ViewerDependencies) -> Self {
         Self {
+            device_name: Arc::new(RwLock::new(deps.device_name.clone())),
             deps: Arc::new(deps),
+        }
+    }
+
+    pub fn rename(&self, name: DeviceName) {
+        if let Ok(mut current) = self.device_name.write() {
+            *current = name;
+        }
+    }
+
+    fn device_name(&self) -> DeviceName {
+        match self.device_name.read() {
+            Ok(name) => name.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
         }
     }
 
@@ -55,11 +71,12 @@ impl ViewerService {
             dialed = self.deps.dialer.dial(request.address) => dialed?,
             () = cancel.cancelled() => return Err(ConnectError::Cancelled),
         };
+        let device_name = self.device_name();
         let handshake = tokio::select! {
             result = connect::handshake(
                 &connection,
                 &request,
-                &self.deps.device_name,
+                &device_name,
                 outputs.events.as_ref(),
             ) => result,
             () = cancel.cancelled() => Err(ConnectError::Cancelled),
@@ -74,6 +91,7 @@ impl ViewerService {
             Ok(established) => established,
             Err(error) => {
                 connection.close(CloseReason::ViewerDisconnected);
+                self.deps.dialer.flush_closed().await;
                 return Err(error);
             }
         };

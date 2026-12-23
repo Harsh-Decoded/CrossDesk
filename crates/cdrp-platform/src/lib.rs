@@ -9,16 +9,24 @@ pub mod keymap;
 mod agent_protocol;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod clipboard;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod desktop_shell;
 #[cfg(any(target_os = "windows", test))]
 mod fallback_capture;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod latest_frame;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod system_clock;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
 pub use agent_protocol::SignInFiles;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub use desktop_shell::{Taskbar, open_web_page, show_in_folder, taskbar};
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub use system_clock::SystemClock;
 #[cfg(target_os = "windows")]
 pub use windows::{
     SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, user_signed_in,

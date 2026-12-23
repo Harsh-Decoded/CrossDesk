@@ -29,14 +29,4 @@ final class ViewerLogicTests: XCTestCase {
         XCTAssertEqual(point.x, 0.5, accuracy: 0.001)
         XCTAssertEqual(point.y, 0, accuracy: 0.001)
     }
-
-    func testHidUsagesMapToEvdev() {
-        XCTAssertEqual(KeyMap.evdev(forHIDUsage: 0x04), 30) // A
-        XCTAssertEqual(KeyMap.evdev(forHIDUsage: 0x1E), 2) // 1
-        XCTAssertEqual(KeyMap.evdev(forHIDUsage: 0x27), 11) // 0
-        XCTAssertEqual(KeyMap.evdev(forHIDUsage: 0x3A), 59) // F1
-        XCTAssertEqual(KeyMap.evdev(forHIDUsage: 0x45), 88) // F12
-        XCTAssertEqual(KeyMap.evdev(forHIDUsage: 0xE0), 29) // Left Ctrl
-        XCTAssertNil(KeyMap.evdev(forHIDUsage: 0xFF))
-    }
 }

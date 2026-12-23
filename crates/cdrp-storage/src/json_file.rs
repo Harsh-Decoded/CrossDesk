@@ -2,7 +2,8 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use cdrp_application::ports::StorageError;
 use serde::Serialize;
@@ -27,6 +28,50 @@ pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, S
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StorageError> {
     let bytes = serde_json::to_vec_pretty(value).map_err(io_error)?;
     write_private(path, &bytes)
+}
+
+/// A list that lives in a JSON file.
+#[derive(Debug)]
+pub(crate) struct JsonList<T> {
+    path: PathBuf,
+    items: Mutex<Vec<T>>,
+}
+
+impl<T: Clone + Serialize + DeserializeOwned> JsonList<T> {
+    pub(crate) fn open(path: PathBuf) -> Result<Self, StorageError> {
+        let items = read_json(&path)?.unwrap_or_default();
+        Ok(Self {
+            path,
+            items: Mutex::new(items),
+        })
+    }
+
+    pub(crate) fn all(&self) -> Vec<T> {
+        self.items.lock().map(|i| i.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn find(&self, matches: impl Fn(&T) -> bool) -> Option<T> {
+        let items = self.items.lock().ok()?;
+        items.iter().find(|item| matches(item)).cloned()
+    }
+
+    /// Changes the list and the file. If the file cannot be written, the list stays as it was: what
+    /// this device shows and does must be the same after a restart, and a second try must really
+    /// try again.
+    pub(crate) fn update<R>(
+        &self,
+        change: impl FnOnce(&mut Vec<T>) -> R,
+    ) -> Result<R, StorageError> {
+        let mut items = self
+            .items
+            .lock()
+            .map_err(|_| io_error("the lock of this list is poisoned"))?;
+        let mut changed = items.clone();
+        let result = change(&mut changed);
+        write_json(&self.path, &changed)?;
+        *items = changed;
+        Ok(result)
+    }
 }
 
 /// Writes a file that only its owner may read, replacing it in one step.
@@ -82,6 +127,24 @@ mod tests {
         fs::write(&path, b"{not json").unwrap();
         let result: Result<Option<Vec<u32>>, _> = read_json(&path);
         assert!(matches!(result, Err(StorageError::Corrupt(_))));
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_written_does_not_happen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("list.json");
+        let list = JsonList::open(path.clone()).unwrap();
+        list.update(|items| items.push(1)).unwrap();
+
+        // A folder in place of the file: writing fails.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(list.update(|items| items.push(2)).is_err());
+        assert_eq!(list.all(), [1]);
+
+        fs::remove_dir(&path).unwrap();
+        list.update(|items| items.push(2)).unwrap();
+        assert_eq!(JsonList::<u32>::open(path).unwrap().all(), [1, 2]);
     }
 
     #[cfg(unix)]

@@ -5,19 +5,25 @@
 //!   phone connect <address> [password]            connects like the Connect button
 //!
 //! While connected it prints what the app would show, one line each: `awaiting <code>`,
-//! `live`, `picture`, `ended <reason>`, `failed <message>`, `cancelled`. It reads `cancel`
+//! `live`, `picture`, `ended <title>`, `failed <title>`, `cancelled`. It reads `cancel`
 //! (the Cancel and Disconnect buttons) from standard input, and stays open, like the app,
 //! until standard input closes.
 #![allow(clippy::print_stdout)]
 
 use std::error::Error;
 use std::io::BufRead;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use cdrp_app::SessionNews;
+use cdrp_presentation::{FileRow, LocalTime};
+use cdrp_security::PasswordVerifier;
+use cdrp_storage::{AppPaths, SettingsStore};
 use crossdesk_ffi::{
-    CrossDeskCore, FfiAuthMethod, FfiError, FfiFrame, FfiViewerEvent, ViewerListener,
+    AppListener, Appearance, Connection, CrossDeskCore, FfiFrame, PhoneClock, PhoneFiles,
+    SessionScreen,
 };
 
 /// Prints what the phone app would show.
@@ -26,33 +32,76 @@ struct Screen {
     saw_picture: AtomicBool,
 }
 
-impl ViewerListener for Screen {
+impl SessionScreen for Screen {
     fn on_frame(&self, _frame: FfiFrame) {
         if !self.saw_picture.swap(true, Ordering::SeqCst) {
             println!("picture");
         }
     }
 
-    fn on_event(&self, event: FfiViewerEvent) {
-        match event {
-            FfiViewerEvent::AwaitingApproval { short_auth_code } => {
-                println!("awaiting {short_auth_code}");
-            }
-            FfiViewerEvent::Disconnected { reason } => println!("ended {reason}"),
-            _ => {}
+    fn on_news(&self, news: SessionNews) {
+        match news {
+            SessionNews::Waiting(note) => println!("awaiting {}", note.code.unwrap_or_default()),
+            SessionNews::Ended(note) => println!("ended {}", note.title),
+            SessionNews::Rights(_) | SessionNews::ClipboardReceived => {}
         }
     }
 }
 
+/// The parts of a phone that these scenarios do not need.
+struct PlainPhone;
+
+impl PhoneFiles for PlainPhone {
+    fn read(&self, _file_name: String) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+impl PhoneClock for PlainPhone {
+    fn now(&self) -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|time| time.as_secs())
+            .unwrap_or(0)
+    }
+
+    /// No scenario looks at a time.
+    fn local(&self, _unix_time: u64) -> LocalTime {
+        LocalTime {
+            year: 2026,
+            month: 1,
+            day: 1,
+            hour: 0,
+            minute: 0,
+        }
+    }
+}
+
+impl AppListener for PlainPhone {
+    fn changed(&self) {}
+    fn file(&self, _row: FileRow) {}
+}
+
+/// Writes the settings a host finds when it starts.
 fn prepare_host(folder: &str, password: &str) -> Result<(), Box<dyn Error>> {
-    let host = CrossDeskCore::new(folder.to_owned(), "Host".to_owned(), None)?;
-    host.set_unattended_password(password.to_owned())?;
+    let store = SettingsStore::new(AppPaths::in_folder(Path::new(folder)).settings_file());
+    let mut settings = store.load()?;
+    settings.device_name = "Host".to_owned();
+    settings.unattended_password = Some(PasswordVerifier::create(password)?);
+    store.save(&settings)?;
     Ok(())
 }
 
 fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> {
     let folder = tempfile::tempdir()?;
-    let phone = CrossDeskCore::new(folder.path().display().to_string(), "Phone".into(), None)?;
+    let phone = CrossDeskCore::new(
+        folder.path().display().to_string(),
+        "Phone".to_owned(),
+        None,
+        Appearance::new(Arc::new(PlainPhone), Arc::new(PlainPhone)),
+        Arc::new(PlainPhone),
+        None,
+    )?;
     let buttons = Arc::clone(&phone);
     let input = std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -62,26 +111,16 @@ fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> 
         }
     });
 
-    let method = match password {
-        Some(_) => FfiAuthMethod::Password,
-        None => FfiAuthMethod::Attended,
-    };
     let screen = Arc::new(Screen::default());
-    match phone.connect(
-        address.to_owned(),
-        method,
-        password.map(str::to_owned),
-        false,
-        screen,
-    ) {
-        Ok(session) => {
+    match phone.connect(address.to_owned(), password.map(str::to_owned), screen)? {
+        Connection::Started { session } => {
             println!("live");
             while session.is_active() {
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
-        Err(FfiError::Cancelled) => println!("cancelled"),
-        Err(error) => println!("failed {error}"),
+        Connection::Refused { note } => println!("failed {}", note.title),
+        Connection::Cancelled => println!("cancelled"),
     }
     // The app stays open after Cancel. Quitting at once could stop the connection before
     // its goodbye reaches the host, and the host would only notice after the idle timeout.

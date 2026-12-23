@@ -34,6 +34,8 @@ enum CloseReason {
   CLOSE_REASON_TOO_MANY_ATTEMPTS = 10;
   // Older apps read unknown reasons as HOST_DISCONNECTED.
   CLOSE_REASON_SCREEN_UNAVAILABLE = 11;
+  // Too many people are connected or sign in, or someone else is asking at this moment.
+  CLOSE_REASON_BUSY = 12;
 }
 
 // ---------- Control stream (bidirectional, opened by the viewer) ----------
@@ -80,6 +82,16 @@ message HelloAck {
   Argon2Params password_params = 4;
   // True when the viewer's key is already enrolled on this host.
   bool viewer_trusted = 5;
+  // Missing: the host is older than 1.4.0 and does not tell.
+  WaysIn ways_in = 6;
+}
+
+// How a device that is not trusted can get in.
+message WaysIn {
+  // A password is set.
+  bool password = 1;
+  // Someone there is asked.
+  bool asking = 2;
 }
 
 message PakeMessage {

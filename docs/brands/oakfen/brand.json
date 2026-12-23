@@ -1,0 +1,9 @@
+{
+  "name": "Oakfen Health",
+  "logo": "logo.svg",
+  "color": "#0B6FB8",
+  "corners": 12,
+  "font": "Figtree",
+  "help": "IT help desk, ext. 4410",
+  "privacy": "oakfen.example/privacy"
+}

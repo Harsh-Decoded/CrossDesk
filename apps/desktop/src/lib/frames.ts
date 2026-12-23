@@ -1,4 +1,4 @@
-// Binary frame messages from the core (see src-tauri/src/bridge.rs `frame_message`).
+// Binary frame messages from the core (see src-tauri/src/session_view.rs).
 
 export const FRAME_HEADER_BYTES = 20;
 

@@ -2,16 +2,23 @@
 
 use std::time::Duration;
 
+use cdrp_domain::CloseReason;
+use cdrp_protocol::convert::close_reason_to_wire;
 use cdrp_protocol::pb::control_message::Body;
-use cdrp_protocol::{StreamKind, pb, read_message, write_message};
+use cdrp_protocol::{FrameError, StreamKind, pb, read_message, write_message};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
+use tokio::task::JoinHandle;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::error::SessionError;
 use crate::ports::{ByteReceiver, ByteSender};
 
+/// How long to wait for somebody who is told that it is over. It is over anyway.
+pub(crate) const GOODBYE_TIME: Duration = Duration::from_secs(1);
 const MAX_BYTES: usize = StreamKind::Control.max_message_bytes();
+/// As long as a connection may be silent before it counts as lost.
+const SEND_TIME: Duration = Duration::from_secs(30);
 
 pub(crate) struct ControlReader {
     recv: ByteReceiver,
@@ -58,13 +65,15 @@ impl ControlWriter {
         Self { send }
     }
 
+    /// Fails when the other side takes nothing for [`SEND_TIME`].
     pub(crate) async fn send(&mut self, body: Body) -> Result<(), SessionError> {
         let message = pb::ControlMessage { body: Some(body) };
-        write_message(&mut self.send, &message, MAX_BYTES).await?;
-        self.send
-            .flush()
-            .await
-            .map_err(cdrp_protocol::FrameError::Io)?;
+        let sending = async {
+            write_message(&mut self.send, &message, MAX_BYTES).await?;
+            self.send.flush().await.map_err(FrameError::Io)
+        };
+        let sent = tokio::time::timeout(SEND_TIME, sending).await;
+        sent.map_err(|_| SessionError::Timeout("room for a message"))??;
         Ok(())
     }
 
@@ -72,27 +81,69 @@ impl ControlWriter {
         // Best effort: the connection may already be gone.
         let _ = self.send.shutdown().await;
     }
+
+    /// Says why it is over, if the other side still listens. The close code of the connection says
+    /// it too, so nobody waits long for that.
+    pub(crate) async fn say_goodbye(mut self, reason: CloseReason) {
+        let goodbye = pb::Goodbye {
+            reason: close_reason_to_wire(reason).into(),
+        };
+        let saying = async {
+            let _ = self.send(Body::Goodbye(goodbye)).await;
+            self.finish().await;
+        };
+        let _ = tokio::time::timeout(GOODBYE_TIME, saying).await;
+    }
 }
 
-/// Sends queued control messages until cancelled or a `Goodbye` is written.
-pub(crate) async fn run_writer(
-    mut writer: ControlWriter,
-    mut outgoing: mpsc::Receiver<Body>,
-    cancel: CancellationToken,
-) {
-    loop {
-        let body = tokio::select! {
-            body = outgoing.recv() => body,
-            () = cancel.cancelled() => {
-                // Drain what is queued (e.g. Goodbye) before stopping.
-                outgoing.try_recv().ok()
-            }
-        };
-        let Some(body) = body else { break };
-        let is_goodbye = matches!(body, Body::Goodbye(_));
-        if writer.send(body).await.is_err() || is_goodbye {
-            break;
+/// Sends queued messages in a task of its own, so that a side that does not read holds up nothing
+/// else. The queue closes when the other side takes no messages any more. The task ends when this
+/// is dropped.
+pub(crate) struct WriterTask {
+    task: JoinHandle<Option<ControlWriter>>,
+    stop: DropGuard,
+}
+
+impl WriterTask {
+    pub(crate) fn start(writer: ControlWriter, outgoing: mpsc::Receiver<Body>) -> Self {
+        let stop = CancellationToken::new();
+        Self {
+            task: tokio::spawn(send_queued(writer, outgoing, stop.clone())),
+            stop: stop.drop_guard(),
         }
     }
-    writer.finish().await;
+
+    /// Ends the task with a goodbye. Messages that still wait are not sent any more.
+    ///
+    /// Returns whether the goodbye got out. It does not when the other side takes no messages.
+    pub(crate) async fn say_goodbye(self, reason: CloseReason) -> bool {
+        let Self { mut task, stop } = self;
+        drop(stop);
+        let saying = async {
+            let Ok(Some(writer)) = (&mut task).await else {
+                return false;
+            };
+            writer.say_goodbye(reason).await;
+            true
+        };
+        let said = tokio::time::timeout(GOODBYE_TIME, saying).await;
+        // It may still be in the middle of a message that nobody takes.
+        task.abort();
+        said.unwrap_or(false)
+    }
+}
+
+/// Returns the writer when it is stopped between two messages.
+async fn send_queued(
+    mut writer: ControlWriter,
+    mut outgoing: mpsc::Receiver<Body>,
+    stop: CancellationToken,
+) -> Option<ControlWriter> {
+    while let Some(Some(body)) = stop.run_until_cancelled(outgoing.recv()).await {
+        if let Err(error) = writer.send(body).await {
+            tracing::debug!(%error, "the other side takes no messages any more");
+            return None;
+        }
+    }
+    Some(writer)
 }

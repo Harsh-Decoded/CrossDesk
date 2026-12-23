@@ -9,6 +9,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bzip2::read::BzDecoder;
@@ -35,6 +36,8 @@ enum Source {
 #[derive(Debug, Clone)]
 pub struct CodecLibrary {
     source: Source,
+    /// Held during a download. All copies of this value share it.
+    downloading: Arc<Mutex<()>>,
 }
 
 impl CodecLibrary {
@@ -47,6 +50,7 @@ impl CodecLibrary {
                 installed: installed_folder.map(|folder| folder.join(file_name)),
                 own: own_folder.join(file_name),
             },
+            downloading: Arc::default(),
         }
     }
 
@@ -55,12 +59,25 @@ impl CodecLibrary {
     pub fn built_in() -> Self {
         Self {
             source: Source::BuiltIn,
+            downloading: Arc::default(),
         }
     }
 
     /// Downloads Cisco's library when it is missing or damaged. Blocks while downloading,
     /// so call it from a background thread.
     pub fn ensure_ready(&self) -> Result<(), MediaError> {
+        self.ensure_ready_with(download)
+    }
+
+    fn ensure_ready_with(
+        &self,
+        download: impl FnOnce(&Path) -> Result<(), MediaError>,
+    ) -> Result<(), MediaError> {
+        // Two downloads would write to the same file. Whoever waited here finds it ready.
+        let _one_at_a_time = self
+            .downloading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         match &self.source {
             Source::Cisco { own, .. } if self.api().is_err() => download(own),
             _ => Ok(()),
@@ -147,6 +164,20 @@ mod tests {
         let folder = std::env::temp_dir().join("crossdesk-codec-test-missing");
         let codec = CodecLibrary::cisco(&folder, Some(&folder.join("installed")));
         assert!(codec.api().is_err());
+    }
+
+    #[test]
+    fn copies_of_the_library_download_one_after_the_other() {
+        let folder = std::env::temp_dir().join("crossdesk-codec-test-missing");
+        let codec = CodecLibrary::cisco(&folder, None);
+        let copy = codec.clone();
+        codec
+            .ensure_ready_with(|_| {
+                assert!(copy.downloading.try_lock().is_err());
+                Ok(())
+            })
+            .unwrap();
+        assert!(copy.downloading.try_lock().is_ok());
     }
 
     #[test]

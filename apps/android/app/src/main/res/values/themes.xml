@@ -4,5 +4,5 @@
     <style name="Theme.CrossDesk" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
-    <color name="window_background">#EDF0F3</color>
+    <color name="window_background">#EBEFEF</color>
 </resources>
