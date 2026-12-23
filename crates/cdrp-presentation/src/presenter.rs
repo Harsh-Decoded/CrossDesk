@@ -12,7 +12,7 @@ use crate::brand::Brand;
 use crate::devices::{DeviceBook, DeviceList, address_text};
 use crate::look::Look;
 use crate::notes::{Note, NoteKind, NoteNames};
-use crate::notices::{Notice, TrayMenu};
+use crate::notices::{AndroidHints, Notice, TrayMenu};
 use crate::people::{People, Person};
 use crate::remote::{RemoteScreen, Rights};
 use crate::time::LocalClock;
@@ -196,6 +196,10 @@ impl Presenter {
 
     pub fn stopped_by_android_notice(&self) -> Notice {
         Notice::stopped_by_android(&self.brand)
+    }
+
+    pub fn android_hints(&self) -> AndroidHints {
+        AndroidHints::new(&self.brand)
     }
 }
 

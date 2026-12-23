@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use cdrp_domain::Platform;
-use cdrp_presentation::{Brand, FontFile, LogoShape, Look, Notice, People, Presenter, Words};
+use cdrp_presentation::{
+    AndroidHints, Brand, FontFile, LogoShape, Look, Notice, People, Presenter, Words,
+};
 use zeroize::Zeroizing;
 
 use crate::callbacks::{ForeignClock, ForeignFiles, PhoneClock, PhoneFiles};
@@ -77,5 +79,9 @@ impl Appearance {
 
     pub fn stopped_by_android_notice(&self) -> Notice {
         self.presenter.stopped_by_android_notice()
+    }
+
+    pub fn android_hints(&self) -> AndroidHints {
+        self.presenter.android_hints()
     }
 }

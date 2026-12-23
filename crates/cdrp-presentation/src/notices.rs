@@ -114,6 +114,40 @@ impl Notice {
     }
 }
 
+/// What an Android phone says beside "Who can connect", because Android has the last word there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AndroidHints {
+    /// Android asked whether the screen may be shared, and the answer was no.
+    pub refused: Notice,
+    /// As long as others cannot tap and type on this phone.
+    pub only_watching: Notice,
+    /// Below the password.
+    pub after_restart: String,
+}
+
+impl AndroidHints {
+    pub(crate) fn new(brand: &Brand) -> Self {
+        let company = &brand.name;
+        Self {
+            refused: Notice::new(
+                "Android did not allow it".to_owned(),
+                "Others can connect once you choose again and confirm Android’s question.",
+            ),
+            only_watching: Notice {
+                action: Some("Open Accessibility settings".to_owned()),
+                ..Notice::new(
+                    "Others can only watch".to_owned(),
+                    format!(
+                        "To let them tap and type, turn on {company} in Android’s Accessibility \
+                         settings."
+                    ),
+                )
+            },
+            after_restart: format!("After a restart, open {company} once. Android asks you again."),
+        }
+    }
+}
+
 /// The menu of the tray icon, in the order of its entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,6 +247,15 @@ mod tests {
             lasting(1, 2),
             is("3 connected", "1 controls, 2 watch", "End all")
         );
+    }
+
+    #[test]
+    fn an_android_phone_says_what_android_still_wants() {
+        let hints = AndroidHints::new(&brand());
+        assert_eq!(hints.refused.action, None);
+        assert!(hints.only_watching.text.contains("turn on Oakfen Health"));
+        assert!(hints.only_watching.action.is_some());
+        assert!(hints.after_restart.contains("open Oakfen Health once"));
     }
 
     #[test]

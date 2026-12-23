@@ -1,7 +1,7 @@
 //! People who connect to this device: who asks, who is there, and what they may do.
 
 use cdrp_app::Answer;
-use cdrp_presentation::{Ask, Notice, People, Person, Rights};
+use cdrp_presentation::{AndroidHints, Ask, Notice, People, Person, Rights};
 
 /// What a connected person may do. Seeing the screen is always part of it.
 #[uniffi::remote(Record)]
@@ -76,4 +76,15 @@ pub struct Notice {
     pub text: String,
     /// The button, if there is one.
     pub action: Option<String>,
+}
+
+/// What an Android phone says beside "Who can connect", because Android has the last word there.
+#[uniffi::remote(Record)]
+pub struct AndroidHints {
+    /// Android asked whether the screen may be shared, and the answer was no.
+    pub refused: Notice,
+    /// As long as others cannot tap and type on this phone.
+    pub only_watching: Notice,
+    /// Below the password.
+    pub after_restart: String,
 }

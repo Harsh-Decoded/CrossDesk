@@ -26,7 +26,7 @@ pub use devices::{Device, DeviceBook, DeviceList, NearbyDevice, SavedDevice, Tar
 pub use logo::{Logo, LogoError, LogoShape, LogoStep, Point};
 pub use look::{Corners, LogoPath, LogoPicture, Look};
 pub use notes::{Note, NoteKind};
-pub use notices::{EndEntry, Notice, TrayMenu};
+pub use notices::{AndroidHints, EndEntry, Notice, TrayMenu};
 pub use people::{People, Person};
 pub use presenter::{Ask, Presenter};
 pub use remote::{RemoteScreen, Rights, ScreenChoice};

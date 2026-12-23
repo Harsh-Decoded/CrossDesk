@@ -138,7 +138,13 @@ impl NoteKind {
                 )
             },
             Self::Waiting => Note {
-                code_hint: "They must see this same code on their screen".to_owned(),
+                code_hint: if here == "phone" {
+                    // One line on a narrow page.
+                    "They must see this same code"
+                } else {
+                    "They must see this same code on their screen"
+                }
+                .to_owned(),
                 password: some("Or type its password"),
                 close: "Cancel".to_owned(),
                 ..say(

@@ -377,6 +377,7 @@ fn the_brand_comes_from_the_phone() {
     let notice = oakfen.lasting_notice(Default::default());
     assert_eq!(notice.action.as_deref(), Some("Turn off"));
     assert!(oakfen.stopped_by_android_notice().text.contains("Oakfen"));
+    assert!(oakfen.android_hints().after_restart.contains("Oakfen"));
 
     // Without a logo there is nothing to draw, and a broken file never stops the app.
     assert!(appearance(r#"{"name": "A"}"#).logo_shapes().is_empty());
