@@ -1,13 +1,22 @@
 import CoreGraphics
+import Foundation
 
 /// Turns touch gestures into mouse actions on the remote computer, and keeps the zoom.
 /// Gesture recognizers live in the view; this type only decides what each gesture means.
 ///
 /// Both modes: two-finger tap = right click, two-finger drag = scroll, pinch = zoom,
 /// long press = right click, long press then move = drag with the left button held.
-final class RemoteInputController {
-    private(set) var mode: InputMode
-    private(set) var viewport = Viewport()
+@MainActor
+final class RemoteInputController: ObservableObject {
+    @Published private(set) var mode: InputMode
+    /// A part of the picture fills the view.
+    @Published private(set) var isZoomed = false
+    private(set) var viewport = Viewport() {
+        didSet {
+            let isZoomed = viewport.zoom > Viewport.minZoom
+            if self.isZoomed != isZoomed { self.isZoomed = isZoomed }
+        }
+    }
     /// Remote cursor in 0...1 remote coordinates.
     private(set) var cursor = CGPoint(x: 0.5, y: 0.5)
     var onChange: () -> Void = {}
@@ -18,6 +27,8 @@ final class RemoteInputController {
     private var scrollCarry: CGFloat = 0
     private static let scrollStep: CGFloat = 40
     private static let followMargin: CGFloat = 48
+    /// The zoom of the button "Zoom in" is at least this.
+    private static let leastZoomIn: CGFloat = 2
 
     init(mode: InputMode, send: @escaping (FfiInputEvent) -> Void) {
         self.mode = mode
@@ -34,8 +45,18 @@ final class RemoteInputController {
         onChange()
     }
 
-    func resetZoom() {
-        viewport = viewport.zoomed(by: Viewport.minZoom / viewport.zoom, around: .zero)
+    /// Shows the whole picture.
+    func fit() {
+        viewport = viewport.zoomed(to: Viewport.minZoom, around: .zero)
+        onChange()
+    }
+
+    /// Makes the picture fill the view, around the pointer or the middle.
+    func zoomIn() {
+        let view = viewport.viewSize
+        let middle = CGPoint(x: view.width / 2, y: view.height / 2)
+        let focus = mode == .mouse ? viewport.remoteToView(cursor) : middle
+        viewport = viewport.zoomed(to: max(Self.leastZoomIn, viewport.fillZoom), around: focus)
         onChange()
     }
 
@@ -93,6 +114,12 @@ final class RemoteInputController {
 
     func pinch(by factor: CGFloat, around focus: CGPoint, pan: CGPoint) {
         viewport = viewport.zoomed(by: factor, around: focus).panned(by: pan)
+        onChange()
+    }
+
+    /// Moves the zoomed picture, for someone who may only watch.
+    func pan(by delta: CGPoint) {
+        viewport = viewport.panned(by: delta)
         onChange()
     }
 

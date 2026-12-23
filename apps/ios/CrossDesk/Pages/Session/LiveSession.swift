@@ -1,0 +1,127 @@
+import Foundation
+
+/// A tool of a running session, in the order of the design.
+enum SessionTool {
+    case mode, keyboard, keys, zoom, more
+}
+
+/// A session that shows the screen of the other device: what its tools are set to, and what they do.
+@MainActor
+final class LiveSession: ObservableObject {
+    let remote: RemoteScreen
+    /// "418 902": the other device shows the same one.
+    let code: String
+    let input: RemoteInputController
+    let keys: SpecialKeys
+    let video: VideoRenderer
+    /// Never blocks: the core puts the event in a queue, so clicks stay in order.
+    let send: (FfiInputEvent) -> Void
+
+    @Published private(set) var rights: Rights
+    /// The size of the picture that arrives, once there is one.
+    @Published private(set) var pictureSize: CGSize?
+    @Published private(set) var files: [FileRow] = []
+    @Published private(set) var quality = Quality.balanced
+    @Published private(set) var screenId: UInt32?
+    @Published private(set) var sharesClipboard = true
+    /// The keyboard of the phone is open.
+    @Published var isTyping = false
+    @Published var showsKeys = false
+    @Published private(set) var showsMore = false
+
+    private let core: CrossDeskCore
+    private let session: RemoteSession
+
+    init(core: CrossDeskCore, session: RemoteSession, rights: Rights?, video: VideoRenderer) {
+        self.core = core
+        self.session = session
+        self.video = video
+        remote = session.remote()
+        code = session.code()
+        self.rights = rights ?? remote.rights
+        screenId = remote.screens.first?.id
+        send = { event in _ = try? session.sendInput(event: event) }
+        // On a phone the finger is a finger.
+        input = RemoteInputController(mode: remote.isPhone ? .touch : .saved, send: send)
+        keys = SpecialKeys(send: send)
+        video.start(
+            onSize: { [weak self] in self?.pictureSize = $0 },
+            onNeedKeyframe: { session.requestKeyframe() }
+        )
+        // A picture that came before this was ready may be lost.
+        session.requestKeyframe()
+    }
+
+    var canControl: Bool { rights.control }
+
+    var codeText: String { canControl ? "Code \(code)" : "Only watching, code \(code)" }
+
+    /// A phone has neither a pointer nor keys such as Ctrl.
+    var tools: [SessionTool] {
+        if !canControl { return [.zoom, .more] }
+        return remote.isPhone ? [.keyboard, .zoom, .more] : [.mode, .keyboard, .keys, .zoom, .more]
+    }
+
+    func change(_ rights: Rights) {
+        self.rights = rights
+        guard !rights.control else { return }
+        isTyping = false
+        showsKeys = false
+    }
+
+    func swapMode() {
+        InputMode.saved = input.mode == .mouse ? .touch : .mouse
+        input.setMode(.saved)
+    }
+
+    func openMore() {
+        isTyping = false
+        showsMore = true
+    }
+
+    func closeMore() {
+        showsMore = false
+    }
+
+    func press(_ action: KeyAction) {
+        try? session.pressKeys(codes: action.codes)
+    }
+
+    func pick(_ quality: Quality) {
+        self.quality = quality
+        session.setQuality(quality: quality)
+    }
+
+    func pickScreen(_ id: UInt32) {
+        screenId = id
+        session.selectScreen(id: id)
+    }
+
+    func shareClipboard(_ isShared: Bool) {
+        sharesClipboard = isShared
+        session.setClipboardSync(on: isShared)
+    }
+
+    /// The end comes as news, with how long the session was.
+    func disconnect() {
+        session.end()
+    }
+
+    /// A file that is on its way, or has just arrived.
+    func show(_ file: FileRow) {
+        if let index = files.firstIndex(where: { $0.id == file.id }) {
+            files[index] = file
+        } else {
+            files.append(file)
+        }
+    }
+
+    func stop(_ file: FileRow) {
+        session.stopFile(fileId: file.id)
+    }
+
+    func close(_ file: FileRow) {
+        files.removeAll { $0.id == file.id }
+        core.closeFile(fileId: file.id)
+    }
+}

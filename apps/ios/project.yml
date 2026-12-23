@@ -43,6 +43,15 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           if command -v swiftlint >/dev/null; then swiftlint --config "$PROJECT_DIR/.swiftlint.yml"; fi
+    postBuildScripts:
+      # A company puts brand.json, its logo and its fonts into apps/ios/Brand. Without that folder
+      # the app has the look of CrossDesk.
+      - name: Brand
+        basedOnDependencyAnalysis: false
+        script: |
+          DESTINATION="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Brand"
+          rm -rf "$DESTINATION"
+          if [ -d "$PROJECT_DIR/Brand" ]; then cp -R "$PROJECT_DIR/Brand" "$DESTINATION"; fi
   CrossDeskTests:
     type: bundle.unit-test
     platform: iOS

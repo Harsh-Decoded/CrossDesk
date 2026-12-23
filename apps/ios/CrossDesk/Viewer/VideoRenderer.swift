@@ -4,24 +4,37 @@ import CoreMedia
 /// Shows H.264 frames from the core on an AVSampleBufferDisplayLayer (hardware decoding).
 final class VideoRenderer: @unchecked Sendable {
     let layer = AVSampleBufferDisplayLayer()
-    var onNeedKeyframe: (() -> Void)?
 
     private let queue = DispatchQueue(label: "com.crossdesk.video")
+    // Used on `queue` only.
     private var format: CMVideoFormatDescription?
+    private var size: CGSize?
+    private var onSize: @MainActor (CGSize) -> Void = { _ in }
+    private var onNeedKeyframe: () -> Void = {}
 
     init() {
         layer.videoGravity = .resizeAspect
+    }
+
+    /// Pictures can come before the session page is ready to hear about them.
+    func start(onSize: @escaping @MainActor (CGSize) -> Void, onNeedKeyframe: @escaping () -> Void) {
+        queue.async {
+            self.onSize = onSize
+            self.onNeedKeyframe = onNeedKeyframe
+            if let size = self.size { DispatchQueue.main.async { onSize(size) } }
+        }
     }
 
     func render(_ frame: FfiFrame) {
         queue.async { [weak self] in self?.show(frame) }
     }
 
-    func reset() {
-        queue.async { [weak self] in
-            self?.format = nil
-            self?.layer.flushAndRemoveImage()
-        }
+    private func tellSize(_ frame: FfiFrame) {
+        let size = CGSize(width: Int(frame.width), height: Int(frame.height))
+        guard size != self.size else { return }
+        self.size = size
+        let onSize = onSize
+        DispatchQueue.main.async { onSize(size) }
     }
 
     private func show(_ frame: FfiFrame) {
@@ -30,9 +43,10 @@ final class VideoRenderer: @unchecked Sendable {
             format = newFormat
         }
         guard let format else {
-            onNeedKeyframe?()
+            onNeedKeyframe()
             return
         }
+        tellSize(frame)
         let pictureUnits = units.filter {
             let type = AnnexB.nalType($0)
             return type != AnnexB.sequenceParameterSet && type != AnnexB.pictureParameterSet
@@ -40,7 +54,7 @@ final class VideoRenderer: @unchecked Sendable {
         guard let sample = Self.sample(AnnexB.lengthPrefixed(pictureUnits), format: format) else { return }
         if layer.status == .failed {
             layer.flush()
-            onNeedKeyframe?()
+            onNeedKeyframe()
         }
         layer.enqueue(sample)
     }

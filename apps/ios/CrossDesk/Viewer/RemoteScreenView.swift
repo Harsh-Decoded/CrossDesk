@@ -1,33 +1,50 @@
 import AVFoundation
-import SwiftUI
 import UIKit
 
-/// Shows the remote screen and turns touches and keys into remote mouse and keyboard input.
-/// What each gesture means is decided by `RemoteInputController`.
+/// Shows the screen of the other device and turns touches and keys into mouse and keyboard input
+/// there. What each gesture means is decided by `RemoteInputController`.
 final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
-    var send: (FfiInputEvent) -> Void = { _ in }
-    var keys: SpecialKeys?
-    var canControl = false
+    var canControl = false {
+        didSet {
+            guard canControl != oldValue else { return }
+            // The end of a drag is not heard any more once this is taken away.
+            if !canControl { controller.dragEnd() }
+            redraw()
+        }
+    }
     var remoteSize = CGSize(width: 16, height: 9) {
         didSet { if remoteSize != oldValue { setNeedsLayout() } }
     }
-    let controller: RemoteInputController
 
+    var onTypingEnded: () -> Void = {}
+
+    private let controller: RemoteInputController
+    private let keys: SpecialKeys
+    private let send: (FfiInputEvent) -> Void
     private let videoLayer: AVSampleBufferDisplayLayer
-    private let cursorLayer = CAShapeLayer()
-    private var pinching = false
+    private let pointer: PointerLayer
+    /// Where the middle between two fingers was, while they zoom.
+    private var pinchPlace: CGPoint?
+    /// A phone has round corners as long as all of it is shown.
+    private let corners: CGFloat
 
-    init(videoLayer: AVSampleBufferDisplayLayer, controller: RemoteInputController) {
-        self.videoLayer = videoLayer
-        self.controller = controller
+    init(live: LiveSession) {
+        controller = live.input
+        keys = live.keys
+        send = live.send
+        videoLayer = live.video.layer
+        pointer = PointerLayer()
+        corners = live.remote.isPhone ? 16 : 0
         super.init(frame: .zero)
-        backgroundColor = .black
         clipsToBounds = true
+        videoLayer.masksToBounds = true
         layer.addSublayer(videoLayer)
-        setUpCursor()
+        layer.addSublayer(pointer)
         addGestures()
         isAccessibilityElement = true
-        accessibilityLabel = "Remote screen"
+        accessibilityLabel = "The screen of \(live.remote.name)"
+        // With VoiceOver, touches still go to the other device.
+        accessibilityTraits = .allowsDirectInteraction
         controller.onChange = { [weak self] in self?.redraw() }
     }
 
@@ -41,32 +58,15 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         controller.layout(view: bounds.size, remote: remoteSize)
     }
 
-    /// Places the zoomed picture and the cursor without animation.
+    /// Places the zoomed picture and the pointer without animation.
     private func redraw() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         videoLayer.frame = controller.viewport.shownPicture
-        let showCursor = canControl && controller.mode == .mouse
-        cursorLayer.isHidden = !showCursor
-        cursorLayer.position = controller.viewport.remoteToView(controller.cursor)
+        videoLayer.cornerRadius = controller.isZoomed ? 0 : corners
+        pointer.isHidden = !canControl || controller.mode != .mouse
+        pointer.position = controller.viewport.remoteToView(controller.cursor)
         CATransaction.commit()
-    }
-
-    private func setUpCursor() {
-        let arrow = UIBezierPath()
-        let points: [(CGFloat, CGFloat)] = [(0, 0), (0, 17), (4.5, 13), (7.5, 19.5), (10, 18.5), (7, 12), (12.5, 12)]
-        for (index, point) in points.enumerated() {
-            let location = CGPoint(x: point.0, y: point.1)
-            if index == 0 { arrow.move(to: location) } else { arrow.addLine(to: location) }
-        }
-        arrow.close()
-        cursorLayer.path = arrow.cgPath
-        cursorLayer.fillColor = UIColor.white.cgColor
-        cursorLayer.strokeColor = UIColor.black.cgColor
-        cursorLayer.lineWidth = 1.5
-        cursorLayer.anchorPoint = .zero
-        cursorLayer.bounds = CGRect(x: 0, y: 0, width: 13, height: 20)
-        layer.addSublayer(cursorLayer)
     }
 
     // MARK: Touch
@@ -121,7 +121,7 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     }
 
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
-        guard canControl else { return }
+        guard canControl else { return pan(gesture) }
         let point = gesture.location(in: self)
         switch gesture.state {
         case .began:
@@ -137,21 +137,42 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     }
 
     @objc private func scrolled(_ gesture: UIPanGestureRecognizer) {
-        guard canControl, !pinching else { return }
+        // While two fingers zoom, they also move the picture, but they do not scroll.
+        guard pinchPlace == nil else { return gesture.setTranslation(.zero, in: self) }
+        guard canControl else { return pan(gesture) }
         controller.scroll(by: gesture.translation(in: self).y)
         gesture.setTranslation(.zero, in: self)
     }
 
+    /// Someone who only watches moves the zoomed picture with the finger.
+    private func pan(_ gesture: UIPanGestureRecognizer) {
+        controller.pan(by: gesture.translation(in: self))
+        gesture.setTranslation(.zero, in: self)
+    }
+
     @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
-        pinching = gesture.state == .began || gesture.state == .changed
-        guard gesture.state == .changed else { return }
-        controller.pinch(by: gesture.scale, around: gesture.location(in: self), pan: .zero)
+        // With one finger left, the middle would jump to that finger.
+        let isZooming = (gesture.state == .began || gesture.state == .changed) && gesture.numberOfTouches == 2
+        let place = gesture.location(in: self)
+        if isZooming, let old = pinchPlace {
+            let pan = CGPoint(x: place.x - old.x, y: place.y - old.y)
+            controller.pinch(by: gesture.scale, around: place, pan: pan)
+        }
+        pinchPlace = isZooming ? place : nil
         gesture.scale = 1
     }
 
     // MARK: Keyboard
 
     override var canBecomeFirstResponder: Bool { canControl }
+
+    /// An iPad has a key of its own that closes the keyboard.
+    @discardableResult
+    override func resignFirstResponder() -> Bool {
+        let isDone = super.resignFirstResponder()
+        if isDone { onTypingEnded() }
+        return isDone
+    }
 
     var hasText: Bool { false }
 
@@ -164,11 +185,10 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 
     func insertText(_ text: String) {
         for character in text {
-            let evdev = KeyMap.evdev(forCharacter: character)
             if character == "\n" {
-                press(KeyMap.enter)
-            } else if let keys, keys.hasHeldModifiers, let evdev {
-                // Ctrl or Alt is held on the extra keys bar: send a real key press.
+                keys.press(KeyMap.enter)
+            } else if !keys.held.isEmpty, let evdev = KeyMap.evdev(forCharacter: character) {
+                // Ctrl or Alt is held on the extra keys: send a real key press.
                 keys.press(evdev)
             } else {
                 send(.text(text: String(character)))
@@ -177,16 +197,7 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     }
 
     func deleteBackward() {
-        press(KeyMap.backspace)
-    }
-
-    private func press(_ evdev: UInt32) {
-        if let keys {
-            keys.press(evdev)
-        } else {
-            send(.key(evdev: evdev, pressed: true))
-            send(.key(evdev: evdev, pressed: false))
-        }
+        keys.press(KeyMap.backspace)
     }
 
     /// Hardware keys go as real key presses so shortcuts like Ctrl+C work on the remote side.
@@ -214,36 +225,5 @@ final class RemoteScreenView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
             send(.key(evdev: evdev, pressed: pressed))
             return false
         }
-    }
-}
-
-struct RemoteScreen: UIViewRepresentable {
-    let model: AppModel
-    let controller: RemoteInputController
-    let keys: SpecialKeys
-    let remoteSize: CGSize
-    let canControl: Bool
-    let keyboardVisible: Bool
-
-    func makeUIView(context: Context) -> RemoteScreenView {
-        let view = RemoteScreenView(videoLayer: model.renderer.layer, controller: controller)
-        view.send = { [weak model] event in model?.send(event) }
-        view.keys = keys
-        return view
-    }
-
-    func updateUIView(_ view: RemoteScreenView, context: Context) {
-        view.remoteSize = remoteSize
-        view.canControl = canControl
-        view.setNeedsLayout()
-        if keyboardVisible && canControl {
-            if !view.isFirstResponder { view.becomeFirstResponder() }
-        } else if view.isFirstResponder {
-            view.resignFirstResponder()
-        }
-    }
-
-    static func dismantleUIView(_ view: RemoteScreenView, coordinator: ()) {
-        view.resignFirstResponder()
     }
 }

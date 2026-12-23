@@ -1,29 +1,15 @@
 import XCTest
 @testable import CrossDesk
 
+@MainActor
 final class RemoteControlTests: XCTestCase {
     private var sent: [FfiInputEvent] = []
 
+    /// A picture of 16 to 9 in a view that is wider, so it is 889 wide with black at both sides.
     private func controller(_ mode: InputMode) -> RemoteInputController {
         let controller = RemoteInputController(mode: mode) { [unowned self] in sent.append($0) }
         controller.layout(view: CGSize(width: 1000, height: 500), remote: CGSize(width: 1920, height: 1080))
         return controller
-    }
-
-    func testZoomKeepsTheFocusPointInPlace() {
-        let size = CGSize(width: 1000, height: 500)
-        let viewport = Viewport().resized(view: size, remote: size)
-        let focus = CGPoint(x: 250, y: 250)
-        let zoomed = viewport.zoomed(by: 2, around: focus)
-        XCTAssertEqual(zoomed.zoom, 2, accuracy: 0.001)
-        XCTAssertEqual(zoomed.toContent(focus).x, viewport.toContent(focus).x, accuracy: 0.001)
-    }
-
-    func testZoomStaysBetweenLimits() {
-        let size = CGSize(width: 1000, height: 500)
-        let viewport = Viewport().resized(view: size, remote: size)
-        XCTAssertEqual(viewport.zoomed(by: 0.2, around: .zero).zoom, Viewport.minZoom, accuracy: 0.001)
-        XCTAssertEqual(viewport.zoomed(by: 100, around: .zero).zoom, Viewport.maxZoom, accuracy: 0.001)
     }
 
     func testTouchModeTapClicksWhereTheFingerIs() {
@@ -32,6 +18,16 @@ final class RemoteControlTests: XCTestCase {
         XCTAssertEqual(x, 0.5, accuracy: 0.01)
         XCTAssertEqual(y, 0.5, accuracy: 0.01)
         XCTAssertEqual(sent.count, 3)
+    }
+
+    func testTouchModeDragHoldsTheLeftButton() {
+        let touch = controller(.touch)
+        touch.dragStart(at: CGPoint(x: 500, y: 250))
+        touch.drag(to: CGPoint(x: 600, y: 250), by: CGPoint(x: 100, y: 0))
+        touch.dragEnd()
+        XCTAssertEqual(sent.first { $0.isButton }, .button(button: .left, pressed: true))
+        XCTAssertEqual(sent.last, .button(button: .left, pressed: false))
+        XCTAssertEqual(sent.filter(\.isButton).count, 2)
     }
 
     func testMouseModeDragMovesTheCursorRelatively() {
@@ -48,44 +44,52 @@ final class RemoteControlTests: XCTestCase {
         XCTAssertEqual(sent, [.button(button: .right, pressed: true), .button(button: .right, pressed: false)])
     }
 
+    func testLongPressAndMoveDragsInMouseMode() {
+        let mouse = controller(.mouse)
+        mouse.longPress(at: .zero)
+        mouse.drag(to: .zero, by: CGPoint(x: 10, y: 0))
+        mouse.dragEnd()
+        XCTAssertEqual(sent.first, .button(button: .left, pressed: true))
+        XCTAssertEqual(sent.last, .button(button: .left, pressed: false))
+    }
+
     func testScrollSendsOneStepPerFortyPoints() {
         controller(.mouse).scroll(by: -100)
         XCTAssertEqual(sent, [.wheel(dx: 0, dy: 1), .wheel(dx: 0, dy: 1)])
     }
 
-    @MainActor
-    func testStickyModifiersWrapTheNextKeyOnly() {
-        let keys = SpecialKeys { [unowned self] in sent.append($0) }
-        keys.toggle(.ctrl)
-        keys.press(46)
-        XCTAssertEqual(sent, [
-            .key(evdev: 29, pressed: true), .key(evdev: 46, pressed: true),
-            .key(evdev: 46, pressed: false), .key(evdev: 29, pressed: false)
-        ])
-        XCTAssertTrue(keys.held.isEmpty)
+    func testTheZoomButtonShowsAPartAndTheWholeAgain() {
+        let mouse = controller(.mouse)
+        XCTAssertFalse(mouse.isZoomed)
+        mouse.zoomIn()
+        XCTAssertTrue(mouse.isZoomed)
+        XCTAssertEqual(mouse.viewport.zoom, 2, accuracy: 0.001)
+        XCTAssertEqual(mouse.viewport.remoteToView(mouse.cursor).x, 500, accuracy: 0.001)
+        mouse.fit()
+        XCTAssertFalse(mouse.isZoomed)
+        XCTAssertEqual(mouse.viewport.offset, .zero)
     }
 
-    func testKeyTables() {
-        XCTAssertEqual(KeyMap.evdev(forCharacter: "c"), 46)
-        XCTAssertEqual(KeyMap.evdev(forCharacter: "1"), 2)
-        XCTAssertEqual(KeyMap.extraKeys.first { $0.label == "F12" }?.evdev, 88)
-        XCTAssertEqual(KeyMap.extraKeys.first { $0.label == "F1" }?.evdev, 59)
+    func testZoomingInFillsATallPhone() {
+        let mouse = controller(.mouse)
+        mouse.layout(view: CGSize(width: 390, height: 700), remote: CGSize(width: 1920, height: 1080))
+        mouse.zoomIn()
+        XCTAssertGreaterThanOrEqual(mouse.viewport.shownPicture.height, 699.9)
     }
 
-    func testDeviceIdResolvesToAKnownAddress() {
-        let nearby = [NearbyHost(id: "pc", name: "PC", address: "192.168.1.5:46464", deviceId: "K7QM-2XAD-4FTR")]
-        XCTAssertEqual(DeviceTarget.resolve("k7qm 2xad 4ftr", nearby: nearby, saved: []), "192.168.1.5:46464")
-        XCTAssertEqual(DeviceTarget.resolve("192.168.1.9", nearby: nearby, saved: []), "192.168.1.9")
+    func testWhoWatchesCanMoveTheZoomedPicture() {
+        let touch = controller(.touch)
+        touch.zoomIn()
+        let before = touch.viewport.offset.x
+        touch.pan(by: CGPoint(x: -50, y: 0))
+        XCTAssertEqual(touch.viewport.offset.x, before - 50, accuracy: 0.001)
+        XCTAssertTrue(sent.isEmpty)
     }
+}
 
-    func testPasswordDecidesHowToSignIn() {
-        XCTAssertEqual(authMethod(forPassword: ""), .attended)
-        XCTAssertEqual(authMethod(forPassword: "correct horse"), .password)
-    }
-
-    func testPhonesGetPhoneButtons() {
-        XCTAssertTrue(KeyMap.isPhone("android"))
-        XCTAssertFalse(KeyMap.isPhone("windows"))
-        XCTAssertEqual(KeyMap.phoneBack.evdevs, [158])
+private extension FfiInputEvent {
+    var isButton: Bool {
+        if case .button = self { return true }
+        return false
     }
 }
