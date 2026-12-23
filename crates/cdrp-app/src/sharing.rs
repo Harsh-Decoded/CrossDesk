@@ -1,12 +1,15 @@
 //! Being reachable: others see and control this device, after the person here allowed it.
 
+mod door;
+
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use cdrp_application::host::{ActiveSessionInfo, HostDependencies, HostService};
 use cdrp_application::ports::{
     ConsentDecision, ConsentPrompt, ConsentRequest, HostEvent, HostObserver, InputInjector,
-    Listener, VideoSourceFactory,
+    VideoSourceFactory,
 };
 use cdrp_discovery::Advertisement;
 use cdrp_domain::{DeviceName, PermissionSet, Platform, SessionId};
@@ -16,9 +19,13 @@ use serde::Deserialize;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+pub(crate) use self::door::Door;
 use crate::error::{AppError, AppResult};
 use crate::files::Files;
 use crate::{App, AppListener};
+
+/// How often to try a port again that this app gave up just now.
+const PORT_CHECK_INTERVAL: Duration = Duration::from_millis(20);
 
 /// What an app does when others connect, beside showing the new state.
 pub trait HostScreen: Send + Sync {
@@ -54,14 +61,6 @@ pub struct Answer {
 pub(crate) struct Host {
     service: HostService,
     asking: Arc<Asking>,
-}
-
-/// Others can reach this device while the listener is there.
-#[derive(Debug, Default)]
-pub(crate) struct Door {
-    listener: Option<Arc<QuicListener>>,
-    /// Why nobody can come in, although that was chosen.
-    problem: Option<Notice>,
 }
 
 impl App {
@@ -127,6 +126,7 @@ impl App {
     }
 
     /// Nobody can connect any more, until [`Self::share_with`]. The settings stay as they are.
+    /// Does not wait until those who are connected left, see [`Self::quit`].
     pub fn stop_sharing(&self) {
         self.close_door();
         if let Ok(mut host) = self.host.lock() {
@@ -135,8 +135,26 @@ impl App {
         self.listener.changed();
     }
 
+    /// Call this before the app ends: like [`Self::stop_sharing`], but everybody who is connected
+    /// was told when it returns. That takes about a second at most.
+    pub fn quit(&self) {
+        self.stop_sharing();
+        self.wait_until_everybody_left();
+    }
+
+    pub(crate) fn wait_until_everybody_left(&self) {
+        // Taken out first: others must be able to use the door meanwhile.
+        let closed = match self.door.lock() {
+            Ok(mut door) => door.take_closed(),
+            Err(_) => return,
+        };
+        for door in closed {
+            door.wait_until_empty();
+        }
+    }
+
     pub fn is_reachable(&self) -> bool {
-        self.door.lock().is_ok_and(|door| door.listener.is_some())
+        self.door.lock().is_ok_and(|door| door.is_open())
     }
 
     pub(crate) fn host(&self) -> Option<HostService> {
@@ -150,48 +168,45 @@ impl App {
     }
 
     /// Takes the port, so that nobody else gets it. Nobody can connect before [`Self::open_door`].
+    ///
+    /// Waits for a port that this app itself still holds for a moment, because its last people
+    /// are being told that it is over.
     pub(crate) fn bind(&self, port: u16) -> AppResult<QuicListener> {
         if self.host().is_none() {
             return Err(AppError::Invalid(self.presenter.no_screen_notice().title));
         }
         // quinn needs the runtime when an endpoint is created.
         let _inside = self.runtime.enter();
-        QuicListener::bind(&self.identity, port)
-            .map_err(|error| AppError::failed(&self.presenter.port_taken_notice(port).text, error))
+        loop {
+            match QuicListener::bind(&self.identity, port) {
+                Ok(listener) => return Ok(listener),
+                Err(_) if self.may_hold_a_port() => std::thread::sleep(PORT_CHECK_INTERVAL),
+                Err(error) => {
+                    let taken = self.presenter.port_taken_notice(port);
+                    return Err(AppError::failed(&taken.text, error));
+                }
+            }
+        }
+    }
+
+    fn may_hold_a_port(&self) -> bool {
+        self.door.lock().is_ok_and(|door| door.may_hold_a_port())
     }
 
     pub(crate) fn open_door(&self, listener: QuicListener) {
         let Some(host) = self.host() else {
             return;
         };
-        self.close_door();
-        let listener = Arc::new(listener);
         if let Ok(mut door) = self.door.lock() {
-            *door = Door {
-                listener: Some(Arc::clone(&listener)),
-                problem: None,
-            };
+            door.open(listener, host, &self.runtime);
         }
-        self.runtime
-            .spawn(async move { host.serve(listener).await });
         self.announce();
     }
 
     /// Ends every session, because nobody can reach this device any more.
     pub(crate) fn close_door(&self) {
-        let listener = self
-            .door
-            .lock()
-            .ok()
-            .and_then(|mut door| door.listener.take());
-        let Some(listener) = listener else {
-            return;
-        };
-        if let Some(host) = self.host() {
-            host.end_all_sessions();
-        }
-        listener.shutdown();
-        if let Some(discovery) = &self.discovery {
+        let was_open = self.door.lock().is_ok_and(|mut door| door.close());
+        if let (true, Some(discovery)) = (was_open, &self.discovery) {
             discovery.stop_advertising();
         }
     }

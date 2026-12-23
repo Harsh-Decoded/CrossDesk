@@ -5,6 +5,7 @@ mod input;
 mod policy;
 mod registry;
 mod session;
+mod visit;
 
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
@@ -15,26 +16,25 @@ use cdrp_domain::{
     AuthThrottle, CloseReason, DeviceFingerprint, Permission, PermissionSet, SessionId, TransferId,
     TrustedDevice,
 };
-use cdrp_protocol::StreamKind;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{Semaphore, watch};
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 
 pub use policy::HostPolicy;
 pub use registry::ActiveSessionInfo;
 
-use self::admission::{admit, unix_now};
-use self::registry::{SessionHandle, SessionRegistry};
-use self::session::{HostSession, close_with_goodbye, open_screen};
-use crate::control::{ControlReader, ControlWriter};
+use self::registry::SessionRegistry;
+use self::visit::Visit;
 use crate::error::SessionError;
 use crate::ports::{
     AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent, HostObserver,
-    IncomingStream, InputInjector, Listener, OutgoingFile, PeerConnection, StorageError,
-    TrustStore, VideoSourceFactory,
+    InputInjector, Listener, OutgoingFile, PeerConnection, StorageError, TrustStore,
+    VideoSourceFactory,
 };
 use crate::transfer::{RunningTransfers, TransferContext, send_file};
 
-const FIRST_STREAM_TIMEOUT: Duration = Duration::from_secs(10);
-const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a door that closes waits for those who are told that it is over.
+const GOODBYE_TIME: Duration = Duration::from_secs(1);
 const MAX_SESSIONS: usize = 4;
 const MAX_PENDING_ADMISSIONS: usize = 8;
 
@@ -130,30 +130,54 @@ impl HostService {
 
     /// Accepts viewers until the listener shuts down.
     pub async fn serve(&self, listener: Arc<dyn Listener>) {
-        while let Some(accepted) = listener.accept().await {
-            let connection = match accepted {
-                Ok(connection) => connection,
-                Err(error) => {
-                    tracing::debug!(%error, "incoming connection failed");
-                    continue;
-                }
+        self.serve_until(listener, CancellationToken::new()).await;
+    }
+
+    /// Accepts viewers until `closing` fires. From then on nobody gets in, and everybody who came
+    /// in through this listener is told that the session is over. Then the listener shuts down.
+    pub async fn serve_until(&self, listener: Arc<dyn Listener>, closing: CancellationToken) {
+        let mut visits = JoinSet::new();
+        // Visits also end when the listener shuts down by itself.
+        let over = closing.child_token();
+        loop {
+            let accepted = tokio::select! {
+                biased;
+                () = closing.cancelled() => break,
+                accepted = listener.accept() => accepted,
             };
-            let admission_slot = Arc::clone(&self.context.admissions).try_acquire_owned();
-            let Ok(admission_slot) = admission_slot else {
-                connection.close(CloseReason::HostDisconnected);
-                continue;
-            };
-            if self.context.registry.count() >= MAX_SESSIONS {
-                connection.close(CloseReason::HostDisconnected);
-                continue;
+            // Those who left already.
+            while visits.try_join_next().is_some() {}
+            match accepted {
+                Some(Ok(connection)) => self.start_visit(connection, &over, &mut visits),
+                Some(Err(error)) => tracing::debug!(%error, "incoming connection failed"),
+                None => break,
             }
-            tokio::spawn(handle_connection(
-                Arc::clone(&self.context),
-                connection,
-                admission_slot,
-            ));
         }
-        self.end_all_sessions();
+        over.cancel();
+        let everybody_left = async { while visits.join_next().await.is_some() {} };
+        let _ = tokio::time::timeout(GOODBYE_TIME, everybody_left).await;
+        // Whoever does not listen is cut off below. What is left to clean up still runs.
+        visits.detach_all();
+        listener.shutdown();
+    }
+
+    fn start_visit(
+        &self,
+        connection: Arc<dyn PeerConnection>,
+        over: &CancellationToken,
+        visits: &mut JoinSet<()>,
+    ) {
+        let slot = Arc::clone(&self.context.admissions).try_acquire_owned();
+        let (Ok(slot), true) = (slot, self.context.registry.count() < MAX_SESSIONS) else {
+            connection.close(CloseReason::HostDisconnected);
+            return;
+        };
+        let visit = Visit {
+            context: Arc::clone(&self.context),
+            connection,
+            closing: over.clone(),
+        };
+        visits.spawn(visit.run(slot));
     }
 
     pub fn sessions(&self) -> Vec<ActiveSessionInfo> {
@@ -231,113 +255,4 @@ impl HostService {
     pub fn stop_transfer(&self, transfer_id: &TransferId) -> bool {
         self.context.transfers.stop(transfer_id)
     }
-}
-
-async fn handle_connection(
-    context: Arc<HostContext>,
-    connection: Arc<dyn PeerConnection>,
-    admission_slot: OwnedSemaphorePermit,
-) {
-    let first = tokio::time::timeout(FIRST_STREAM_TIMEOUT, connection.accept_stream()).await;
-    let Ok(Ok(IncomingStream::Bidirectional {
-        kind: StreamKind::Control,
-        send,
-        recv,
-    })) = first
-    else {
-        connection.close(CloseReason::ProtocolViolation);
-        return;
-    };
-    let mut reader = ControlReader::new(recv);
-    let mut writer = ControlWriter::new(send);
-
-    let admitted = admit(&context, connection.as_ref(), &mut reader, &mut writer).await;
-    let admission = match admitted {
-        Ok(admission) => admission,
-        Err(reason) => {
-            writer.finish().await;
-            let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
-            connection.close(reason);
-            return;
-        }
-    };
-    // Nobody is told about the session until the screen is really shared.
-    let screen = match open_screen(&context, connection.as_ref()).await {
-        Ok(screen) => screen,
-        Err(reason) => {
-            // The viewer did sign in: that belongs in the activity log even without a session.
-            context.deps.audit.record(AuditEvent::ScreenNotShared {
-                viewer: admission.viewer.fingerprint,
-                viewer_name: admission.viewer.name.as_str().to_owned(),
-                address: connection.peer_address().to_string(),
-                method: admission.method,
-                reason,
-            });
-            close_with_goodbye(writer, reason).await;
-            let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
-            connection.close(reason);
-            return;
-        }
-    };
-    // Viewers still waiting for the screen count as signing in, so they cannot pile up.
-    drop(admission_slot);
-    // Others may have started while this one waited for its screen.
-    if context.registry.count() >= MAX_SESSIONS {
-        close_with_goodbye(writer, CloseReason::HostDisconnected).await;
-        connection.close(CloseReason::HostDisconnected);
-        return;
-    }
-
-    let session_id = SessionId::new();
-    let (permissions_tx, mut permissions_rx) = watch::channel(admission.permissions);
-    let (close_tx, close_rx) = watch::channel(None);
-    let mut info = ActiveSessionInfo {
-        session_id,
-        viewer: admission.viewer.clone(),
-        method: admission.method,
-        permissions: admission.permissions,
-        address: connection.peer_address().to_string(),
-        started_unix: unix_now(),
-    };
-    context.registry.insert(SessionHandle {
-        info: info.clone(),
-        connection: Arc::clone(&connection),
-        permissions: permissions_tx,
-        close: close_tx,
-    });
-    // A setting that changed since the answer reached only sessions that were in the list.
-    let cap = context.policy().permission_cap();
-    context.registry.cap_all(cap);
-    info.permissions = *permissions_rx.borrow_and_update();
-    if admission.method == cdrp_domain::AuthMethod::TrustedDevice {
-        context
-            .deps
-            .trust
-            .mark_seen(&admission.viewer.fingerprint, unix_now());
-    }
-    context.deps.audit.record(AuditEvent::SessionStarted {
-        session_id,
-        viewer: admission.viewer.fingerprint,
-        viewer_name: admission.viewer.name.as_str().to_owned(),
-        address: info.address.clone(),
-        method: admission.method,
-        permissions: info.permissions,
-    });
-    context
-        .deps
-        .observer
-        .on_host_event(HostEvent::SessionStarted(info));
-
-    let session = HostSession {
-        context: Arc::clone(&context),
-        connection: Arc::clone(&connection),
-        session_id,
-        viewer: admission.viewer.clone(),
-        permissions: permissions_rx,
-        close_requests: close_rx,
-    };
-    let reason = session.run(reader, writer, screen).await;
-
-    let _ = tokio::time::timeout(FLUSH_TIMEOUT, connection.closed()).await;
-    connection.close(reason);
 }

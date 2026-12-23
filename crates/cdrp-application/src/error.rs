@@ -35,8 +35,26 @@ impl SessionError {
     pub fn close_reason(&self) -> CloseReason {
         match self {
             Self::Closed(reason) => *reason,
-            Self::Transport(_) | Self::Timeout(_) => CloseReason::NetworkLost,
+            // A stream breaks when its connection is lost.
+            Self::Transport(_) | Self::Timeout(_) | Self::Frame(FrameError::Io(_)) => {
+                CloseReason::NetworkLost
+            }
             _ => CloseReason::ProtocolViolation,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+
+    #[test]
+    fn a_broken_stream_is_a_lost_connection_and_nonsense_is_not() {
+        let broken = SessionError::from(FrameError::Io(io::ErrorKind::ConnectionReset.into()));
+        assert_eq!(broken.close_reason(), CloseReason::NetworkLost);
+        let nonsense = SessionError::from(FrameError::TooLarge { size: 9, max: 8 });
+        assert_eq!(nonsense.close_reason(), CloseReason::ProtocolViolation);
     }
 }

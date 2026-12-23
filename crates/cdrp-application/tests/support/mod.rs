@@ -24,6 +24,7 @@ use cdrp_security::{DeviceIdentity, PasswordVerifier};
 use cdrp_storage::FolderDownloadStore;
 use cdrp_transport::{QuicDialer, QuicListener};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 pub const PASSWORD: &str = "correct horse battery";
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -285,6 +286,8 @@ pub struct Host {
     pub events: mpsc::UnboundedReceiver<HostEvent>,
     pub downloads: tempfile::TempDir,
     pub listener: Arc<QuicListener>,
+    pub closing: CancellationToken,
+    pub serving: JoinHandle<()>,
 }
 
 pub fn start_host(policy_change: impl FnOnce(&mut HostPolicy), consent: ConsentDecision) -> Host {
@@ -328,7 +331,9 @@ pub fn start_host_with_video(
     );
     let serving = service.clone();
     let serve_listener: Arc<dyn Listener> = listener.clone();
-    tokio::spawn(async move { serving.serve(serve_listener).await });
+    let closing = CancellationToken::new();
+    let close = closing.clone();
+    let serving = tokio::spawn(async move { serving.serve_until(serve_listener, close).await });
 
     Host {
         service,
@@ -342,6 +347,8 @@ pub fn start_host_with_video(
         events,
         downloads,
         listener,
+        closing,
+        serving,
     }
 }
 

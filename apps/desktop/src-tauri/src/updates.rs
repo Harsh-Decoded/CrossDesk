@@ -10,6 +10,7 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 use crate::error::{CommandError, CommandResult};
 use crate::listeners::Changes;
+use crate::state::AppState;
 
 const LOOK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const NOT_INSTALLED: &str = "The update could not be installed. Try again later.";
@@ -103,6 +104,7 @@ pub async fn install_update(app: AppHandle) -> CommandResult<()> {
         .download_and_install(|_, _| {}, || {})
         .await
         .map_err(failed)?;
+    app.state::<AppState>().app.quit();
     app.restart()
 }
 

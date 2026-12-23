@@ -297,9 +297,11 @@ impl Runtime {
     ) -> CloseReason {
         loop {
             let message = tokio::select! {
+                // The last message says why, and can arrive together with the end.
+                biased;
                 () = self.cancel.cancelled() => return CloseReason::ViewerDisconnected,
-                () = self.connection.closed() => return CloseReason::NetworkLost,
                 message = reader.next() => message,
+                () = self.connection.closed() => return CloseReason::NetworkLost,
             };
             let body = match message {
                 Ok(Some(body)) => body,

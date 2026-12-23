@@ -70,7 +70,7 @@ fn on_click(app: &AppHandle, entry: &str) {
         END_ALL => state.app.end_everyone(),
         OPEN => reveal_main_window(app),
         QUIT => {
-            state.app.stop_sharing();
+            state.app.quit();
             app.exit(0);
         }
         _ => {

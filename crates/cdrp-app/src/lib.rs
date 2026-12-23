@@ -211,5 +211,6 @@ impl App {
 impl Drop for App {
     fn drop(&mut self) {
         self.close_door();
+        self.wait_until_everybody_left();
     }
 }

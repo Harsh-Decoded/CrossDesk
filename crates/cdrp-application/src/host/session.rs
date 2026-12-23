@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::HostContext;
 use super::input::receive_input;
+use super::visit::Visit;
 use crate::clipboard_sync::ClipboardSync;
 use crate::control::{ControlReader, ControlWriter, run_writer};
 use crate::ports::{
@@ -42,12 +43,14 @@ pub(crate) struct HostSession {
     pub viewer: cdrp_domain::DeviceInfo,
     pub permissions: watch::Receiver<PermissionSet>,
     pub close_requests: watch::Receiver<Option<CloseReason>>,
+    /// See [`Visit::closing`].
+    pub closing: CancellationToken,
 }
 
 impl HostSession {
     pub(crate) async fn run(
         self,
-        reader: ControlReader,
+        reader: &mut ControlReader,
         mut writer: ControlWriter,
         screen: SharedScreen,
     ) -> CloseReason {
@@ -151,7 +154,7 @@ impl HostSession {
 
     async fn wait_for_end(
         &self,
-        mut reader: ControlReader,
+        reader: &mut ControlReader,
         mut control: ControlLoop,
         video_failed: &CancellationToken,
     ) -> CloseReason {
@@ -160,6 +163,7 @@ impl HostSession {
             tokio::select! {
                 // A session without a picture is useless; the viewer must not wait on a black screen.
                 () = video_failed.cancelled() => return CloseReason::HostDisconnected,
+                () = self.closing.cancelled() => return CloseReason::HostDisconnected,
                 message = reader.next() => match message {
                     Ok(Some(body)) => {
                         if let Some(reason) = control.handle(body).await {
@@ -201,13 +205,10 @@ pub(crate) struct SharedScreen {
 }
 
 /// Opens the screen to share. This can take a while: on Wayland the person at the host is
-/// asked which screen to share. If the viewer leaves first, the platform is told to stop
-/// waiting, which closes that question.
-pub(crate) async fn open_screen(
-    context: &HostContext,
-    connection: &dyn PeerConnection,
-) -> Result<SharedScreen, CloseReason> {
-    let video = Arc::clone(&context.deps.video);
+/// asked which screen to share. If the viewer leaves first, or nobody may be here any more, the
+/// platform is told to stop waiting, which closes that question.
+pub(super) async fn open_screen(visit: &Visit) -> Result<SharedScreen, CloseReason> {
+    let video = Arc::clone(&visit.context.deps.video);
     let cancel = CancellationToken::new();
     let stop = cancel.clone();
     let mut opening = tokio::task::spawn_blocking(move || video.create(&stop));
@@ -215,9 +216,13 @@ pub(crate) async fn open_screen(
         opened = &mut opening => opened
             .map_err(|error| MediaError::Other(error.to_string()))
             .and_then(|result| result),
-        () = connection.closed() => {
+        () = visit.connection.closed() => {
             cancel.cancel();
             return Err(CloseReason::ViewerDisconnected);
+        }
+        () = visit.closing.cancelled() => {
+            cancel.cancel();
+            return Err(CloseReason::HostDisconnected);
         }
     };
     let source = match opened {

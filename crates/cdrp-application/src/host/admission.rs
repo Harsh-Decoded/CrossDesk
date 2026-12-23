@@ -14,6 +14,7 @@ use cdrp_protocol::pb::control_message::Body;
 use cdrp_security::{PakeRole, PakeSession, PasswordVerifier};
 use uuid::Uuid;
 
+use super::visit::Visit;
 use super::{HostContext, HostPolicy};
 use crate::control::{ControlReader, ControlWriter};
 use crate::ports::{AuditEvent, ConsentDecision, ConsentRequest, HostEvent, PeerConnection};
@@ -35,12 +36,12 @@ struct Hello {
     version: u32,
 }
 
-pub(crate) async fn admit(
-    context: &HostContext,
-    connection: &dyn PeerConnection,
+pub(super) async fn admit(
+    visit: &Visit,
     reader: &mut ControlReader,
     writer: &mut ControlWriter,
 ) -> Result<Admission, CloseReason> {
+    let (context, connection) = (visit.context.as_ref(), visit.connection.as_ref());
     let hello = read_hello(connection, reader).await?;
     let policy = context.policy();
     let trusted = context.deps.trust.find(&hello.viewer.fingerprint);
@@ -69,7 +70,7 @@ pub(crate) async fn admit(
             None => Err(CloseReason::AuthenticationFailed),
         },
         (None, AuthMethod::Attended) if policy.allow_attended => {
-            attended_login(context, connection, &hello).await
+            attended_login(visit, &hello).await
         }
         _ => Err(CloseReason::AuthenticationFailed),
     };
@@ -216,10 +217,10 @@ async fn password_login(
 }
 
 async fn attended_login(
-    context: &HostContext,
-    connection: &dyn PeerConnection,
+    visit: &Visit,
     hello: &Hello,
 ) -> Result<(AuthMethod, PermissionSet), CloseReason> {
+    let (context, connection) = (visit.context.as_ref(), visit.connection.as_ref());
     // A second request while one prompt is open is declined, so prompts cannot pile up.
     let Ok(_prompt) = context.consent_prompt.try_lock() else {
         return Err(CloseReason::ConsentDenied);
@@ -242,6 +243,7 @@ async fn attended_login(
         }
         () = connection.closed() => Err(CloseReason::ViewerDisconnected),
         () = context.asking_switched_off() => Err(CloseReason::AuthenticationFailed),
+        () = visit.closing.cancelled() => Err(CloseReason::ConsentDenied),
     };
     let decision = match answered {
         Ok(decision) => decision,
@@ -258,6 +260,9 @@ async fn attended_login(
             trust_device,
         } => {
             // The answer and the change can come at the same moment.
+            if visit.closing.is_cancelled() {
+                return Err(CloseReason::ConsentDenied);
+            }
             if !context.policy().allow_attended {
                 return Err(CloseReason::AuthenticationFailed);
             }
