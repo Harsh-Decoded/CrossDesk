@@ -34,6 +34,8 @@ pub struct AppSettings {
     /// people in with them until it is told to delete them.
     pub sign_in_copies: bool,
     pub theme: Theme,
+    /// When this device controls a computer: show the mouse pointer of that computer too.
+    pub show_other_pointer: bool,
 }
 
 impl Default for AppSettings {
@@ -52,6 +54,7 @@ impl Default for AppSettings {
             sign_in_access: false,
             sign_in_copies: false,
             theme: Theme::default(),
+            show_other_pointer: true,
         }
     }
 }
@@ -195,5 +198,6 @@ mod tests {
         let settings = SettingsStore::new(path).load().unwrap();
         assert_eq!(settings.port, 5000);
         assert!(settings.hosting_enabled);
+        assert!(settings.show_other_pointer, "1.4.0 always showed it");
     }
 }

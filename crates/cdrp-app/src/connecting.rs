@@ -12,12 +12,13 @@ use cdrp_application::viewer::{
 };
 use cdrp_domain::{CloseReason, DeviceFingerprint, PermissionSet, SessionId};
 use cdrp_presentation::{Note, NoteKind, Presenter, RemoteScreen, Rights, Side, Target};
-use cdrp_storage::SavedHost;
+use cdrp_storage::{AppSettings, SavedHost};
 use cdrp_transport::resolve_addresses;
 use serde::Serialize;
 use zeroize::Zeroizing;
 
 use crate::App;
+use crate::error::AppResult;
 use crate::files::Files;
 
 /// What happens in a session, for the window or page that shows it.
@@ -111,14 +112,19 @@ impl App {
             Err(error) => Err(error),
         };
         match result {
-            Ok(session) => Ok(Connected {
-                remote: self.presenter.session(
-                    session.host(),
-                    session.monitors(),
-                    session.permissions(),
-                ),
-                session,
-            }),
+            Ok(session) => {
+                let shows_pointer = self.settings().show_other_pointer;
+                session.show_pointer(shows_pointer);
+                Ok(Connected {
+                    remote: self.presenter.session(
+                        session.host(),
+                        session.monitors(),
+                        session.permissions(),
+                        session.can_hide_pointer().then_some(shows_pointer),
+                    ),
+                    session,
+                })
+            }
             Err(error) => {
                 tracing::info!(%error, "could not connect");
                 Err(match NoteKind::of_connect_error(&error, typed_password) {
@@ -132,6 +138,18 @@ impl App {
                 })
             }
         }
+    }
+
+    /// Shows the mouse pointer of the other computer in this session, or hides it. Later sessions
+    /// start with the same choice.
+    pub fn show_pointer(&self, session: &ViewerSession, shown: bool) -> AppResult<()> {
+        session.show_pointer(shown);
+        let _changing = self.changing();
+        self.save(AppSettings {
+            show_other_pointer: shown,
+            ..self.settings()
+        })?;
+        Ok(())
     }
 
     /// The address to connect to.

@@ -208,6 +208,31 @@ async fn the_password_is_asked_only_when_it_is_needed() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_mouse_pointer_stays_hidden_in_later_sessions() {
+    let desk = Device::new("Front desk PC");
+    desk.app
+        .set_access(Access::OnlyPassword, password())
+        .unwrap();
+    let laptop = Device::new("Ana's laptop");
+    let is_shown = || desk.pointer.load(Ordering::SeqCst);
+
+    let (first, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let first = first.unwrap();
+    assert_eq!(first.remote.shows_pointer, Some(true));
+    laptop.app.show_pointer(&first.session, false).unwrap();
+    eventually(|| !is_shown()).await;
+    first.session.disconnect();
+
+    let laptop = Device::in_folder(laptop.folder, "Ana's laptop", Brand::default(), None);
+    let (second, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    let second = second.unwrap();
+    assert_eq!(second.remote.shows_pointer, Some(false));
+    eventually(|| !is_shown()).await;
+    laptop.app.show_pointer(&second.session, true).unwrap();
+    eventually(is_shown).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_setting_changed_while_a_password_is_made_stays_changed() {
     let desk = Device::new("Front desk PC");
     std::thread::scope(|scope| {
