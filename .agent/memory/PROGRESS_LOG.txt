@@ -5,6 +5,20 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-001, CD-004
+DONE: The owner started the Release workflow for 1.4.0 (run 51374467468, from 84764db). The draft has
+  the same 12 files as 1.3.2. Checked in the container: version, update signatures, the Android key
+  (the same as in 1.3.2, with a higher version code), the Windows service in the MSI, and the start of
+  the Linux build. The owner tried the draft: "nothing currently looked me too wrong".
+IN PROGRESS: nothing
+NEXT STEP: Put the open questions Q-003, Q-005, Q-006 and Q-009 to the owner (CD-007). Before
+  publishing: the checklist in docs/TESTING_STRATEGY.md (CD-001).
+BLOCKERS / WAITING ON: nothing until the owner wants to publish
+DECISIONS MADE: none
+NOTES: The iPhone check did not run for 84764db, because GitHub had no free Mac. The Swift code is the
+  same as in 66896ff, where it passed.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-004
 DONE: The approved design is built in the desktop app, the session window, the tray, the Android app
   and the iPhone app, with everything it needs (brief CD-004, all of it, Q-010). New crates:
