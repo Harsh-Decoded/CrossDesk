@@ -5,6 +5,8 @@ import android.view.Surface
 import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,11 +24,14 @@ fun RemoteVideo(
     modifier: Modifier,
 ) {
     val holder = remember(session) { DecoderHolder(session) }
+    val size by session.pictures.size.collectAsState()
     // A view belongs to one session: the next one gets its own.
     key(session) {
         AndroidView(
             modifier = modifier,
             factory = { context -> TextureView(context).apply { surfaceTextureListener = holder } },
+            // Whoever only watches does not touch the phone, and Android would switch the screen off.
+            update = { it.keepScreenOn = size != null },
         )
     }
     DisposableEffect(holder) {
