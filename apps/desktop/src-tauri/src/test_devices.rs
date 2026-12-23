@@ -43,12 +43,20 @@ impl Device {
                 Arc::new(SystemClock),
             )),
             clipboard: None,
-            device_name: Some(name.to_owned()),
+            sign_in_service: None,
+        device_name: Some(name.to_owned()),
             listener: Arc::new(Nobody),
             runtime,
         })
         .unwrap();
         Self { app, folder }
+    }
+
+    /// From now on no setting can be saved: a folder has the name of the file.
+    pub fn block_settings_file(&self) {
+        let file = self.app.paths().settings_file();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
     }
 
     /// Lets others ask to connect, and returns where.

@@ -179,13 +179,13 @@ export function createSampleCore(options: SampleOptions = {}): SampleCore {
         }
       }),
     changeSetting: async (setting: Change) => {
-      if (setting.kind === "theme") themeChanged.tell(setting.value);
       await change((now) => {
         if (setting.kind === "deviceName") now.here.name = setting.value;
         else if (setting.kind === "signInAccess") now.access.signInAccess = setting.value;
         else if (setting.kind === "port") now.settings.port = Number(setting.value);
         else Object.assign(now.settings, { [setting.kind]: setting.value });
       });
+      if (setting.kind === "theme") themeChanged.tell(setting.value);
     },
     openPrivacy: done,
     checkForUpdate: () =>

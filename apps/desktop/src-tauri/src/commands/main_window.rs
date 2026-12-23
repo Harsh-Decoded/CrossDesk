@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use cdrp_app::{Answer, Change, NewPassword, Overview};
-use cdrp_presentation::{Access, Rights, Target, password_problem};
+use cdrp_app::{Answer, App, Change, NewPassword, Overview};
+use cdrp_presentation::{Access, Rights, Target, Theme, password_problem};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -155,14 +155,25 @@ pub async fn change_setting(
     state: State<'_, AppState>,
     change: Change,
 ) -> CommandResult<()> {
-    match &change {
-        Change::StartAtSignIn(on) => start_at_sign_in(&app, *on)?,
-        Change::Theme(theme) => {
-            let _ = app.emit(EVENT_THEME, theme);
-        }
-        _ => {}
+    if let Change::StartAtSignIn(on) = &change {
+        start_at_sign_in(&app, *on)?;
     }
-    Ok(state.app.change(change)?)
+    save(&state.app, change, |theme| {
+        let _ = app.emit(EVENT_THEME, theme);
+    })
+}
+
+/// The windows change their theme only once it is saved, or they would keep one that was refused.
+fn save(app: &App, change: Change, show_theme: impl FnOnce(Theme)) -> CommandResult<()> {
+    let theme = match change {
+        Change::Theme(theme) => Some(theme),
+        _ => None,
+    };
+    app.change(change)?;
+    if let Some(theme) = theme {
+        show_theme(theme);
+    }
+    Ok(())
 }
 
 fn start_at_sign_in(app: &AppHandle, on: bool) -> CommandResult<()> {
@@ -185,4 +196,30 @@ pub fn open_privacy(state: State<'_, AppState>) -> CommandResult<()> {
         return Ok(());
     };
     cdrp_platform::open_web_page(address).map_err(|error| CommandError::failed(CANNOT_OPEN, error))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::runtime::Handle;
+
+    use super::*;
+    use crate::test_devices::Device;
+
+    #[tokio::test]
+    async fn a_theme_that_could_not_be_saved_is_not_shown() {
+        let device = Device::new("Studio workstation", Handle::current());
+        let mut shown = Vec::new();
+        save(&device.app, Change::Theme(Theme::Dark), |theme| {
+            shown.push(theme);
+        })
+        .unwrap();
+        assert_eq!(shown, [Theme::Dark]);
+
+        device.block_settings_file();
+        let refused = save(&device.app, Change::Theme(Theme::Light), |theme| {
+            shown.push(theme);
+        });
+        assert!(refused.is_err());
+        assert_eq!(shown, [Theme::Dark]);
+    }
 }
