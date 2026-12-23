@@ -12,11 +12,11 @@ struct SettingsPage: View {
             PageSection(title: "Controlling a computer") {
                 Rows {
                     RadioRow(
-                        title: InputMode.mouse.name, hint: "Drag to move the pointer, tap to click",
+                        title: InputMode.mouse.name, hint: model.design.words.mouseHint,
                         isChosen: mode == .mouse
                     ) { mode = .mouse }
                     RadioRow(
-                        title: InputMode.touch.name, hint: "Tap exactly where you want to click",
+                        title: InputMode.touch.name, hint: model.design.words.touchHint,
                         isChosen: mode == .touch
                     ) { mode = .touch }
                 }

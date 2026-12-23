@@ -7,13 +7,12 @@ import kotlinx.coroutines.flow.asStateFlow
 /** How touches on the phone become mouse actions on the remote computer. */
 enum class InputMode(
     val label: String,
-    val hint: String,
 ) {
     /** Like a laptop touchpad: the finger moves a cursor, a tap clicks where the cursor is. */
-    MOUSE("Mouse", "Drag to move the pointer, tap to click"),
+    MOUSE("Mouse"),
 
     /** The finger is the mouse: a tap clicks exactly where it lands. */
-    TOUCH("Touch", "Tap exactly where you want to click"),
+    TOUCH("Touch"),
 }
 
 /** The mode as it was last chosen, in the settings or during a session. */

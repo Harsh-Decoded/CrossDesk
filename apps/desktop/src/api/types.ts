@@ -104,6 +104,7 @@ export interface Words {
   mayControl: string;
   mayClipboard: string;
   mayFiles: string;
+  firstStart: string;
   noNetwork: string;
   notSaved: string;
   nothingFound: string;

@@ -24,6 +24,7 @@ import uniffi.crossdesk_ffi.Overview
 import uniffi.crossdesk_ffi.SettingsState
 import uniffi.crossdesk_ffi.Theme
 import uniffi.crossdesk_ffi.ThisDevice
+import uniffi.crossdesk_ffi.Words
 
 class SettingsActions(
     val onShareClipboard: (Boolean) -> Unit,
@@ -94,12 +95,19 @@ private fun ControllingAComputer(
     mode: InputMode,
     onPick: (InputMode) -> Unit,
 ) {
+    val words = LocalLook.current.brand.words
     Section("Controlling a computer") {
         Rows(Modifier.selectableGroup()) {
-            InputMode.entries.forEach { RadioRow(it.label, it.hint, it == mode, onPick = { onPick(it) }) }
+            InputMode.entries.forEach { RadioRow(it.label, words.hintOf(it), it == mode, onPick = { onPick(it) }) }
         }
     }
 }
+
+private fun Words.hintOf(mode: InputMode) =
+    when (mode) {
+        InputMode.MOUSE -> mouseHint
+        InputMode.TOUCH -> touchHint
+    }
 
 @Composable
 private fun ThemeChoice(

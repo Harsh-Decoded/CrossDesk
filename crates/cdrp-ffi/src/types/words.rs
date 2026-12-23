@@ -22,6 +22,11 @@ pub struct Words {
     /// More than one device has the name that was typed.
     pub several_found: String,
     pub no_network: String,
+    /// In the empty list of devices, before the first connection.
+    pub first_start: String,
+    /// What the two ways to touch the screen of a computer do, for the settings of a phone.
+    pub mouse_hint: String,
+    pub touch_hint: String,
 }
 
 /// One choice of a list. `id` is "smooth" for `Quality.Smooth`, "dark" for `Theme.Dark` and so on.

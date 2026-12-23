@@ -390,6 +390,11 @@ pub struct Words {
     /// The name that was typed does not say for sure which device is meant.
     pub several_found: String,
     pub no_network: String,
+    /// In the empty list of devices, before the first connection.
+    pub first_start: String,
+    /// What the two ways to touch the screen of a computer do, for the settings of a phone.
+    pub mouse_hint: String,
+    pub touch_hint: String,
 }
 
 impl Words {
@@ -431,6 +436,11 @@ impl Words {
             ),
             several_found: "Choose the device you mean.".to_owned(),
             no_network: "No network".to_owned(),
+            first_start: "Computers you connect to stay here. Others on your network show up by \
+                          themselves."
+                .to_owned(),
+            mouse_hint: "Drag to move the pointer, tap to click".to_owned(),
+            touch_hint: "Tap exactly where you want to click".to_owned(),
         }
     }
 }

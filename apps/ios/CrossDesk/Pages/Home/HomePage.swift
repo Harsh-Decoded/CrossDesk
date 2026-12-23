@@ -6,9 +6,6 @@ struct HomePage: View {
     @ObservedObject var model: AppModel
     @Environment(\.style) private var style
 
-    private static let firstStart = "Computers you connect to stay here. "
-        + "Others on your network show up by themselves."
-
     private var look: Look { model.design.look }
     private var words: Words { model.design.words }
 
@@ -59,7 +56,7 @@ struct HomePage: View {
         if isTyped && near.isEmpty && saved.isEmpty { PageNote(text: words.nothingFound) }
         let isFirstStart = !(list.near + list.saved).contains(where: \.saved)
         // Nobody shows up by themselves as long as iOS refuses.
-        if !isTyped && isFirstStart && !model.isNetworkRefused { PageNote(text: Self.firstStart) }
+        if !isTyped && isFirstStart && !model.isNetworkRefused { PageNote(text: words.firstStart) }
     }
 
     private func group(_ title: String, _ devices: [Device]) -> some View {

@@ -13,8 +13,6 @@ import { NO_SEARCH, type Search } from "./search";
 import { useAction } from "../../lib/useAction";
 
 const PICTURE_SIZE = 28;
-const FIRST_START =
-  "Computers you connect to stay here. Others on your network show up by themselves.";
 
 interface PeopleProps {
   overview: Overview;
@@ -102,7 +100,7 @@ export function DeviceList({ overview, shown, onOpen, search, onSearch }: Device
         )}
         {text && found.length === 0 && <p className="device-list__note">{words.nothingFound}</p>}
         {!text && isFresh && (
-          <p className="device-list__note device-list__note--first">{FIRST_START}</p>
+          <p className="device-list__note device-list__note--first">{words.firstStart}</p>
         )}
       </div>
       <div>

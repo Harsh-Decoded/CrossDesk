@@ -22,9 +22,6 @@ import uniffi.crossdesk_ffi.Access
 import uniffi.crossdesk_ffi.Device
 import uniffi.crossdesk_ffi.Overview
 
-private const val FIRST_START =
-    "Computers you connect to stay here. Others on your network show up by themselves."
-
 /** What the first page can do beside opening another one. */
 class SearchActions(
     val onType: (String) -> Unit,
@@ -52,7 +49,7 @@ fun HomePage(
             DeviceGroup("On your network", devices.filter { it.near }, open)
             DeviceGroup("Saved", devices.filterNot { it.near }, open)
             if (search.isTyped && devices.isEmpty()) PageNote(brand.words.nothingFound)
-            if (isFirstStart(overview) && !search.isTyped && brand.look.canConnect) PageNote(FIRST_START)
+            if (isFirstStart(overview) && !search.isTyped && brand.look.canConnect) PageNote(brand.words.firstStart)
             brand.look.help?.let { HelpLine(it) }
         }
     }

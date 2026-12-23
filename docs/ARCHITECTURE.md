@@ -31,7 +31,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | Presentation | `cdrp-presentation` | Pure. Turns facts into what a screen shows: words, times, colours, lists, notices (ADR-015). |
 | App | `cdrp-app` | What every app needs above the use cases: one `App` that gives the screens one `Overview`. |
 | Composition roots | `apps/desktop/src-tauri`, `cdrp-ffi`, `crossdesk-service` | Build the adapters of one system and hand them over. |
-| UI | React, Compose, SwiftUI | Draw the `Overview` and forward what the person does. No business rules, no sentences of their own. |
+| UI | React, Compose, SwiftUI | Draw the `Overview` and forward what the person does. No business rules. Rules, messages and shared words come from the core; only headings, labels and short texts of a page are written here. |
 
 ## Ports
 

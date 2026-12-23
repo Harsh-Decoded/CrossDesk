@@ -106,4 +106,7 @@ val WORDS =
         nothingFound = "",
         severalFound = "Several devices have this name.",
         noNetwork = "",
+        firstStart = "",
+        mouseHint = "",
+        touchHint = "",
     )
