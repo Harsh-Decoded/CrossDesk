@@ -49,10 +49,12 @@ class RemoteControlService :
         val first = points.firstOrNull() ?: return
         val path = Path().apply { moveTo(first.x, first.y) }
         points.drop(1).forEach { (x, y) -> path.lineTo(x, y) }
+        // Android throws for a longer one.
+        val duration = durationMs.coerceIn(1, GestureDescription.getMaxGestureDuration())
         val gesture =
             GestureDescription
                 .Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1)))
+                .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
                 .build()
         dispatchGesture(gesture, null, null)
     }
