@@ -88,15 +88,14 @@ pub fn refresh(app: &AppHandle) {
         return;
     };
     let now = Contents::now(&state);
-    {
-        let mut shown = tray.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        if shown.as_ref() == Some(&now) {
-            return;
-        }
-        *shown = Some(now.clone());
+    let shown = || tray.shown.lock().unwrap_or_else(PoisonError::into_inner);
+    if shown().as_ref() == Some(&now) {
+        return;
     }
-    if let Err(error) = draw(app, &state, &now) {
-        tracing::warn!(%error, "the tray icon could not be changed");
+    match draw(app, &state, &now) {
+        Ok(()) => *shown() = Some(now),
+        // It does not count as shown, so the next refresh tries again.
+        Err(error) => tracing::warn!(%error, "the tray icon could not be changed"),
     }
 }
 
