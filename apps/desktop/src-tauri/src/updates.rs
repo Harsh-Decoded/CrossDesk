@@ -1,6 +1,7 @@
 //! Signed updates. The updater refuses any package whose signature does not match the public key
 //! in `tauri.conf.json`, so a tampered download is never installed.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -33,6 +34,8 @@ pub enum UpdateState {
 #[derive(Debug, Default)]
 pub struct Updates {
     state: Mutex<UpdateState>,
+    /// This app has no windows any more, because the installer of Windows was about to start.
+    made_way: AtomicBool,
 }
 
 impl Updates {
@@ -79,10 +82,17 @@ async fn ask_server(app: &AppHandle) -> Result<Option<Update>, Error> {
         .await
 }
 
-/// On Windows the updater starts the installer and ends the process by itself, right after this.
+/// On Windows the updater starts the installer right after this. When it has started, the updater
+/// ends the process by itself.
+///
+/// Whoever is connected to this computer stays until then. Windows still asks whether the installer
+/// may change things, and perhaps only a visitor is there to say yes.
 fn before_windows_installer(app: &AppHandle) {
+    app.state::<Updates>()
+        .made_way
+        .store(true, Ordering::SeqCst);
     // It waits for the other devices, and it runs where the async work of the app runs.
-    tokio::task::block_in_place(|| app.state::<AppState>().quit());
+    tokio::task::block_in_place(|| app.state::<AppState>().windows.quit());
     // What the updater does at this moment if nobody else asks for it.
     app.cleanup_before_exit();
 }
@@ -127,10 +137,13 @@ pub async fn install_update(app: AppHandle) -> CommandResult<()> {
     let Some(update) = look(&app).await.map_err(failed)? else {
         return Ok(());
     };
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(failed)?;
+    if let Err(error) = update.download_and_install(|_, _| {}, || {}).await {
+        if !app.state::<Updates>().made_way.load(Ordering::SeqCst) {
+            return Err(failed(error));
+        }
+        // Somebody said no to Windows. Only a new start brings back the windows and the tray.
+        tracing::warn!(%error, "the installer did not start");
+    }
     app.restart()
 }
 
