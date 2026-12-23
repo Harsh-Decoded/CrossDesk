@@ -5,10 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.crossdesk.android.look.Lamp
 import com.crossdesk.android.look.LocalLook
+import com.crossdesk.android.ui.LocalPhone
 import com.crossdesk.android.ui.parts.AboutLine
 import com.crossdesk.android.ui.parts.AppButton
 import com.crossdesk.android.ui.parts.ButtonKind
 import com.crossdesk.android.ui.parts.ListRow
+import com.crossdesk.android.ui.parts.NoticeRows
 import com.crossdesk.android.ui.parts.Page
 import com.crossdesk.android.ui.parts.Problem
 import com.crossdesk.android.ui.parts.RowValue
@@ -28,7 +30,9 @@ fun PersonPage(
     onAllow: (Rights) -> Unit,
     onEnd: () -> Unit,
 ) {
-    val words = LocalLook.current.brand.words
+    val brand = LocalLook.current.brand
+    val words = brand.words
+    val phone = LocalPhone.current
     val rights = person.rights
     Page(person.name, onBack) {
         AboutLine(person.platform, Lamp.LIVE, person.about)
@@ -44,6 +48,7 @@ fun PersonPage(
             }
             if (problem != null) Problem(problem)
         }
+        if (rights.control && !person.controls) NoticeRows(brand.hints.onlyWatching, phone::openAccessibilitySettings)
         AppButton("End session", onEnd, Modifier.fillMaxWidth(), ButtonKind.MAIN)
     }
 }

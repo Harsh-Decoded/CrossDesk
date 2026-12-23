@@ -415,7 +415,7 @@ fn overview(presenter: &Presenter, scene: Scene) -> Overview {
             problem: scene.no_screen.then(|| presenter.no_screen_notice()),
         },
         ask: scene.asks.then(|| presenter.ask(&ask)),
-        people: presenter.people(&sessions),
+        people: presenter.people(&sessions, true),
         devices: presenter.devices(&book),
         files,
         activity: presenter.activity(&log, &sessions, &book),

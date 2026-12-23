@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
 use std::net::UdpSocket;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -89,10 +89,13 @@ pub struct Told {
     pub files: Mutex<Vec<FileRow>>,
     pub asks: Mutex<Vec<Ask>>,
     pub connected: Mutex<Vec<String>>,
+    pub changes: AtomicU32,
 }
 
 impl AppListener for Told {
-    fn changed(&self) {}
+    fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::Relaxed);
+    }
     fn file(&self, row: &FileRow) {
         self.files.lock().unwrap().push(row.clone());
     }

@@ -13,6 +13,7 @@ import com.crossdesk.android.ui.parts.AppButton
 import com.crossdesk.android.ui.parts.ButtonKind
 import com.crossdesk.android.ui.parts.LinkRow
 import com.crossdesk.android.ui.parts.ListRow
+import com.crossdesk.android.ui.parts.NoticeRows
 import com.crossdesk.android.ui.parts.Page
 import com.crossdesk.android.ui.parts.Problem
 import com.crossdesk.android.ui.parts.RadioRow
@@ -22,7 +23,6 @@ import com.crossdesk.android.ui.parts.Section
 import com.crossdesk.android.ui.parts.Warning
 import uniffi.crossdesk_ffi.Access
 import uniffi.crossdesk_ffi.Device
-import uniffi.crossdesk_ffi.Notice
 
 /** What the page shows beside the list of trusted devices. */
 data class AccessView(
@@ -78,17 +78,6 @@ private fun WhatAndroidHoldsBack(view: AccessView) {
     val phone = LocalPhone.current
     if (!view.canBeControlled) NoticeRows(hints.onlyWatching, phone::openAccessibilitySettings)
     if (view.areNoticesOff) NoticeRows(hints.noticesOff, phone::allowNotices)
-}
-
-@Composable
-private fun NoticeRows(
-    notice: Notice,
-    onAction: () -> Unit,
-) {
-    Rows {
-        ListRow { RowWords(notice.title, notice.text) }
-        notice.action?.let { LinkRow(it, onAction) }
-    }
 }
 
 @Composable

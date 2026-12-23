@@ -58,7 +58,10 @@ pub struct Person {
     /// "windows", "linux", "android" or "ios", for the picture.
     pub platform: String,
     pub address: String,
+    /// What it was allowed to do.
     pub rights: Rights,
+    /// It really can tap and type here now: it has the right, and Android lets it.
+    pub controls: bool,
     /// "Controls, since 09:14"
     pub summary: String,
     /// "Linux, connected since 09:14"

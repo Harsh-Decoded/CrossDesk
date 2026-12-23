@@ -3,6 +3,7 @@
 
 mod support;
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNews, send_file};
@@ -336,4 +337,34 @@ async fn nobody_is_near_once_the_app_has_stopped_looking() {
     assert!(is_listed());
     phone.app.stop_browsing();
     assert!(!is_listed(), "it can leave now without anybody telling");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn while_nobody_can_tap_here_everybody_watches_and_keeps_the_rights() {
+    let phone = Device::new("Priya's Pixel");
+    let laptop = Device::new("Ana's laptop");
+    phone
+        .app
+        .set_access(Access::AskOrPassword, password())
+        .unwrap();
+    let changes = || phone.told.changes.load(Ordering::Relaxed);
+    let before = changes();
+    phone.app.set_can_be_controlled(false);
+    assert_eq!(changes(), before + 1, "the pages draw it again");
+    phone.app.set_can_be_controlled(false);
+    assert_eq!(changes(), before + 1, "nothing is new");
+
+    let (connected, _) = laptop.connect(&phone.address(), Some(PASSWORD)).await;
+    let _visit = connected.unwrap();
+    eventually(|| !phone.overview().people.persons.is_empty()).await;
+
+    let people = phone.overview().people;
+    assert_eq!(people.summary, "1 watches");
+    assert_eq!(people, phone.app.people());
+    let person = people.persons.first().unwrap();
+    assert!(!person.controls);
+    assert_eq!(person.rights, ALL_RIGHTS);
+
+    phone.app.set_can_be_controlled(true);
+    assert_eq!(phone.overview().people.summary, "1 controls");
 }

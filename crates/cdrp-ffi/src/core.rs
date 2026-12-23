@@ -233,6 +233,13 @@ impl CrossDeskCore {
         self.app.is_reachable()
     }
 
+    /// Whether others can really tap and type here now: Android decides that in its Accessibility
+    /// settings. The rights of the people stay as they are, only what the pages and the lasting
+    /// notice say changes.
+    pub fn set_can_be_controlled(&self, can: bool) {
+        self.app.set_can_be_controlled(can);
+    }
+
     /// Answers an `Ask`. Too late, nothing happens: the other device was already told.
     pub fn answer(&self, ask_id: String, answer: Answer) {
         self.app.answer(&ask_id, answer);

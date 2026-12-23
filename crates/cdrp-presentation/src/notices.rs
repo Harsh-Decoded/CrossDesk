@@ -34,7 +34,7 @@ impl Notice {
 
     /// On a computer, when someone connects.
     pub(crate) fn connected(person: &Person) -> Self {
-        let text = if person.rights.control {
+        let text = if person.controls {
             "It can use the mouse and keyboard."
         } else {
             "It can only watch."
@@ -83,7 +83,7 @@ impl Notice {
                 "Turn off",
             ),
             [person] => {
-                let text = if person.rights.control {
+                let text = if person.controls {
                     "It can tap and type."
                 } else {
                     "It can only watch."
@@ -279,6 +279,7 @@ mod tests {
             lasting(1, 2),
             is("3 connected", "1 controls, 2 watch", "End all")
         );
+        assert_eq!(lasting(0, 1).1, "It can only watch.");
     }
 
     #[test]

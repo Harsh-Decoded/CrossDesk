@@ -129,6 +129,18 @@ fun Warning(notice: Notice) {
     }
 }
 
+/** Something that the person can put right, and the way to it. */
+@Composable
+fun NoticeRows(
+    notice: Notice,
+    onAction: () -> Unit,
+) {
+    Rows {
+        ListRow { RowWords(notice.title, notice.text) }
+        notice.action?.let { LinkRow(it, onAction) }
+    }
+}
+
 /** The value of a row, at its end. */
 @Composable
 fun RowValue(text: String) {

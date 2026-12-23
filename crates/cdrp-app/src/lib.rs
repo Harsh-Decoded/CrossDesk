@@ -15,6 +15,7 @@ mod settings;
 mod sharing;
 mod sign_in;
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use cdrp_application::ports::{ClipboardPort, TrustStore};
@@ -97,6 +98,8 @@ pub struct App {
     files: Arc<Files>,
     host: Mutex<Option<Host>>,
     door: Mutex<Door>,
+    /// See [`Self::set_can_be_controlled`].
+    can_be_controlled: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for App {
@@ -158,6 +161,7 @@ impl App {
             sign_in_service,
             host: Mutex::new(None),
             door: Mutex::default(),
+            can_be_controlled: Arc::new(AtomicBool::new(true)),
             files: Arc::new(Files::new(Arc::clone(&presenter), Arc::clone(&listener))),
             paths,
             presenter,

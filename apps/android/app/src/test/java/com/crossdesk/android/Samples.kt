@@ -50,6 +50,7 @@ fun person(
     platform = "windows",
     address = "192.168.1.31",
     rights = ONLY_WATCH,
+    controls = false,
     summary = "Watches, since 09:14",
     about = "Windows, connected since 09:14",
     how = "You allowed it at 09:14",

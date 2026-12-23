@@ -3128,6 +3128,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
             "how": "Without asking",
@@ -3876,6 +3877,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
             "how": "Without asking",
@@ -3892,6 +3894,7 @@
           {
             "about": "Windows, connected since 10:02",
             "address": "192.168.1.31",
+            "controls": false,
             "deviceId": "AEAQ-CAIB-AEAQ",
             "endLabel": "End the session with Front desk PC",
             "how": "You allowed it at 10:02",
@@ -3908,6 +3911,7 @@
           {
             "about": "Android, connected since 10:20",
             "address": "192.168.1.52",
+            "controls": false,
             "deviceId": "AQCA-IBAE-AQCA",
             "endLabel": "End the session with Priya’s Pixel",
             "how": "You allowed it at 10:20",
@@ -3924,6 +3928,7 @@
           {
             "about": "Windows, connected since 10:31",
             "address": "203.0.113.24",
+            "controls": true,
             "deviceId": "AUCQ-KBIF-AUCQ",
             "endLabel": "End the session with Home office",
             "how": "Without asking",
@@ -5015,6 +5020,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
             "how": "Without asking",
@@ -5581,6 +5587,7 @@
           {
             "about": "Linux, connected since 09:14",
             "address": "192.168.1.77",
+            "controls": true,
             "deviceId": "AYDA-MBQG-AYDA",
             "endLabel": "End the session with Ana’s laptop",
             "how": "Without asking",
@@ -5597,6 +5604,7 @@
           {
             "about": "Windows, connected since 10:02",
             "address": "192.168.1.31",
+            "controls": false,
             "deviceId": "AEAQ-CAIB-AEAQ",
             "endLabel": "End the session with Front desk PC",
             "how": "You allowed it at 10:02",

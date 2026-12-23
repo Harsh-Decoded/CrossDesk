@@ -12,6 +12,7 @@ import com.crossdesk.android.core.OverviewStore
 import com.crossdesk.android.core.WallClock
 import com.crossdesk.android.core.takeOverOldTheme
 import com.crossdesk.android.host.AccessModel
+import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.ScreenShareService
 import com.crossdesk.android.look.Brand
 import com.crossdesk.android.look.loadFonts
@@ -71,6 +72,7 @@ fun startApp(application: Application): AppStart {
     val overviews = OverviewStore(core, mark, Dispatchers.IO) { NetworkAddresses.current(application) }
     val scope = MainScope()
     scope.launch { overviews.follow() }
+    scope.launch { RemoteControlService.isOn.collect(core::setCanBeControlled) }
     NetworkAddresses.onChange(application, mark::changed)
     return AppStart.Ready(RunningApp(core, appearance, brand, overviews, accessModel(application, core, appearance, overviews, scope)))
 }

@@ -93,7 +93,7 @@ impl App {
                 problem: self.sharing_problem(),
             },
             ask: self.question(),
-            people: self.presenter.people(&sessions),
+            people: self.people_of(&sessions),
             devices: self.presenter.devices(&book),
             files: self.files.list(),
             activity: self

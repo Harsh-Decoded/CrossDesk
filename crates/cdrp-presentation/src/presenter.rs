@@ -101,12 +101,13 @@ impl Presenter {
         }
     }
 
-    pub fn people(&self, sessions: &[ActiveSessionInfo]) -> People {
-        People::new(sessions, self.clock.as_ref())
+    /// `can_be_controlled` says whether others can use the mouse and keyboard of this device now.
+    pub fn people(&self, sessions: &[ActiveSessionInfo], can_be_controlled: bool) -> People {
+        People::new(sessions, self.clock.as_ref(), can_be_controlled)
     }
 
-    pub fn person(&self, session: &ActiveSessionInfo) -> Person {
-        Person::new(session, self.clock.as_ref())
+    pub fn person(&self, session: &ActiveSessionInfo, can_be_controlled: bool) -> Person {
+        Person::new(session, self.clock.as_ref(), can_be_controlled)
     }
 
     /// `records` with the newest first, as the log is read.

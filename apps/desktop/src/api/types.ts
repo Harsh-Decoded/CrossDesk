@@ -168,6 +168,8 @@ export interface Person {
   address: string;
   how: string;
   rights: Rights;
+  /** It really can use the mouse and keyboard here now, not only was allowed to. */
+  controls: boolean;
   endLabel: string;
 }
 

@@ -19,7 +19,11 @@ pub struct Person {
     /// "windows", "linux", "android" or "ios", for the picture.
     pub platform: String,
     pub address: String,
+    /// What it was allowed to do.
     pub rights: Rights,
+    /// It really can use the mouse and keyboard here now. It can have the right and still only
+    /// watch: Android lets others tap only while the accessibility service of the app is on.
+    pub controls: bool,
     /// "Controls, since 09:14"
     pub summary: String,
     /// "Linux, connected since 09:14"
@@ -43,15 +47,17 @@ pub struct People {
 }
 
 impl People {
-    pub(crate) fn new(sessions: &[ActiveSessionInfo], clock: &dyn LocalClock) -> Self {
+    /// `can_be_controlled` says whether others can use the mouse and keyboard of this device now.
+    pub(crate) fn new(
+        sessions: &[ActiveSessionInfo],
+        clock: &dyn LocalClock,
+        can_be_controlled: bool,
+    ) -> Self {
         let persons: Vec<Person> = sessions
             .iter()
-            .map(|session| Person::new(session, clock))
+            .map(|session| Person::new(session, clock, can_be_controlled))
             .collect();
-        let controlling = persons
-            .iter()
-            .filter(|person| person.rights.control)
-            .count();
+        let controlling = persons.iter().filter(|person| person.controls).count();
         let watching = persons.len() - controlling;
         let summary: Vec<String> = [
             (controlling, "controls", "control"),
@@ -70,10 +76,15 @@ impl People {
 }
 
 impl Person {
-    pub(crate) fn new(session: &ActiveSessionInfo, clock: &dyn LocalClock) -> Self {
+    pub(crate) fn new(
+        session: &ActiveSessionInfo,
+        clock: &dyn LocalClock,
+        can_be_controlled: bool,
+    ) -> Self {
         let started = Moment::new(clock, session.started_unix);
         let since = started.since();
         let rights = Rights::from(session.permissions);
+        let controls = rights.control && can_be_controlled;
         let name = session.viewer.name.to_string();
         Self {
             session_id: session.session_id.to_string(),
@@ -81,13 +92,10 @@ impl Person {
             platform: session.viewer.platform.as_str().to_owned(),
             address: address_text(&session.address, None),
             rights,
+            controls,
             summary: format!(
                 "{}, since {since}",
-                if rights.control {
-                    "Controls"
-                } else {
-                    "Watches"
-                }
+                if controls { "Controls" } else { "Watches" }
             ),
             about: format!(
                 "{}, connected since {since}",
@@ -128,7 +136,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn people(sessions: &[ActiveSessionInfo]) -> People {
-        People::new(sessions, &StoppedClock(NOW))
+        People::new(sessions, &StoppedClock(NOW), true)
     }
 
     #[test]
@@ -141,7 +149,20 @@ pub(crate) mod tests {
         assert_eq!(person.how, "You allowed it at 10:02");
         assert_eq!(person.address, "192.168.1.77");
         assert_eq!(person.end_label, "End the session with Ana's laptop");
-        assert!(person.rights.control && person.rights.clipboard && person.rights.files);
+        assert!(person.controls && person.rights.clipboard && person.rights.files);
+    }
+
+    #[test]
+    fn nobody_controls_a_device_that_cannot_be_controlled() {
+        let sessions = [
+            session("A", PermissionSet::all()),
+            session("B", PermissionSet::all()),
+        ];
+        let people = People::new(&sessions, &StoppedClock(NOW), false);
+        assert_eq!(people.summary, "2 watch");
+        let person = &people.persons[0];
+        assert_eq!(person.summary, "Watches, since 10:02");
+        assert!(!person.controls && person.rights.control);
     }
 
     #[test]

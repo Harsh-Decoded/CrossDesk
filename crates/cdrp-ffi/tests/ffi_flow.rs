@@ -42,6 +42,15 @@ fn phone_host_and_viewer_talk_through_the_ffi() {
     assert_eq!(host.told.connected(), ["iPad is connected"]);
     assert_eq!(viewer.overview().devices.saved[0].name, "Pixel");
 
+    let lasting = || {
+        let people = host.overview().people;
+        host.appearance.lasting_notice(people).text
+    };
+    assert_eq!(lasting(), "It can tap and type.");
+    host.core.set_can_be_controlled(false);
+    assert_eq!(lasting(), "It can only watch.");
+    host.core.set_can_be_controlled(true);
+
     let only_watch = Rights::default();
     let visit = people.persons[0].session_id.clone();
     host.core.allow(visit.clone(), only_watch).unwrap();

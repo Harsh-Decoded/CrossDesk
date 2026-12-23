@@ -2,6 +2,7 @@
 
 mod door;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -90,6 +91,7 @@ impl App {
                     listener: Arc::clone(&self.listener),
                     screen: ports.screen,
                     files: Arc::clone(&self.files),
+                    can_be_controlled: Arc::clone(&self.can_be_controlled),
                 }),
             },
             self.settings().host_policy(),
@@ -235,7 +237,22 @@ impl App {
     }
 
     pub fn people(&self) -> People {
-        self.presenter.people(&self.sessions())
+        self.people_of(&self.sessions())
+    }
+
+    pub(crate) fn people_of(&self, sessions: &[ActiveSessionInfo]) -> People {
+        let can_be_controlled = self.can_be_controlled.load(Ordering::Relaxed);
+        self.presenter.people(sessions, can_be_controlled)
+    }
+
+    /// Whether others can really use the mouse and keyboard here now. They can, unless the app
+    /// says no: on Android it depends on a switch in the settings of the system.
+    ///
+    /// This only changes what the screens say. The rights of the people stay as they are.
+    pub fn set_can_be_controlled(&self, can: bool) {
+        if self.can_be_controlled.swap(can, Ordering::Relaxed) != can {
+            self.listener.changed();
+        }
     }
 
     /// The question that waits for an answer.
@@ -365,6 +382,7 @@ struct Visitors {
     listener: Arc<dyn AppListener>,
     screen: Arc<dyn HostScreen>,
     files: Arc<Files>,
+    can_be_controlled: Arc<AtomicBool>,
 }
 
 impl HostObserver for Visitors {
@@ -373,7 +391,8 @@ impl HostObserver for Visitors {
             HostEvent::Transfer(update) => return self.files.update(&update, Side::Host),
             HostEvent::SessionStarted(session) => {
                 self.files.session_started(session.session_id);
-                let person = self.presenter.person(&session);
+                let can_be_controlled = self.can_be_controlled.load(Ordering::Relaxed);
+                let person = self.presenter.person(&session, can_be_controlled);
                 let notice = self.presenter.connected_notice(&person);
                 self.screen.connected(&person, &notice);
             }
