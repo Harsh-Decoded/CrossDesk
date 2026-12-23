@@ -13,7 +13,7 @@ DONE: The owner approved the brief with centred pages (Q-012). Points 1, 2, 3 an
   them: Close stayed red after closing to the tray, and the new ring was cut off on one side when the
   Tab key scrolled. The tenth is KI-27.
 IN PROGRESS: nothing half done.
-NEXT STEP: The pull request against main, and after the merge a look on Windows with the first points of
+NEXT STEP: The merge of PR 34 (ask the owner), and after it a look on Windows with the first points of
   "Windows 10 and 11" in docs/TESTING_STRATEGY.md.
 BLOCKERS / WAITING ON: the owner: the merge, and a Windows computer
 DECISIONS MADE: none
