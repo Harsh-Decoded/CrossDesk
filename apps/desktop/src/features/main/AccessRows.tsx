@@ -34,7 +34,7 @@ export function AccessRows({ overview, onOpen, renew }: PageProps) {
       return;
     }
     setPicked(next);
-    await run(() => backend.setAccess(next));
+    await run(() => backend.setAccess(next), next);
     await renew().catch(() => undefined);
     setPicked(null);
   };

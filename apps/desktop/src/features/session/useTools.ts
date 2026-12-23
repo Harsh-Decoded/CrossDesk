@@ -22,7 +22,9 @@ export function useTools(session: StartedSession) {
 
   const sendFile = async () => {
     const path = await backend.pickFile();
-    if (path) await backend.sendFileToDevice(path);
+    if (!path) return;
+    // Not awaited: it ends when the file is there, and the next one can be chosen before that.
+    void files.run(() => backend.sendFileToDevice(path), path);
   };
 
   return {

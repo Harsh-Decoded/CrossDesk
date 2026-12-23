@@ -36,7 +36,7 @@ export function TrustedPage({ overview, onOpen }: PageProps) {
           >
             <Button
               aria-label={`Make ${device.name} ask`}
-              onClick={() => void run(() => backend.makeAsk(device.id))}
+              onClick={() => void run(() => backend.makeAsk(device.id), device.id)}
             >
               Make it ask
             </Button>

@@ -29,12 +29,12 @@ interface DeviceListProps extends PeopleProps {
 export function DeviceList({ overview, shown, onOpen, search, onSearch }: DeviceListProps) {
   const backend = useBackend();
   const { look, words } = useStart();
-  const { problem, run } = useAction();
+  const { problem, clearProblem, run } = useAction();
   const { typed, sameName } = search;
 
   const type = (text: string) => {
     onSearch({ typed: text, sameName: [] });
-    if (problem) void run(async () => undefined);
+    clearProblem();
   };
   const connect = (target: string) =>
     void run(async () => {
@@ -44,7 +44,7 @@ export function DeviceList({ overview, shown, onOpen, search, onSearch }: Device
       } else {
         onSearch(NO_SEARCH);
       }
-    });
+    }, target);
 
   const text = typed.trim().toLowerCase();
   const matches = (device: Device) =>

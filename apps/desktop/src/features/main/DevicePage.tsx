@@ -82,7 +82,9 @@ export function DevicePage({ device, visits, onConnected, onForgotten }: DeviceP
       )}
       {isTrusted && (
         <div>
-          <Button onClick={() => void run(() => backend.makeAsk(device.id))}>Make it ask</Button>
+          <Button onClick={() => void run(() => backend.makeAsk(device.id), "make it ask")}>
+            Make it ask
+          </Button>
         </div>
       )}
       {device.saved && !isTrusted && (

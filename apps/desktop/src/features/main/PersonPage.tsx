@@ -24,7 +24,9 @@ export function PersonPage({ person, files }: PersonPageProps) {
 
   const sendFile = async () => {
     const path = await backend.pickFile();
-    if (path) await backend.sendFileToPerson(person.sessionId, path);
+    if (!path) return;
+    // Not awaited: it ends when the file is there, and the next one can be chosen before that.
+    void sending.run(() => backend.sendFileToPerson(person.sessionId, path), path);
   };
 
   return (
@@ -45,7 +47,7 @@ export function PersonPage({ person, files }: PersonPageProps) {
           <Button
             kind="main"
             width={88}
-            onClick={() => void sending.run(() => backend.endPerson(person.sessionId))}
+            onClick={() => void sending.run(() => backend.endPerson(person.sessionId), "end")}
           >
             End session
           </Button>
@@ -63,7 +65,7 @@ export function PersonPage({ person, files }: PersonPageProps) {
               title={label}
               on={person.rights[right]}
               onChange={(on) =>
-                void allowing.run(() => backend.allowPerson(person.sessionId, right, on))
+                void allowing.run(() => backend.allowPerson(person.sessionId, right, on), right)
               }
             />
           ))}
@@ -111,7 +113,9 @@ function PersonFile({ file }: { file: FileRow }) {
         <p className={file.problem ? "hint danger" : "hint"}>{file.note}</p>
         <Problem text={problem} />
       </div>
-      <Button onClick={() => void run(actions[file.action])}>{file.actionLabel}</Button>
+      <Button onClick={() => void run(actions[file.action], file.action)}>
+        {file.actionLabel}
+      </Button>
       {file.busy && <FileProgress percent={file.percent} name={file.name} />}
     </div>
   );

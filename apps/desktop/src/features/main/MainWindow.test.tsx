@@ -161,6 +161,18 @@ describe("files with a connected person", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The file could not be read.");
   });
 
+  it("ends a session, and sends another file, while a file is on its way", async () => {
+    const { backend, user } = await open({ overview: "files" });
+    backend.sendFileToPerson.mockImplementation(() => new Promise(() => undefined));
+    await user.click(list().getByTitle("Ana’s laptop"));
+    await user.click(button("Send a file…"));
+    backend.pickFile.mockResolvedValueOnce("/home/sam/second.pdf");
+    await user.click(button("Send a file…"));
+    expect(backend.sendFileToPerson).toHaveBeenCalledTimes(2);
+    await user.click(button("End session"));
+    expect(backend.endPerson).toHaveBeenCalledOnce();
+  });
+
   it("cannot be sent to someone who may not have files", async () => {
     const { change, user } = await open({ overview: "files" });
     await change((now) => now.people.persons.forEach((person) => (person.rights.files = false)));
@@ -184,6 +196,25 @@ describe("connecting to a device", () => {
     await user.type(field(), " 10.0.0.7 {Enter}");
     expect(backend.openSession).toHaveBeenCalledWith("10.0.0.7");
     expect(field()).toHaveValue("");
+  });
+
+  it("a double click on “Connect” and Enter twice open one connection", async () => {
+    const { backend, user } = await open();
+    backend.openSession.mockImplementation(() => new Promise(() => undefined));
+    await user.type(field(), "10.0.0.7{Enter}{Enter}");
+    expect(backend.openSession).toHaveBeenCalledOnce();
+    await user.clear(field());
+    await user.click(list().getByTitle("Ana’s laptop"));
+    await user.dblClick(within(screen.getByRole("main")).getByRole("button", { name: "Connect" }));
+    expect(backend.openSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens a second device while the window of the first one is still opening", async () => {
+    const { backend, user } = await open();
+    backend.openSession.mockImplementation(() => new Promise(() => undefined));
+    await user.dblClick(list().getByTitle("Front desk PC"));
+    await user.dblClick(list().getByTitle("Meeting room"));
+    expect(backend.openSession).toHaveBeenCalledTimes(2);
   });
 
   it("does nothing on Enter in an empty field", async () => {
