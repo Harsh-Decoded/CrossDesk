@@ -194,6 +194,27 @@ describe("during a session", () => {
     expect(remoteScreen()).toHaveFocus();
   });
 
+  it("keys go to the other device after a click on a file, and after its line is gone", async () => {
+    const { fileMoved, user } = await open();
+    await fileMoved({ ...FILE, busy: false, action: "show", actionLabel: "Show" });
+    await user.click(button("Show"));
+    expect(remoteScreen()).toHaveFocus();
+    await fileMoved({ ...FILE, busy: false, action: "close", actionLabel: "Close" });
+    const close = within(screen.getByRole("status", { name: "Files" })).getByText("Close");
+    close.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByText("floor-plan.pdf")).not.toBeInTheDocument();
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("keys go to the other device after changing to full screen with the keyboard", async () => {
+    const { user } = await open();
+    button("Full screen").focus();
+    await user.keyboard("{Enter}");
+    expect(button("Leave full screen")).toBeVisible();
+    expect(remoteScreen()).toHaveFocus();
+  });
+
   it("changes the quality and the screen", async () => {
     const { backend, user } = await open();
     await user.click(button("View"));

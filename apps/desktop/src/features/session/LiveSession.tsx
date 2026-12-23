@@ -45,7 +45,6 @@ export function LiveSession(props: LiveSessionProps) {
     showPictures((picture) => renderer.push(picture));
     // What arrived before this page was ready is lost.
     askAgain();
-    canvas.focus();
     return () => {
       showPictures(null);
       renderer.close();
@@ -56,6 +55,14 @@ export function LiveSession(props: LiveSessionProps) {
   useEffect(() => () => void currentWindow().setFullscreen(false), []);
 
   useRemoteInput(canvasRef, rights.control);
+
+  const focusScreen = () => canvasRef.current?.focus();
+  // At the start, and when full screen moves the tools: the one with the focus is gone then.
+  useEffect(focusScreen, [isFull]);
+  const closeFile = (id: string) => {
+    onCloseFile(id);
+    focusScreen();
+  };
 
   const name = <OtherDevice name={session.name} platform={session.platform} code={session.code} />;
   const toolbar = <Toolbar session={session} rights={rights} tools={tools} />;
@@ -92,7 +99,7 @@ export function LiveSession(props: LiveSessionProps) {
             Waiting for the first picture
           </p>
         )}
-        <SessionFiles files={files} problem={tools.fileProblem} onClose={onCloseFile} />
+        <SessionFiles files={files} problem={tools.fileProblem} onClose={closeFile} />
       </main>
     </div>
   );
