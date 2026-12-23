@@ -159,6 +159,15 @@ impl ScreenCapture for SecureAwareCapture {
     fn stop(&mut self) {
         self.inner.stop();
     }
+
+    fn can_hide_pointer(&self) -> bool {
+        self.inner.can_hide_pointer()
+    }
+
+    /// The agent never draws the pointer.
+    fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        self.inner.show_pointer(shown)
+    }
 }
 
 /// Input that goes through the agent, which may reach every window.

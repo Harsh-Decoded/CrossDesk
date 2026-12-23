@@ -40,6 +40,7 @@ enum VideoCommand {
     Keyframe,
     SelectMonitor(u32),
     Quality(VideoSettings),
+    ShowPointer(bool),
 }
 
 /// Everything one running session needs.
@@ -67,12 +68,14 @@ impl HostSession {
             source,
             monitors,
             first: first_monitor,
+            can_hide_pointer,
         } = screen;
         let started = pb::SessionStarted {
             session_id: self.session_id.as_uuid().as_bytes().to_vec(),
             monitors: monitors.iter().map(monitor_to_wire).collect(),
             active_monitor: first_monitor.id,
             permissions: self.permissions.borrow().bits(),
+            can_hide_pointer,
         };
         let (outgoing, queue) = mpsc::channel(OUTGOING_QUEUE);
         // There is room for the first message.
@@ -112,6 +115,7 @@ impl HostSession {
         }
 
         let control = ControlLoop {
+            session_id: self.session_id,
             clipboard,
             monitors,
             monitor_tx,
@@ -191,6 +195,7 @@ pub(crate) struct SharedScreen {
     source: Box<dyn VideoSource>,
     monitors: Vec<MonitorInfo>,
     first: MonitorInfo,
+    can_hide_pointer: bool,
 }
 
 /// Opens the screen to share. This can take a while: on Wayland the person at the host is
@@ -229,6 +234,7 @@ pub(super) async fn open_screen(visit: &Visit) -> Result<SharedScreen, CloseReas
         return Err(CloseReason::ScreenUnavailable);
     };
     Ok(SharedScreen {
+        can_hide_pointer: source.can_hide_pointer(),
         source,
         monitors,
         first,
@@ -261,6 +267,7 @@ async fn stop_all(mut tasks: JoinSet<()>) {
 
 /// Handles control messages from the viewer.
 struct ControlLoop {
+    session_id: SessionId,
     clipboard: Option<ClipboardSync>,
     monitors: Vec<MonitorInfo>,
     monitor_tx: watch::Sender<MonitorInfo>,
@@ -304,6 +311,11 @@ impl ControlLoop {
                 self.command_video(VideoCommand::Quality(settings))
             }
             Body::RequestKeyframe(_) => self.command_video(VideoCommand::Keyframe),
+            // Changes only what this viewer sees, so it needs no right.
+            Body::ShowPointer(pb::ShowPointer { shown }) => {
+                tracing::info!(session_id = %self.session_id, shown, "pointer visibility changed");
+                self.command_video(VideoCommand::ShowPointer(shown))
+            }
             Body::Ping(ping) => {
                 // A viewer that does not read its answers gets no more of them.
                 let _ = self
@@ -402,6 +414,11 @@ fn capture_loop(
                     source.update_settings(settings)?;
                 }
                 Ok(VideoCommand::SelectMonitor(id)) => source.start(id, settings)?,
+                Ok(VideoCommand::ShowPointer(shown)) => {
+                    if let Err(error) = source.show_pointer(shown) {
+                        tracing::warn!(%error, shown, "the pointer stays as it is");
+                    }
+                }
                 Err(std_mpsc::TryRecvError::Empty) => break,
                 Err(std_mpsc::TryRecvError::Disconnected) => {
                     source.stop();

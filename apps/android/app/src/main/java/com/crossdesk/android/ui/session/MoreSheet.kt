@@ -94,5 +94,10 @@ private fun Options(
             val screens = live.remote.screens.map { it.id to it.label }
             ListRow(end = { DropDown("Screen", state.screenId, screens, { id -> id?.let(live::pickScreen) }) }) { RowWords("Screen") }
         }
+        // Who only watches needs the other pointer to follow what happens.
+        val showsPointer = state.showsPointer.takeIf { state.rights.control }
+        if (showsPointer != null) {
+            SwitchRow("Show the other mouse pointer", showsPointer, live::showPointer)
+        }
     }
 }

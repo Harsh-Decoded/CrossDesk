@@ -109,7 +109,7 @@ ok
 scenario "Password after all that: one dialog, Share, then the picture"
 start_phone "$password"
 portal wait-count 1
-portal press Share
+portal share
 phone_shows "^live$"
 phone_shows "^picture$"
 ui wait-shown "Connected now"

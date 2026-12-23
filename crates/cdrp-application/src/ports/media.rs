@@ -46,6 +46,15 @@ pub trait ScreenCapture: Send {
     /// Waits up to `timeout` for a new image. `Ok(None)` means the screen did not change.
     fn next_frame(&mut self, timeout: Duration) -> Result<Option<RawFrame>, MediaError>;
     fn stop(&mut self);
+    /// Whether [`Self::show_pointer`] can leave the mouse pointer out of the images.
+    fn can_hide_pointer(&self) -> bool {
+        false
+    }
+    /// Draws the mouse pointer into the images, as at the start, or leaves it out. This stays so
+    /// when another monitor is chosen. After an error, the images go on as before.
+    fn show_pointer(&mut self, _shown: bool) -> Result<(), MediaError> {
+        Ok(())
+    }
 }
 
 /// Compresses raw frames to H.264.
@@ -69,6 +78,14 @@ pub trait VideoSource: Send {
     fn request_keyframe(&mut self);
     fn update_settings(&mut self, settings: VideoSettings) -> Result<(), MediaError>;
     fn stop(&mut self);
+    /// See [`ScreenCapture::can_hide_pointer`].
+    fn can_hide_pointer(&self) -> bool {
+        false
+    }
+    /// See [`ScreenCapture::show_pointer`].
+    fn show_pointer(&mut self, _shown: bool) -> Result<(), MediaError> {
+        Ok(())
+    }
 }
 
 /// Creates a fresh [`VideoSource`] for each session.

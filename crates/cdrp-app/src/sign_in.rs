@@ -31,13 +31,13 @@ impl App {
         if on && old.unattended_password.is_none() {
             return Err(AppError::invalid(CHOOSE_PASSWORD));
         }
-        self.save(AppSettings {
+        self.settings.save(AppSettings {
             sign_in_access: on,
             ..old
         })?;
         if let Err(error) = self.tell_sign_in_service() {
             // What the screen says must stay true.
-            self.save(AppSettings {
+            self.settings.save(AppSettings {
                 sign_in_access: !on,
                 ..self.settings()
             })?;
@@ -100,6 +100,9 @@ impl App {
             sign_in_copies: there,
             ..settings
         };
-        self.save(noted).map(drop).map_err(io::Error::other)
+        self.settings
+            .save(noted)
+            .map(drop)
+            .map_err(io::Error::other)
     }
 }

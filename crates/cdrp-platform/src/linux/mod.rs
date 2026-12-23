@@ -1,6 +1,8 @@
 //! Linux adapters. Wayland uses the XDG portal + PipeWire; X11 uses GetImage + XTEST.
 
+mod live_screen;
 mod pipewire_capture;
+mod pointer;
 mod portal;
 mod x11;
 

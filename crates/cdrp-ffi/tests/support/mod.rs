@@ -2,6 +2,8 @@
 //! owner.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod desktop;
+
 use std::collections::HashMap;
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
@@ -16,6 +18,8 @@ use cdrp_presentation::{
 };
 use crossdesk_ffi::*;
 use tempfile::TempDir;
+
+pub use desktop::Desktop;
 
 pub const PASSWORD: &str = "long secret phrase";
 pub const ALL_RIGHTS: Rights = Rights {

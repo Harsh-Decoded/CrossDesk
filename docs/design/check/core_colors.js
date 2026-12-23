@@ -19,7 +19,7 @@ const ROLES = [
 ];
 const FRAME_ROLES = [
   ...["bg", "ink", "picked", "muted", "field", "fieldInk", "fieldMuted", "link", "main"],
-  ...["onMain", "lit", "onLit", "unlit", "onUnlit", "live", "onLive"],
+  ...["onMain", "lit", "onLit", "unlit", "onUnlit", "live", "onLive", "close", "onClose"],
 ];
 
 // FNV-1a, 32 bits
@@ -33,7 +33,10 @@ const lines = brands.flatMap((props) => {
   const brand = brandOf(props);
   return [false, true].map((dark) => {
     const colors = colorsOf(brand, dark);
-    const all = [...ROLES.map((role) => colors[role]), ...FRAME_ROLES.map((role) => colors.f[role])];
+    const all = [
+      ...ROLES.map((role) => colors[role]),
+      ...FRAME_ROLES.map((role) => colors.f[role]),
+    ];
     const mode = dark ? "dark" : "light";
     return [brand.color, brand.frame, mode, checksum(all.join(" ").toLowerCase())].join(" ");
   });

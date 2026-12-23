@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
 use std::net::UdpSocket;
-use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -41,11 +41,16 @@ impl LocalClock for FixedClock {
     }
 }
 
-struct Pictures;
+#[derive(Clone)]
+struct Pictures {
+    /// Whether the mouse pointer is in the pictures of the newest session.
+    pointer: Arc<AtomicBool>,
+}
 
 impl VideoSourceFactory for Pictures {
     fn create(&self, _: &CancellationToken) -> Result<Box<dyn VideoSource>, MediaError> {
-        Ok(Box::new(Self))
+        self.pointer.store(true, Ordering::SeqCst);
+        Ok(Box::new(self.clone()))
     }
 }
 
@@ -73,6 +78,13 @@ impl VideoSource for Pictures {
         Ok(())
     }
     fn stop(&mut self) {}
+    fn can_hide_pointer(&self) -> bool {
+        true
+    }
+    fn show_pointer(&mut self, shown: bool) -> Result<(), MediaError> {
+        self.pointer.store(shown, Ordering::SeqCst);
+        Ok(())
+    }
 }
 
 struct NoInput;
@@ -129,6 +141,8 @@ impl SessionScreen for Screen {
 pub struct Device {
     pub app: Arc<App>,
     pub told: Arc<Told>,
+    /// Whether the newest visitor sees the mouse pointer of this device.
+    pub pointer: Arc<AtomicBool>,
     pub port: u16,
     pub folder: TempDir,
 }
@@ -163,14 +177,18 @@ impl Device {
         .unwrap();
         let port = free_port();
         app.change(Change::Port(port.to_string())).unwrap();
+        let pointer = Arc::new(AtomicBool::new(true));
         app.share_with(HostPorts {
-            video: Arc::new(Pictures),
+            video: Arc::new(Pictures {
+                pointer: Arc::clone(&pointer),
+            }),
             input: Arc::new(NoInput),
             screen: told.clone(),
         });
         Self {
             app: Arc::new(app),
             told,
+            pointer,
             port,
             folder,
         }

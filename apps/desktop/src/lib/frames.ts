@@ -2,8 +2,11 @@
 
 export const FRAME_HEADER_BYTES = 20;
 
+/** In the order of their numbers in the message. "broken" says that a frame could not be decoded. */
+const KINDS = ["h264", "rgba", "broken"] as const;
+
 export interface VideoFrameMessage {
-  kind: "h264" | "rgba";
+  kind: (typeof KINDS)[number];
   keyframe: boolean;
   width: number;
   height: number;
@@ -14,12 +17,11 @@ export interface VideoFrameMessage {
 export function parseFrame(buffer: ArrayBuffer): VideoFrameMessage | null {
   if (buffer.byteLength < FRAME_HEADER_BYTES) return null;
   const view = new DataView(buffer);
-  const kindByte = view.getUint8(0);
-  if (kindByte !== 0 && kindByte !== 1) return null;
+  const kind = KINDS[view.getUint8(0)];
+  if (!kind) return null;
   const width = view.getUint32(4, true);
   const height = view.getUint32(8, true);
   const payload = new Uint8Array(buffer, FRAME_HEADER_BYTES);
-  const kind = kindByte === 0 ? "h264" : "rgba";
   if (kind === "rgba" && payload.byteLength !== width * height * 4) return null;
   return {
     kind,

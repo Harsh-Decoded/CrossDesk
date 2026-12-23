@@ -171,8 +171,9 @@ impl Presenter {
         host: &DeviceInfo,
         monitors: &[MonitorInfo],
         permissions: PermissionSet,
+        shows_pointer: Option<bool>,
     ) -> RemoteScreen {
-        RemoteScreen::new(host, monitors, permissions, self.here)
+        RemoteScreen::new(host, monitors, permissions, shows_pointer, self.here)
     }
 
     pub fn file(&self, update: &TransferUpdate, side: Side) -> FileRow {

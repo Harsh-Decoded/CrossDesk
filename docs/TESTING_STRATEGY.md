@@ -5,12 +5,12 @@
 | Level | What | Where | Runs in CI |
 | --- | --- | --- | --- |
 | Unit | Domain rules, framing, crypto helpers, everything a screen says (`cdrp-presentation`), key maps, geometry, UI helpers | `#[cfg(test)]` modules, `*.test.ts`, `apps/android/app/src/test`, `apps/ios/CrossDeskTests` | Yes |
-| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
+| Integration | Real QUIC sessions between two in-process peers: every auth method, permission changes, revocation, throttling, host pinning, clipboard and files, keys that are down when control ends, cancelling (the host's question closes), settings that change during a question, another device at a saved address, the sign-in screen of Windows, a host that stops listening, what a host tells about its ways in and what counts as a failed try, a right to come in that ends while somebody signs in, a peer that reads nothing or opens unknown streams, the mouse pointer of the host (each viewer hides it for itself, who only watches sees it, a host that cannot or will not hide it, an older host), what both screens show meanwhile, one connection per phone app, several viewers of one phone | `crates/cdrp-application/tests/` (`session_flow.rs`, `held_input.rs`, `door_flow.rs`, `ways_in.rs`, `still_welcome.rs`, `odd_peers.rs`, `pointer_flow.rs`), `crates/cdrp-app/tests/` (`app_flow.rs`, `ending_flow.rs`, `identity_flow.rs`, `sign_in_flow.rs`), `crates/cdrp-ffi/tests/ffi_flow.rs` | Yes |
 | Colours | The core gives 1,206 brands the colours in a stored list (`colors.txt`), which was written from the design source | `crates/cdrp-presentation/tests/colors.rs` | Yes |
 | Design | The stored list still fits the design source (`brand.js`), and the checks of the design itself | `docs/design/check/all.sh` | No. By hand after every change in `docs/design/src` |
 | Adapter | X11 capture and input under Xvfb | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
 | Windows service | A visitor clicks beside Task Manager and on it, on a screen scaled to 150 %, through the real service; without the service normal windows still work | `crates/crossdesk-service/tests/admin_windows`, as administrator: `cargo test -p crossdesk-service --test admin_windows -- --ignored --test-threads=1` | Yes (Windows job) |
-| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
+| Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer, two viewers on two screens, the sharing ends with the last viewer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
 | Network (opt-in) | Real download and use of Cisco's OpenH264 | `cargo test -p cdrp-media -- --ignored` | No (needs internet) |
@@ -20,7 +20,7 @@
 
 ## Headless GNOME
 
-`scripts/headless-gnome.sh` runs a command in a GNOME Wayland session without a screen, with PipeWire, the desktop portals and the accessibility bus. `scripts/portal-dialog.py` and `scripts/crossdesk-ui.py` look at and press the dialogs the way a person would. On Ubuntu 24.04:
+`scripts/headless-gnome.sh` runs a command in a GNOME Wayland session with two screens that exist only in memory, with PipeWire, the desktop portals and the accessibility bus. `scripts/portal-dialog.py` and `scripts/crossdesk-ui.py` look at and press the dialogs the way a person would. On Ubuntu 24.04:
 
 ```bash
 sudo apt-get install -y gnome-shell xdg-desktop-portal-gnome pipewire wireplumber at-spi2-core python3-pyatspi
@@ -46,15 +46,23 @@ Run on real machines with the release build.
 
 **Every system**
 - [ ] A visit: the device appears under "Connected now" at once, on every page; the tray icon (computer) or the lasting notice (Android) shows the number; the main window does not come to the front
+- [ ] As a visitor, open, move, minimise and close windows on a computer, and scroll on a phone: text and colours are clean at once, and nothing turns soft and sharp again. The same after another quality was chosen on a shared phone
 - [ ] Someone asks: the window comes to the front, Enter and Escape do not allow, the codes match on both screens
 - [ ] End one person from the list, from the tray menu and from the phone's notice; "End all" with two people
 - [ ] Connect to a device by its name; with two devices of the same name both are shown first
 - [ ] Cancel a large file on either side: both stop, no half file stays, the session goes on
+- [ ] Control a Windows computer (10 from version 2004, or 11) and Ubuntu on Wayland, from a computer and from a phone: View (on phones More) → hide the other mouse pointer. It is gone at once, only your own is left, and it stays away after choosing another screen, after the lock screen, and in the next session. A second person who is connected still sees it. Show it again
+- [ ] Take control away from a person who hides the pointer: they see it again and get no choice. No choice either for a phone, for Linux with X11 and for a computer with CrossDesk 1.4.0
 - [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
 - [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
 
 **Windows 10 and 11**
+- [ ] The title bar: Close is red under the mouse. The button beside it shows two windows and says "Restore" while the window is maximised: with the button, a double click on the bar, Win+Up, and dragging the window to the top edge. The same in a session window
+- [ ] Close the main window, move the mouse away, and open it from the tray: Close is not red
+- [ ] Maximise a session window, minimise it, end the session on the other computer, and open the window again: the button still says "Restore"
+- [ ] Dark mode, with the Tab key and with a click into a field: the ring around fields, lists, buttons and switches is white, never black
+- [ ] A right click opens a menu only in text fields. F5, Ctrl+R, Ctrl+P, Ctrl+F and Ctrl+S do nothing in the main window; in a session they reach the other computer
 - [ ] Attended connect from Linux, Android and iOS; codes match on both screens
 - [ ] Unattended password; wrong password three times triggers lockout
 - [ ] Mouse, keyboard (including Ctrl+Alt+arrow keys), clipboard both ways, file both ways
@@ -84,7 +92,11 @@ Run on real machines with the release build.
 - [ ] First host start shows the portal dialog for screen and input; choosing "remember" skips it on the next start
 - [ ] Declining the portal dialog: the viewer reads "declined" instead of a protocol error
 - [ ] `sudo apt purge cross-desk` removes `~/.local/share/crossdesk` and the autostart entry; `~/Downloads/CrossDesk` is kept
-- [ ] Capture follows the chosen monitor; cursor visible
+- [ ] Capture follows the chosen monitor; the mouse pointer is visible with its right shape: over the empty desktop, over text, over the edge of a window, and with a large pointer set in the accessibility settings
+- [ ] Two people at once see the screen; when one leaves, the picture of the other goes on. The same with two monitors, each person on another one
+- [ ] Hide the other mouse pointer and show it again: GNOME asks nothing, the picture goes on at once, and the pointer has its right shape
+- [ ] A video that fills the screen, with the pointer hidden by the viewer and without: does the picture stand still (KI-33)? Also connect while the video runs
+- [ ] Untick "Remember This Selection" in GNOME's dialog: the viewer gets no choice for the pointer, everything else works
 - [ ] Remote input through the RemoteDesktop portal: typing, clicks, scrolling
 - [ ] Clipboard with a Wayland-native app and with an XWayland app
 - [ ] Revoking the permission in system settings makes the next host start ask again
@@ -99,7 +111,7 @@ Run on real machines with the release build.
 - [ ] Android 14 or newer: allow the sharing, wait ten minutes, then connect for the first time: the picture is there. End the session, wait again, connect again
 - [ ] Scroll a list on the phone from the touchpad of a laptop, also a little sideways: nothing is tapped. Turn the phone sideways: scrolling and clicking on the black border beside it does nothing
 - [ ] Android 15 or newer: lock the phone while it is shared. Newer versions of Android stop the sharing then: everybody is disconnected and the notice says so
-- [ ] Two to four people at once: all see the screen, and when one leaves the others still do
+- [ ] Two to four people at once: all see the screen, and when one leaves the others still do. One more joins while the phone has not moved for five seconds in a full-screen app: the picture comes too (KI-32)
 - [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so
 - [ ] Restart the phone: it is back at "Nobody"
 - [ ] Accessibility input: tap, long press, drag, typing

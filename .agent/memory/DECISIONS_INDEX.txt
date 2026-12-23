@@ -19,6 +19,8 @@ ADR-013 | 2026-12-10 | Connecting to a Windows PC before anyone signs in | accep
 ADR-014 | 2026-12-23 | Agent instructions and memory in .agent/ | accepted
 ADR-015 | 2026-12-23 | What the screens say, and a company's brand, live in the core | accepted
 ADR-016 | 2026-12-23 | Remote input on Windows goes through the service | accepted
+ADR-018 | 2026-12-23 | The mouse pointer is drawn by the host, for each viewer that wants to see it | accepted
+ADR-019 | 2026-12-23 | A clean picture after motion | accepted, merged with PR 33
 
 Owner decisions without a record of their own: product scope in
 instructions/ORIGINAL_PROMPT.txt, ways of working in instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt

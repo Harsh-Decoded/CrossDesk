@@ -32,6 +32,10 @@ export class FrameRenderer {
   push(buffer: ArrayBuffer): void {
     const frame = parseFrame(buffer);
     if (!frame || !this.context) return;
+    if (frame.kind === "broken") {
+      this.onDecodeError();
+      return;
+    }
     this.resize(frame.width, frame.height);
     if (frame.kind === "rgba") {
       const pixels = new Uint8ClampedArray(frame.payload);

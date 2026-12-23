@@ -134,6 +134,7 @@ pub(crate) struct Established {
     pub session_id: SessionId,
     pub monitors: Vec<MonitorInfo>,
     pub active_monitor: u32,
+    pub can_hide_pointer: bool,
     pub permissions: PermissionSet,
     pub reader: ControlReader,
     pub writer: ControlWriter,
@@ -246,6 +247,7 @@ async fn sign_in(
             .map(monitor_from_wire)
             .collect(),
         active_monitor: started.active_monitor,
+        can_hide_pointer: started.can_hide_pointer,
         permissions: PermissionSet::from_bits_truncate(started.permissions),
         reader,
         writer,

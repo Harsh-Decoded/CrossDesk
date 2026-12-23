@@ -23,6 +23,7 @@ class FakeSession : RemoteSession(NoHandle) {
             isPhone = false,
             screens = listOf(ScreenChoice(3u, "Left"), ScreenChoice(4u, "Right")),
             firstScreen = 4u,
+            showsPointer = true,
             rights = EVERYTHING,
             keys = emptyList(),
             buttons = emptyList(),
