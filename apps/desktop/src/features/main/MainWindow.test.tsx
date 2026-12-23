@@ -193,6 +193,47 @@ describe("connecting to a device", () => {
     expect(list().getByTitle("Ana’s laptop")).toBeVisible();
     expect(list().getByTitle("Home office")).toBeVisible();
     expect(list().queryByTitle("Meeting room")).not.toBeInTheDocument();
+    await user.click(list().getByTitle("Home office"));
+    expect(list().getByTitle("Ana’s laptop")).toBeVisible();
+    expect(list().queryByTitle("Meeting room")).not.toBeInTheDocument();
+    await user.clear(field());
+    expect(list().getByTitle("Meeting room")).toBeVisible();
+  });
+
+  it("keeps the list as it is on a click, so a double click stays on the same row", async () => {
+    const { backend, user } = await open();
+    const { devices } = await backend.getOverview();
+    const room = devices.near.find((device) => device.name === "Meeting room");
+    const secondRow = () => {
+      const [, second] = list().getAllByRole("listitem");
+      return within(second as HTMLElement).getByRole("button");
+    };
+    await user.type(field(), "e");
+    expect(secondRow()).toHaveAttribute("title", "Meeting room");
+    await user.click(secondRow());
+    // Again at the same place, whatever is there now.
+    await user.dblClick(secondRow());
+    expect(backend.openSession).toHaveBeenCalledExactlyOnceWith(room?.id);
+  });
+
+  it("opens the page of a found device beside the list, and keeps what was typed", async () => {
+    const { user } = await open();
+    await user.type(field(), "meeting");
+    await user.click(list().getByTitle("Meeting room"));
+    expect(heading("Meeting room")).toBeVisible();
+    expect(field()).toHaveValue("meeting");
+    expect(list().queryByTitle("Front desk PC")).not.toBeInTheDocument();
+    await user.click(button("Settings"));
+    expect(field()).toHaveValue("meeting");
+  });
+
+  it("empties the field when a connection is opened from the page of the device", async () => {
+    const { user } = await open();
+    await user.type(field(), "meeting");
+    await user.click(list().getByTitle("Meeting room"));
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Connect" }));
+    expect(field()).toHaveValue("");
+    expect(list().getByTitle("Front desk PC")).toBeVisible();
   });
 
   it("connects from the page of a device, and with a double click", async () => {

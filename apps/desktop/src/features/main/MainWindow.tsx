@@ -10,6 +10,7 @@ import { DeviceList } from "./DeviceList";
 import { DevicePage } from "./DevicePage";
 import { PersonPage } from "./PersonPage";
 import { shownPage, type Place, type Shown } from "./place";
+import { NO_SEARCH } from "./search";
 import { SettingsPage } from "./SettingsPage";
 import { ThisComputerPage } from "./ThisComputerPage";
 import { TrustedPage } from "./TrustedPage";
@@ -20,6 +21,7 @@ export function MainWindow() {
   const { look } = useStart();
   const { overview, renew } = useOverview();
   const [place, setPlace] = useState<Place>({ page: "self" });
+  const [search, setSearch] = useState(NO_SEARCH);
   const shown = overview && shownPage(place, overview, look);
 
   return (
@@ -33,10 +35,22 @@ export function MainWindow() {
       {overview && shown && (
         <>
           <div className="window__body">
-            <DeviceList overview={overview} shown={shown} onOpen={setPlace} />
+            <DeviceList
+              overview={overview}
+              shown={shown}
+              onOpen={setPlace}
+              search={search}
+              onSearch={setSearch}
+            />
             <main className="page">
               <div className="page__content">
-                <Page overview={overview} shown={shown} onOpen={setPlace} renew={renew} />
+                <Page
+                  overview={overview}
+                  shown={shown}
+                  onOpen={setPlace}
+                  onConnected={() => setSearch(NO_SEARCH)}
+                  renew={renew}
+                />
               </div>
             </main>
           </div>
@@ -54,7 +68,13 @@ export interface PageProps {
   renew: () => Promise<void>;
 }
 
-function Page({ shown, ...props }: PageProps & { shown: Shown }) {
+interface ShownPageProps extends PageProps {
+  shown: Shown;
+  /** A connection to another device was opened. */
+  onConnected: () => void;
+}
+
+function Page({ shown, onConnected, ...props }: ShownPageProps) {
   const { overview, onOpen } = props;
   switch (shown.page) {
     case "self":
@@ -67,6 +87,7 @@ function Page({ shown, ...props }: PageProps & { shown: Shown }) {
           visits={overview.activity.rows.filter(
             (row) => row.kind === "visit" && row.deviceId === shown.device.id,
           )}
+          onConnected={onConnected}
           onForgotten={() => onOpen({ page: "self" })}
         />
       );

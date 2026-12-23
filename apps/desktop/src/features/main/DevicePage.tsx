@@ -18,17 +18,22 @@ interface DevicePageProps {
   device: Device;
   /** When it connected to this computer, the last visit first. */
   visits: ActivityRow[];
+  onConnected: () => void;
   onForgotten: () => void;
 }
 
 /** Another device that is not connected now. */
-export function DevicePage({ device, visits, onForgotten }: DevicePageProps) {
+export function DevicePage({ device, visits, onConnected, onForgotten }: DevicePageProps) {
   const backend = useBackend();
   const { look } = useStart();
   const { problem, run } = useAction();
   const [isForgetting, setIsForgetting] = useState(false);
   const showsItsVisits = look.canBeSeen && visits.length > 0;
   const isTrusted = look.canBeSeen && device.trusted;
+
+  const connect = async () => {
+    if (await run(() => backend.openSession(device.id))) onConnected();
+  };
 
   return (
     <>
@@ -39,11 +44,7 @@ export function DevicePage({ device, visits, onForgotten }: DevicePageProps) {
           <DevicePicture platform={device.platform} lamp={device.near ? "lit" : "dark"} size={40} />
         }
       >
-        <Button
-          kind="main"
-          width={88}
-          onClick={() => void run(() => backend.openSession(device.id))}
-        >
+        <Button kind="main" width={88} onClick={() => void connect()}>
           Connect
         </Button>
       </PageHeading>

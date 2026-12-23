@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
 import { useBackend } from "../../api";
 import type { Device, Overview, Person, Platform } from "../../api/types";
@@ -9,41 +9,43 @@ import { Problem } from "../../components/Rows";
 import { useStart } from "../../look";
 import { ConnectField } from "./ConnectField";
 import { listedDevices, type Place, type Shown } from "./place";
+import { NO_SEARCH, type Search } from "./search";
 import { useAction } from "../../lib/useAction";
 
 const PICTURE_SIZE = 28;
 const FIRST_START =
   "Computers you connect to stay here. Others on your network show up by themselves.";
 
-interface DeviceListProps {
+interface PeopleProps {
   overview: Overview;
   shown: Shown;
   onOpen: (place: Place) => void;
 }
 
+interface DeviceListProps extends PeopleProps {
+  search: Search;
+  onSearch: Dispatch<SetStateAction<Search>>;
+}
+
 /** The frame on the left: everyone who is connected, this computer, and the other devices. */
-export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
+export function DeviceList({ overview, shown, onOpen, search, onSearch }: DeviceListProps) {
   const backend = useBackend();
   const { look, words } = useStart();
-  const [typed, setTyped] = useState("");
-  /** The IDs of several devices with the name that was typed. */
-  const [sameName, setSameName] = useState<string[]>([]);
   const { problem, run } = useAction();
+  const { typed, sameName } = search;
 
   const type = (text: string) => {
-    setTyped(text);
-    setSameName([]);
+    onSearch({ typed: text, sameName: [] });
     if (problem) void run(async () => undefined);
-  };
-  const open = (place: Place) => {
-    type("");
-    onOpen(place);
   };
   const connect = (target: string) =>
     void run(async () => {
       const opening = await backend.openSession(target);
-      if (opening.kind === "several") setSameName(opening.value);
-      else type("");
+      if (opening.kind === "several") {
+        onSearch((now) => ({ ...now, sameName: opening.value }));
+      } else {
+        onSearch(NO_SEARCH);
+      }
     });
 
   const text = typed.trim().toLowerCase();
@@ -56,6 +58,7 @@ export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
   const isFresh = look.canConnect && !devices.some((device) => device.saved);
 
   const showsSelf = ["self", "trusted", "activity"].includes(shown.page);
+  // A click leaves the list as it is: the second click of a double click must hit the same row.
   const row = (device: Device) => (
     <DeviceRow
       key={device.id}
@@ -65,7 +68,7 @@ export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
       lamp={device.near ? "lit" : "dark"}
       when={device.when}
       isOpen={shown.page === "device" && shown.device.id === device.id}
-      onOpen={() => open({ page: "device", id: device.id })}
+      onOpen={() => onOpen({ page: "device", id: device.id })}
       onConnect={() => connect(device.id)}
     />
   );
@@ -77,7 +80,7 @@ export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
       )}
       <div className="device-list__groups">
         <Problem text={problem} />
-        <ConnectedNow overview={overview} shown={shown} onOpen={open} />
+        <ConnectedNow overview={overview} shown={shown} onOpen={onOpen} />
         {!text && look.canBeSeen && (
           <ul>
             <DeviceRow
@@ -86,7 +89,7 @@ export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
               platform={overview.here.platform}
               lamp="lit"
               isOpen={showsSelf}
-              onOpen={() => open({ page: "self" })}
+              onOpen={() => onOpen({ page: "self" })}
             />
           </ul>
         )}
@@ -104,7 +107,7 @@ export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
       </div>
       <div>
         {overview.update && (
-          <button type="button" className="foot-row" onClick={() => open({ page: "settings" })}>
+          <button type="button" className="foot-row" onClick={() => onOpen({ page: "settings" })}>
             <Icon name="update" /> Update ready
           </button>
         )}
@@ -118,7 +121,7 @@ export function DeviceList({ overview, shown, onOpen }: DeviceListProps) {
           type="button"
           className="foot-row"
           aria-current={shown.page === "settings"}
-          onClick={() => open({ page: "settings" })}
+          onClick={() => onOpen({ page: "settings" })}
         >
           <Icon name="sliders" /> Settings
         </button>
@@ -171,7 +174,7 @@ function DeviceRow(props: DeviceRowProps) {
 }
 
 /** Who is connected is always visible, and ending it is one step away. */
-function ConnectedNow({ overview, shown, onOpen }: DeviceListProps) {
+function ConnectedNow({ overview, shown, onOpen }: PeopleProps) {
   const backend = useBackend();
   const { persons } = overview.people;
   const isOpen = (person: Person) =>
