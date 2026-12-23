@@ -63,7 +63,7 @@ Run on real machines with the release build.
 - [ ] `CrossDeskService` is installed and running after install (Services app), removed after uninstall
 - [ ] During a session, trigger a UAC prompt on the host: the viewer sees it and can click **Yes**
 - [ ] Lock the host (Win+L): the viewer sees the lock screen and can sign in
-- [ ] Keys → Lock: the host locks. After signing in again, typing E writes an e and does not open the Explorer
+- [ ] Keys → Lock: the host locks. After signing in again, typing E writes an e and does not open the Explorer. From a Linux computer, Win+Ctrl+L does not lock it
 - [ ] Who can connect → a choice with a password, in its window "Connect before anyone signs in to Windows" ticked, and Settings → "Start when I sign in" on: sign out, connect with the password, see the sign-in screen and sign in; the session ends and a new connection reaches the desktop
 - [ ] Same after a restart of the PC, before anyone signs in
 - [ ] With that switch off, nothing answers while nobody is signed in. The same after "Anyone I allow" or "Nobody" was chosen: the old password does not work at the sign-in screen any more
@@ -71,7 +71,8 @@ Run on real machines with the release build.
 - [ ] First host start downloads the Cisco codec; the end of Settings credits Cisco
 - [ ] Uninstall with `-setup.exe` and "Delete the application data" ticked: `%APPDATA%\CrossDesk` and `C:\Windows\System32\config\systemprofile\AppData\Roaming\CrossDesk` are gone; `Downloads\CrossDesk` is kept. Unticked: only the service's folder is gone
 - [ ] Update over an installed version: settings, trusted devices and "connect before sign-in" survive
-- [ ] Install an update while a phone controls this computer and this computer controls another one: both read within a second or two that the session ended, not that the network dropped. The same with Quit in the tray
+- [ ] Install an update while a phone controls this computer and this computer controls another one. The other computer reads within a second or two that the session ended, not that the network dropped. The phone too on Linux; on Windows it stays connected until Windows allowed the installer, and then reads that the connection was lost. With Quit in the tray both read that it ended
+- [ ] Windows: say No when Windows asks about the update. CrossDesk starts again, and others can connect again. Do the same as a visitor who controls the computer: the question of Windows can be seen and answered from there
 
 **Windows and Android hosts** (the Ubuntu host is covered by the Scenarios job)
 - [ ] Connect without a password, then press Cancel while the host shows "Allow?": the host's prompt (and its Android notification) closes at once
@@ -94,6 +95,7 @@ Run on real machines with the release build.
 - [ ] Android 14 or newer: that question offers only the whole screen, not a single app
 - [ ] Android 13 or newer, refuse the notices when Android asks: "Who can connect" says "Notices are off". "Allow notices" asks once more, and after a second no it opens the settings of the app. Allowed there, the line is gone after coming back. The same after only "Screen sharing" was switched off in those settings
 - [ ] Android 14 or newer: allow the sharing, wait ten minutes, then connect for the first time: the picture is there. End the session, wait again, connect again
+- [ ] Scroll a list on the phone from the touchpad of a laptop, also a little sideways: nothing is tapped. Turn the phone sideways: scrolling and clicking on the black border beside it does nothing
 - [ ] Android 15 or newer: lock the phone while it is shared. Newer versions of Android stop the sharing then: everybody is disconnected and the notice says so
 - [ ] Two to four people at once: all see the screen, and when one leaves the others still do
 - [ ] Stop sharing in Android's own status bar: everybody is disconnected and the notice says so

@@ -229,7 +229,7 @@ Hosting on, nobody may ask and no password set is possible in old settings: show
 
 On Android every choice but "Nobody" makes Android ask its own question. If the person says no, the choice goes back to "Nobody" and the page says so. The same happens without a question after a restart of the phone, or when Android stops the sharing.
 
-The messages before and after a session (`NOTES` in `src/words.js`) and their reasons in the core: `noanswer` ConsentTimedOut, `declined` ConsentDenied, `password` AuthenticationFailed, `toomany` TooManyAttempts, `unreachable` Unreachable, `noscreen` ScreenUnavailable, `version` VersionMismatch, `removed` DeviceRevoked, `different` HostIdentityChanged, `notproven` HostNotVerified, `failed` ProtocolViolation, `ended` ended here, `endedthere` HostDisconnected, `lost` NetworkLost. Not on the canvas (section 4): Busy, and what the viewer finds out by itself, NoPassword and NoWayIn.
+The messages before and after a session (`NOTES` in `src/words.js`) and their reasons in the core: `noanswer` ConsentTimedOut, `declined` ConsentDenied, `password` AuthenticationFailed, `toomany` TooManyAttempts, `unreachable` Unreachable, `noscreen` ScreenUnavailable, `version` VersionMismatch, `removed` DeviceRevoked, `different` HostIdentityChanged, `notproven` HostNotVerified, `failed` ProtocolViolation, `ended` ended here, `endedthere` HostDisconnected, `lost` NetworkLost. Not on the canvas (section 4): Busy, and what the viewer finds out by itself, NoPassword, NoWayIn and NoDecoder.
 
 ## 6. The brand of a company
 
