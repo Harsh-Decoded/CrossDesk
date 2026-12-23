@@ -61,6 +61,11 @@ impl RemoteSession {
         Ok(self.connected.session.send_input(event))
     }
 
+    /// Presses the keys of a `KeyAction`, all together.
+    pub fn press_keys(&self, codes: Vec<u16>) -> Result<(), FfiError> {
+        Ok(cdrp_app::press_keys(&self.connected.session, &codes)?)
+    }
+
     pub fn select_screen(&self, id: u32) {
         self.connected.session.select_monitor(id);
     }

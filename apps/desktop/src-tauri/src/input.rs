@@ -63,22 +63,6 @@ impl TryFrom<PageInput> for InputEvent {
     }
 }
 
-/// Pressing several keys together: down in this order, up the other way round.
-pub fn press_together(codes: &[u16]) -> Result<Vec<InputEvent>, CommandError> {
-    let keys = codes
-        .iter()
-        .map(|code| KeyCode::new(u32::from(*code)))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| CommandError::new(&error.to_string()))?;
-    let key = |code: &KeyCode, pressed| InputEvent::Key {
-        code: *code,
-        pressed,
-    };
-    let down = keys.iter().map(|code| key(code, true));
-    let up = keys.iter().rev().map(|code| key(code, false));
-    Ok(down.chain(up).collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,19 +78,5 @@ mod tests {
         assert!(read(r#"{"kind":"button","button":"left","pressed":true}"#).is_ok());
         assert!(read(r#"{"kind":"move","x":0.5,"y":1.0}"#).is_ok());
         assert!(read(r#"{"kind":"move","x":2.0,"y":0.0}"#).is_err());
-    }
-
-    #[test]
-    fn keys_pressed_together_go_up_in_the_other_order() {
-        let pressed: Vec<(u16, bool)> = press_together(&[29, 46])
-            .unwrap()
-            .into_iter()
-            .map(|event| match event {
-                InputEvent::Key { code, pressed } => (code.evdev(), pressed),
-                other => panic!("not a key: {other:?}"),
-            })
-            .collect();
-        assert_eq!(pressed, [(29, true), (46, true), (46, false), (29, false)]);
-        assert!(press_together(&[0]).is_err());
     }
 }

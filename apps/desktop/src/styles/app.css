@@ -910,12 +910,7 @@ button:disabled {
   flex: 1 1 200px;
 }
 
-.rights-boxes {
-  min-width: 0;
-  border: 0;
-}
-
-.rights-boxes legend {
+.rights-legend {
   padding: 0 0 4px;
   font-weight: 600;
 }

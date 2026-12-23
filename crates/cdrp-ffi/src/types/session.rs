@@ -79,6 +79,8 @@ pub struct RemoteScreen {
     pub rights: Rights,
     /// For the menu "Keys", or "Phone".
     pub keys: Vec<KeyAction>,
+    /// Back, Home and Recent of a phone. Empty for a computer.
+    pub buttons: Vec<KeyAction>,
 }
 
 /// One screen of the other device.

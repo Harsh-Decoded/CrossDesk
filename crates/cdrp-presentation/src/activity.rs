@@ -359,7 +359,7 @@ impl Chart {
         for (name, visits, seconds) in seconds_of_days {
             let length = match visits {
                 0 => "no visits".to_owned(),
-                _ => short_duration(seconds),
+                _ => start_small(&short_duration(seconds)),
             };
             chart.days.push(ActivityDay {
                 text: format!("{name}: {length}"),
@@ -376,13 +376,13 @@ impl Chart {
             0 => "Time connected each day. No visits in two weeks.".to_owned(),
             _ => format!(
                 "Time connected each day. Longest: {}.",
-                short_duration(self.longest)
+                start_small(&short_duration(self.longest))
             ),
         }
     }
 
     fn total(&self) -> String {
-        let length = short_duration(self.seconds);
+        let length = start_small(&short_duration(self.seconds));
         match self.visits {
             0 => "No visits in two weeks.".to_owned(),
             1 => format!("1 visit in two weeks, {length}."),
@@ -507,7 +507,7 @@ mod tests {
     fn a_visit_cut_off_by_a_stopped_app_has_no_length() {
         let activity = activity(&[started(SessionId::new(), 30)], &[]);
         assert_eq!(activity.rows[0].long, "");
-        assert_eq!(activity.days[13].text, "Today: Under 1 min");
+        assert_eq!(activity.days[13].text, "Today: under 1 min");
     }
 
     #[test]

@@ -13,7 +13,7 @@ use tauri::{State, WebviewWindow};
 use zeroize::Zeroizing;
 
 use crate::error::{CommandError, CommandResult};
-use crate::input::{PageInput, press_together};
+use crate::input::PageInput;
 use crate::session_view::SessionView;
 use crate::state::AppState;
 
@@ -141,11 +141,7 @@ pub fn press_keys(
     state: State<'_, AppState>,
     codes: Vec<u16>,
 ) -> CommandResult<()> {
-    let session = session(&window, &state)?;
-    for event in press_together(&codes)? {
-        session.send_input(event);
-    }
-    Ok(())
+    Ok(cdrp_app::press_keys(&session(&window, &state)?, &codes)?)
 }
 
 #[tauri::command]

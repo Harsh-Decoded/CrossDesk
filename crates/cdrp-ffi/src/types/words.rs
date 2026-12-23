@@ -77,4 +77,6 @@ pub struct KeyAction {
     pub label: String,
     /// "Ctrl Alt Del", or empty on a phone.
     pub keys: String,
+    /// The keys as evdev codes: pressed in this order, released the other way round.
+    pub codes: Vec<u16>,
 }

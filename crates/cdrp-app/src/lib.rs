@@ -8,6 +8,7 @@ mod connecting;
 mod downloads;
 mod error;
 mod files;
+mod keys;
 mod known_devices;
 mod overview;
 mod settings;
@@ -32,6 +33,7 @@ pub use cdrp_application::CancellationToken;
 pub use connecting::{ConnectFailure, Connected, SessionNews, SessionScreen};
 pub use error::{AppError, AppResult};
 pub use files::{send_file, stop_file};
+pub use keys::press_keys;
 pub use overview::{AccessState, Overview, SettingsState, ThisDevice};
 pub use settings::{Change, NewPassword};
 pub use sharing::{Answer, HostPorts, HostScreen};
@@ -54,7 +56,7 @@ pub struct AppConfig {
     pub paths: AppPaths,
     pub presenter: Arc<Presenter>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
-    /// The name of this device, if the system knows a good one and none was chosen yet.
+    /// The name of this device where the system decides it, as on a phone. It wins every time.
     pub device_name: Option<String>,
     pub listener: Arc<dyn AppListener>,
     /// The runtime that connections and transfers run on.

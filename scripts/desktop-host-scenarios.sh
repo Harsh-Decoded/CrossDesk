@@ -59,8 +59,17 @@ ok() {
 "$phone" prepare-host "$HOME/.local/share/crossdesk" "$password"
 "$root/target/debug/crossdesk-desktop" >"$HOME/app.log" 2>&1 &
 app_pid=$!
-trap 'kill "$app_pid" 2>/dev/null || true; [ -n "$phone_pid" ] && kill "$phone_pid" 2>/dev/null || true' EXIT
-ui wait-shown "Allow remote control"
+finish() {
+  local result=$?
+  kill "$app_pid" 2>/dev/null || true
+  [ -n "$phone_pid" ] && kill "$phone_pid" 2>/dev/null || true
+  if [ "$result" -ne 0 ]; then
+    echo "the log of the app ends with:" >&2
+    tail -n 30 "$HOME/app.log" >&2
+  fi
+}
+trap finish EXIT
+ui wait-shown "Who can connect"
 
 scenario "Cancel while the host asks 'Allow?': the question closes"
 start_phone
@@ -78,7 +87,7 @@ portal wait-count 1
 press_cancel_on_phone
 phone_shows "^cancelled$"
 portal wait-count 0
-ui wait-gone "Active remote session"
+ui wait-gone "Connected now"
 stop_phone
 ok
 
@@ -97,9 +106,9 @@ portal wait-count 1
 portal press Share
 phone_shows "^live$"
 phone_shows "^picture$"
-ui wait-shown "Active remote session"
+ui wait-shown "Connected now"
 press_cancel_on_phone
-ui wait-gone "Active remote session"
+ui wait-gone "Connected now"
 stop_phone
 ok
 
@@ -109,7 +118,7 @@ phone_shows "^live$"
 portal wait-count 0
 phone_shows "^picture$"
 press_cancel_on_phone
-ui wait-gone "Active remote session"
+ui wait-gone "Connected now"
 stop_phone
 ok
 
@@ -120,7 +129,25 @@ ui press "Allow"
 phone_shows "^live$"
 phone_shows "^picture$"
 press_cancel_on_phone
-ui wait-gone "Active remote session"
+ui wait-gone "Connected now"
+stop_phone
+ok
+
+scenario "Decline on the host reads as declined on the phone"
+start_phone
+phone_shows "^awaiting "
+ui press "Decline"
+phone_shows "^failed They said no$"
+ui wait-gone "wants to connect"
+stop_phone
+ok
+
+scenario "End on the host: the phone sees that the session ended"
+start_phone "$password"
+phone_shows "^picture$"
+ui press "End the session with Phone"
+phone_shows "^ended Session ended$"
+ui wait-gone "Connected now"
 stop_phone
 ok
 
