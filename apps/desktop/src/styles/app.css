@@ -1168,13 +1168,21 @@ button:disabled {
 
 .session-file__line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 10px 12px;
 }
 
-.session-file__name {
+.session-file__text {
+  flex: 1 1 140px;
   min-width: 0;
+}
+
+.session-file__buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 /* ---------------------------------------------------------------- before and after a session */

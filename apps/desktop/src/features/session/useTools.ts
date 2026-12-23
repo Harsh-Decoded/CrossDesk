@@ -55,6 +55,7 @@ export function useTools(session: StartedSession) {
     pressKeys: (codes: number[]) => void backend.pressKeys(codes).catch(ignore),
     sendFile: () => void files.run(sendFile),
     fileProblem: files.problem,
+    closeFileProblem: files.clearProblem,
   };
 }
 

@@ -402,6 +402,27 @@ describe("during a session", () => {
     expect(bar()).toBeNull();
   });
 
+  it("the line about a file that cannot be sent can be closed", async () => {
+    const { backend, user } = await open();
+    backend.sendFileToDevice.mockRejectedValueOnce("This file cannot be opened.");
+    await user.click(button("Send a file"));
+    const files = within(screen.getByRole("status", { name: "Files" }));
+    expect(files.getByText("This file cannot be opened.")).toBeVisible();
+    files.getByText("Close").focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByText("This file cannot be opened.")).not.toBeInTheDocument();
+    expect(remoteScreen()).toHaveFocus();
+  });
+
+  it("the line of a file that was saved can be closed too", async () => {
+    const { backend, fileMoved, user } = await open();
+    await fileMoved({ ...FILE, busy: false, action: "show", actionLabel: "Show" });
+    const files = within(screen.getByRole("status", { name: "Files" }));
+    await user.click(files.getByText("Close"));
+    expect(backend.closeFile).toHaveBeenCalledWith("file-1");
+    expect(screen.queryByText("floor-plan.pdf")).not.toBeInTheDocument();
+  });
+
   it("says that it ended, and connects again", async () => {
     const { backend, tell, user } = await open();
     await tell({ kind: "ended", value: sampleNote("lost") });

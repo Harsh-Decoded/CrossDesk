@@ -109,7 +109,12 @@ export function LiveSession(props: LiveSessionProps) {
             </Button>
           </div>
         )}
-        <SessionFiles files={files} problem={tools.fileProblem} onClose={onCloseFile} />
+        <SessionFiles
+          files={files}
+          onClose={onCloseFile}
+          problem={tools.fileProblem}
+          onCloseProblem={tools.closeFileProblem}
+        />
       </main>
     </div>
   );
