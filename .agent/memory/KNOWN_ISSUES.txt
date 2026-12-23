@@ -22,6 +22,8 @@ KI-20 | Files that an iPhone received are not in its backups. | They are gone af
 KI-21 | CrossDesk 1.3.2 and earlier on Android 14 and newer: if the first visitor comes more than five minutes after sharing was turned on, Android refuses the picture and nobody can connect. Found in the code and Android's rules, not on a phone. | 1.3.2 is hardly usable there. | Turn sharing off and on. | fixed for 1.4.0 (CD-004), needs a real phone
 KI-22 | On Linux, SIGTERM (signing out, shutting down) ends the app without a goodbye. | Whoever is connected notices only after 30 s. | none | nobody
 KI-23 | "Lock" on Windows calls LockWorkStation, because Windows can ignore Win L from a program. Compiled, never run. | Unknown until somebody tries it on a real PC. | - | the owner's next test on Windows
+KI-24 | A phone has one finger for all visitors. If two of them hold the mouse button at the same time, their touches mix, and one can be lost. | A tap must be repeated. | One person at a time taps. | nobody
+KI-25 | Windows: when an update starts, the updater ends the app without a goodbye to those who are connected to this computer. | They notice after 30 s. | none | nobody (needs our own start of the installer)
 
 RELEASE AND CI
 KI-09 | Auto-update and build attestations do not work while the repository is private, and auto-update finds nothing until a release is published. Installers are not signed for Windows. | No updates; SmartScreen warns. | Publish, and keep the repository or another server public. | Q-003, CD-012

@@ -108,7 +108,7 @@
 - Gradle's incremental build gave "Unresolved reference" for files that exist after the source folder had moved. Delete `build/` before you believe such errors.
 - Android 14 and newer: the person's answer to "share the screen?" is good for one virtual display, made within five minutes. Make it at once, without a surface, and give it one when somebody watches (`ScreenShareService.mirror`).
 - An Android phone does a touch only when the finger goes up. If control ends in the middle of a drag, a normal "button up" would carry it out, so the core calls `InputInjector::let_go` instead of `inject`.
-- Android shows only dots of a password field, and typing one more letter means writing the whole text. Keep what the visitor typed in memory (`TypedPassword`), only as long as the field has the focus.
+- Android shows only dots of a password field, and typing one more letter means writing the whole text. Keep what the visitor typed in memory (`TypedPassword`), until another field gets the focus or nobody may type any more. Android sends no event when a focus is only lost.
 - Compose for Android: a real keyboard's arrows and Delete are eaten by the text field. Catch them in `onPreviewKeyEvent`, not in `onKeyEvent`.
 - Compile the Android app against the lowest Android version that it supports too (its `android.jar`): a constant such as `ACTION_IME_ENTER` compiles, and crashes only on the old phone.
 - XcodeGen writes its own version keys (1.0) into Info.plist unless `project.yml` sets `CFBundleShortVersionString` and `CFBundleVersion`.
@@ -127,7 +127,12 @@
 - WebKitGTK sends no `blur` when the focused element is removed, Chromium does. In both, disabling the focused button loses the focus: use `aria-disabled` while it is busy.
 - A `<dialog>` can give the focus back only while it is in the page: close it in a layout effect. Chromium closes it by itself after several quick Escapes, also if `cancel` is prevented.
 - While one mouse button is down, the others arrive only as `pointermove`: compare `event.buttons` with what is held.
-- On Windows, tauri-plugin-updater ends the process itself. `RunEvent::Exit` does not come, so say goodbye in `on_before_exit`.
+- On Windows, tauri-plugin-updater ends the process itself, and `RunEvent::Exit` does not come. It calls `on_before_exit` before Windows asks whether the installer may start, and the person can say no: do there only what a new start of the app brings back, and keep the visitors, because one of them may have to say yes.
+- Android performs a gesture whose end is its start as a tap. A wheel that turns only sideways must not become a gesture.
+- Alt that goes down and up alone opens the menu bar of a Windows program. Do not send AltGr of a phone's keyboard before a key needs it.
+- CSS `fill`, `fill-opacity` and `visibility` can be undone by a child, `opacity` and `display` cannot.
+- `position: sticky` at the bottom of a box that scrolls hides what has the focus: give the box `scroll-padding-bottom`.
+- A test that fails 1 time in 13 has a cause: loop the test binary (also with busy loops beside it) before and after the fix.
 - Win L from `SendInput` may be ignored by Windows. `LockWorkStation` is the documented way. Let the keys go before it: their release would only reach the lock screen.
 - `docs/design/check/clicks.js` has short time limits and fails on a busy computer. Run it alone before you look for a bug.
 - Do not start a trial merge or revert in the folder where tests are being built at that moment.
