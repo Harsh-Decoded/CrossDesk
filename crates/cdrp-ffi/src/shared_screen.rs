@@ -333,10 +333,7 @@ impl Broadcast {
                 {
                     self.source.update_settings(fps, kbps);
                 }
-                _ => self
-                    .source
-                    .start(wishes.monitor_id, fps, kbps)
-                    .map_err(unavailable)?,
+                _ => self.start_source(&wishes, running)?,
             }
             running = Some((wishes.monitor_id, wishes.settings));
             if wishes.keyframe {
@@ -347,6 +344,24 @@ impl Broadcast {
             }
         }
         Ok(())
+    }
+
+    /// If the source cannot do what somebody wishes, such as 60 frames a second, everybody goes on
+    /// with what ran `before`.
+    fn start_source(
+        &self,
+        wishes: &Wishes,
+        before: Option<(u32, VideoSettings)>,
+    ) -> Result<(), MediaError> {
+        let start = |monitor_id, settings: VideoSettings| {
+            self.source
+                .start(monitor_id, settings.max_fps(), settings.bitrate_kbps())
+                .map_err(unavailable)
+        };
+        start(wishes.monitor_id, wishes.settings).or_else(|error| {
+            let (monitor_id, settings) = before.ok_or(error)?;
+            start(monitor_id, settings)
+        })
     }
 
     /// Nothing, if everybody left. From then on nobody can join any more.
@@ -459,6 +474,8 @@ mod tests {
         #[default]
         None,
         CannotStart,
+        /// Its encoder is too weak for [`SMOOTH`].
+        CannotDoSmooth,
         Throws,
     }
 
@@ -493,12 +510,17 @@ mod tests {
         }
         fn start(&self, monitor_id: u32, fps: u32, kbps: u32) -> Result<(), PhoneError> {
             self.log(Call::Start(monitor_id, fps, kbps));
-            match self.trouble {
-                Trouble::CannotStart => Err(PhoneError::Failed {
+            let is_too_much = match self.trouble {
+                Trouble::CannotStart => true,
+                Trouble::CannotDoSmooth => fps == SMOOTH.0,
+                _ => false,
+            };
+            if is_too_much {
+                return Err(PhoneError::Failed {
                     reason: "no encoder".to_owned(),
-                }),
-                _ => Ok(()),
+                });
             }
+            Ok(())
         }
         fn next_frame(&self) -> Option<FfiFrame> {
             assert!(self.trouble != Trouble::Throws, "the app threw something");
@@ -775,6 +797,23 @@ mod tests {
         // The next one tries again.
         drop(rig.join());
         assert_eq!(rig.phone.count(&Call::Create), 2);
+    }
+
+    #[test]
+    fn a_wish_that_the_phone_cannot_fulfil_ends_no_session() {
+        let rig = Rig::with(Trouble::CannotDoSmooth);
+        let mut views = [rig.watch(SHARP), rig.watch(SHARP)];
+        rig.show(1, true);
+        assert_eq!(views.each_mut().map(next), [1, 1]);
+
+        views[0]
+            .update_settings(VideoSettings::clamped(SMOOTH.0, SMOOTH.1))
+            .unwrap();
+        eventually(|| rig.phone.count(&Call::Start(0, 24, 20_000)) == 2);
+        rig.show(2, true);
+        assert_eq!(views.each_mut().map(next), [2, 2]);
+        let refused = Call::Start(0, 60, 20_000);
+        assert_eq!(rig.phone.count(&refused), 1, "it is not tried again");
     }
 
     #[test]
