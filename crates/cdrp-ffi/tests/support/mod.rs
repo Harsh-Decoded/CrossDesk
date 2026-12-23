@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 use std::net::UdpSocket;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use cdrp_app::{Overview, SessionNews};
@@ -359,17 +359,25 @@ pub fn address(port: u16) -> String {
 }
 
 /// A port below 32768: the system never gives those to the sockets of tests that run meanwhile.
-/// The process id keeps two test runs on one machine apart.
 pub fn free_port() -> u16 {
-    static ASKED: AtomicU32 = AtomicU32::new(0);
-    let first = std::process::id() % 1_000 * 10;
+    static BLOCK: LazyLock<(UdpSocket, u16)> = LazyLock::new(claim_ports);
+    static ASKED: AtomicU16 = AtomicU16::new(1);
     loop {
-        let port = 20_000 + first + ASKED.fetch_add(1, Ordering::Relaxed) % 2_000;
-        let port = u16::try_from(port).unwrap();
+        let port = BLOCK.1 + ASKED.fetch_add(1, Ordering::Relaxed);
         if UdpSocket::bind(("0.0.0.0", port)).is_ok() {
             return port;
         }
     }
+}
+
+/// Test runs that share the machine must not get the same port. So each one takes a block of
+/// ports, and shows that by holding the first of them until it ends. The tests of cdrp-app do the
+/// same with the same blocks.
+fn claim_ports() -> (UdpSocket, u16) {
+    (20_000..32_000)
+        .step_by(200)
+        .find_map(|first| Some((UdpSocket::bind(("0.0.0.0", first)).ok()?, first)))
+        .expect("no ports left for this test run")
 }
 
 pub fn wait_until(check: impl Fn() -> bool) {
