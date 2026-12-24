@@ -20,6 +20,8 @@ pub struct FileRow {
     /// Where a received file was saved.
     pub path: Option<String>,
     pub problem: bool,
+    /// The line goes away by itself.
+    pub over: bool,
 }
 
 /// What the button beside a file does.

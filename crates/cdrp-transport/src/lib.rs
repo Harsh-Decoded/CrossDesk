@@ -30,6 +30,9 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
 const LAST_PACKETS_TIME: Duration = Duration::from_millis(150);
 const MAX_STREAMS: u32 = 16;
+/// What one stream can hold before anybody reads it: 100 Mbit/s at 100 ms to the other device. This
+/// is also what quinn takes if nobody says anything.
+const UNREAD_LIMIT: u32 = 1_250_000;
 
 fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
     let mut config = quinn::TransportConfig::default();
@@ -38,6 +41,7 @@ fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
     config
         .max_idle_timeout(Some(idle))
         .keep_alive_interval(Some(KEEP_ALIVE))
+        .stream_receive_window(UNREAD_LIMIT.into())
         .max_concurrent_bidi_streams(MAX_STREAMS.into())
         .max_concurrent_uni_streams(MAX_STREAMS.into());
     Ok(Arc::new(config))

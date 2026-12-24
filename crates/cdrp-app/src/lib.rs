@@ -18,7 +18,9 @@ mod sign_in;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use cdrp_application::ports::{ClipboardPort, SoundPlayer, TrustStore};
+use cdrp_application::ports::{
+    ClipboardPort, CopiedFilesPorts, FileClipboardPort, SoundPlayer, TrustStore,
+};
 use cdrp_application::sound::SoundPartners;
 use cdrp_application::viewer::{ViewerDependencies, ViewerService, ViewerSound};
 use cdrp_discovery::LanDiscovery;
@@ -26,8 +28,8 @@ use cdrp_domain::{DeviceFingerprint, DeviceName, TrustedDevice};
 use cdrp_presentation::{FileRow, Presenter};
 use cdrp_security::DeviceIdentity;
 use cdrp_storage::{
-    AppPaths, AppSettings, JsonTrustStore, JsonlAuditLog, SavedHostStore, SettingsStore,
-    load_or_create_identity,
+    AppPaths, AppSettings, JsonTrustStore, JsonlAuditLog, LocalFiles, SavedHostStore,
+    SettingsStore, load_or_create_identity,
 };
 use cdrp_transport::QuicDialer;
 use tokio::runtime::Handle;
@@ -61,6 +63,8 @@ pub struct AppConfig {
     pub paths: AppPaths,
     pub presenter: Arc<Presenter>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Missing on phones, and where files cannot be pasted.
+    pub file_clipboard: Option<Arc<dyn FileClipboardPort>>,
     /// Lets the person here hear other devices.
     pub sound_player: Option<Arc<dyn SoundPlayer>>,
     /// The name of this device where the system decides it, as on a phone. It wins every time.
@@ -89,6 +93,7 @@ pub struct App {
     sign_in_service: Option<Arc<dyn SignInService>>,
     identity: DeviceIdentity,
     clipboard: Option<Arc<dyn ClipboardPort>>,
+    copied_files: Option<CopiedFilesPorts>,
     /// Whom this device hears, and who hears it.
     sound_partners: Arc<SoundPartners>,
     downloads: Arc<Downloads>,
@@ -122,6 +127,7 @@ impl App {
             paths,
             presenter,
             clipboard,
+            file_clipboard,
             sound_player,
             device_name,
             sign_in_service,
@@ -150,10 +156,15 @@ impl App {
             QuicDialer::new(&identity).map_err(|e| cannot(&e))?
         };
         let sound_partners = SoundPartners::new(identity.fingerprint());
+        let copied_files = file_clipboard.map(|clipboard| CopiedFilesPorts {
+            clipboard,
+            local: Arc::new(LocalFiles),
+        });
         let viewer = ViewerService::new(ViewerDependencies {
             dialer: Arc::new(dialer),
             device_name: DeviceName::sanitize_or_default(&settings.device_name),
             clipboard: clipboard.clone(),
+            copied_files: copied_files.clone(),
             sound: sound_player.map(|player| ViewerSound {
                 player,
                 partners: Arc::clone(&sound_partners),
@@ -180,6 +191,7 @@ impl App {
             runtime,
             identity,
             clipboard,
+            copied_files,
             sound_partners,
             downloads,
             saved,

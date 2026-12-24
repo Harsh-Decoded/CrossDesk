@@ -5,6 +5,7 @@
 
 mod clipboard_sync;
 mod control;
+pub mod copied_files;
 mod error;
 pub mod host;
 mod incoming;

@@ -1,0 +1,172 @@
+FEATURE BRIEF: CD-021, COPY AND PASTE FILES BETWEEN COMPUTERS
+
+Status: approved by the owner on 2026-12-23, with the recommended answers (Q-015). Phones: the owner
+asked for them the same day ("Cover phone if possible"). They get their own part, to be approved with
+a preview.
+
+WHY
+  The owner asked on 2026-12-23 for files to be shared with the normal keyboard copy and paste, the
+  way RealVNC does it. Today only text crosses with copy and paste. A file needs the button "Send a
+  file", goes one at a time, and lands in the downloads folder.
+  RealVNC (help article "Transferring Files Between Computers", read on 2026-12-23): Ctrl+C on one
+  computer, Ctrl+V on the other, files and folders, but only when both computers run Windows.
+  CrossDesk will do the same, also with Linux on either side.
+
+WHO USES IT
+  The person who controls a computer, and the person at the computer that is controlled.
+
+USER FLOW
+  To the other computer:
+  1. Copy files or folders here, in the normal file manager (Ctrl+C or the right click menu).
+  2. Click the picture of the other computer, open a folder there, press Ctrl+V.
+  3. The files appear in that folder. The session window shows one line with how far it is, and
+     Cancel.
+  From the other computer:
+  1. Copy files in the picture (Ctrl+C there).
+  2. Open a folder on this computer, press Ctrl+V.
+  Nothing but names and sizes is sent when something is copied. The contents travel when somebody
+  pastes.
+
+SCREENS
+  No new screen. Preview: docs/design/screens/copy-and-paste-files/2026-12-23.png (pictures 1 to 8). Changed:
+  - Session window: the line that shows a file on its way today also shows a paste. It goes away by
+    itself when everything has arrived, and stays when something failed (pictures 1 to 6).
+  - Page of the person who is connected, on the controlled computer: the same lines (picture 7).
+  - Activity log: one entry for each paste, in both directions (picture 8).
+  - The bar that shows how far a file is has no height in the session window of 1.4.0, so nobody can
+    see it. This is a bug and is fixed in the same pull request.
+
+BUSINESS RULES
+   1. Works between Windows and Linux computers, in every combination and in both directions, with
+      files and whole folders.
+   2. Allowed only while the visitor may use the mouse and keyboard, share the clipboard and send and
+      receive files, and while "Clipboard" is on in the session window. Taking one of them away stops
+      a paste that is running.
+   3. No new switch. A visitor who has these three rights can already take any file, by opening
+      CrossDesk on the controlled computer and pressing "Send a file".
+   4. Only what is copied during the visit is offered, as with text today.
+   5. Files copied here are offered to the other computer only when the person goes into that session
+      window after copying. A computer that was not opened after copying learns nothing.
+   6. Files that came from another computer are never passed on to a third one by CrossDesk.
+   7. At most 10,000 files and folders in one copy. No limit on their size.
+   8. Links are left out. Only normal files and folders are copied.
+   9. A pasted file keeps its name and its time. A name that the other system does not allow is
+      changed as little as possible ("a:b.txt" becomes "a_b.txt" on Windows).
+  10. Cut (Ctrl+X) counts as copy. The original is never deleted.
+  11. A paste that is running goes on when something new is copied. Two files travel at the same time
+      at most, so that picture and mouse stay quick.
+  12. When the visit ends, or a right is taken away, files that were not pasted yet leave the
+      clipboard.
+  13. While the controlled computer is locked, no new paste out of it starts.
+  14. The activity log gets one entry for each paste with who, how many files and how much, never
+      names. Files that leave the controlled computer are written down too. Today they are not.
+
+EDGE CASES AND ERRORS
+  - The controlled computer does not allow it: a line says so when Ctrl+V is pressed in the picture
+    with files on the clipboard (picture 3).
+  - The other computer has CrossDesk 1.4.0 or older: the line says so and names "Send a file"
+    (picture 4). Everything else works as before.
+  - Too many files: the line says so (picture 5). Nothing is offered.
+  - Copied before the visit: "Files were not pasted. Copy them again: only files copied during the
+    visit are shared." (the same line as in picture 3).
+  - The connection breaks, or one side presses Cancel: the file manager reports that the file could
+    not be copied. Files that arrived completely stay.
+  - The other side stops answering: the paste fails after 30 seconds without a single byte. The file
+    manager never hangs for longer than that.
+  - The file was changed, moved or deleted after copying: that file fails. A mixture of old and new
+    content is never written.
+  - The disk is full: the file manager says so, as with every copy.
+  - Pasted twice: it is copied twice, and the file manager asks about names that exist.
+  - Pasted into something that is not a folder, such as a mail: depends on the program. Windows
+    programs that take files only as paths cannot take them (some mail and chat programs). On Linux
+    they can.
+
+IN SCOPE
+  Windows and Linux computers, the desktop app on both sides, folders, progress, cancel, the entry in
+  the log, and two bugs found on the way:
+  - the invisible bar (see SCREENS);
+  - on Linux, copying a file sends its full path to the other side as text today (KI-30).
+
+OUT OF SCOPE
+  - Phones. Android and iOS cannot take files from the clipboard like this. They keep "Send a file".
+  - Dragging files into the picture.
+  - Before sign-in on Windows. There is no clipboard and no file transfer there (ADR-013).
+  - Pictures and formatted text on the clipboard.
+  - The Windows mark "this file came from another computer". Files from "Send a file" do not get it
+    today either.
+  - Continuing a paste after the connection broke.
+
+TECHNICAL IMPACT
+  - Core: list of entries and name rules (cdrp-domain); offering, fetching, stopping and logging
+    (cdrp-application); lines and words (cdrp-presentation, cdrp-app).
+  - Protocol: a side says in Hello and SessionStarted that it can give or take copied files. New
+    messages and one new kind of stream are used only with a side that said so, because 1.4.0 ends
+    the visit when it gets a message that it does not know. The protocol version stays the same.
+  - Windows: files that exist only as a list on the clipboard until they are pasted (IDataObject with
+    FileGroupDescriptorW and FileContents, documented by Microsoft for this purpose). No new crate:
+    more parts of `windows`, which is in use already. Tried on 2026-12-23 between two programs under
+    Wine: contents are read only at the paste, and 200 MB need no more memory than one file of a few
+    KB.
+  - Linux: a private folder that shows the files of the other computer while they are on offer
+    (FUSE), as GNOME's own remote desktop does. Tried on 2026-12-23 with the file manager of Ubuntu
+    24.04: copying and pasting 200 MB, folders and names such as "Größe & Bericht #1 50%.txt" works,
+    and nothing is read before the paste. NEW DEPENDENCY: crate `fuser` (MIT, version pinned),
+    and the package `fuse3` for the .deb. Ubuntu's desktop has it installed already.
+  - Files of the other computer are treated as untrusted: no paths are sent, only names and in which
+    folder they are; links and names such as ".." are refused; checked with a fuzz test.
+  - Log: new event for files that left this computer.
+  - Papers: protocol, SECURITY, THREAT_MODEL, DESIGN (words), TESTING_STRATEGY, ADR-020.
+
+RISK LEVEL: R3 (protocol, new dependency, files leave the computer).
+
+WHAT IT CANNOT PROMISE
+  "Only when somebody pastes" is how CrossDesk behaves on both sides. A changed program on the other
+  side could fetch files that were offered to it without a paste. Rules 2, 4 and 5 keep small what is
+  offered, and rule 14 writes down what was taken.
+
+ACCEPTANCE CRITERIA
+  - Given a visit with all rights between two computers, when three files and a folder with files in
+    folders are copied on one and pasted on the other, then the same files with the same contents are
+    there. For Windows to Windows, Windows to Linux, Linux to Windows and Linux to Linux, both ways.
+  - Given files were copied, when nobody pastes, then no content was sent.
+  - Given one of the three rights is missing or "Clipboard" is off, when files are copied, then the
+    other side learns neither names nor contents, and pasting there gives nothing.
+  - Given a paste is running, when the right is taken away, the visit ends or Cancel is pressed, then
+    it stops within one second and the file manager can be used.
+  - Given the other side stops answering, then the paste fails after 30 seconds.
+  - Given a file changed after copying, when it is pasted, then it fails and no half file with mixed
+    content is left by CrossDesk.
+  - Given the other side is 1.4.0, then the visit works as before and the line explains why files
+    were not pasted.
+  - Given a paste of 10,000 small files or one file of 5 GB, then it finishes, and the mouse in the
+    picture stays usable.
+  - Given Linux, when a file is copied, then its path is not sent as text.
+
+TEST PLAN
+  - Unit: name rules, list checks, rights, limits, words, stopping.
+  - Two real cores against each other: every rule above, a silent side, a lying side, an old side.
+  - Linux: the real app in the headless GNOME, copying and pasting in the real file manager.
+  - Windows: the clipboard code under Wine and checked with clippy from Linux, and tests in the
+    Windows job of CI.
+  - By hand, by the owner: Explorer on a real Windows 10 or 11, and one paste with a real Ubuntu.
+    Explorer itself cannot be run in the cloud.
+  - Fuzz test for the new messages.
+
+ADDED WHILE BUILDING (not in the approved text; the owner is asked about the first one, Q-019)
+  - A folder is copied whole or not at all. If something in it cannot be opened, nothing is offered
+    and a line says "Not everything can be read". Otherwise nobody would notice the missing file.
+  - More reasons for a paste that does not happen, each with its line (docs/design/DESIGN.md,
+    section 4): folder names too long for Windows, "does not share its clipboard", "cannot take
+    pasted files".
+  - After Cancel in the session window the same files can be pasted again without a new copy.
+  - Linux with Wayland: only desktops that are built like GNOME, not KDE Plasma (KI-35).
+
+SIZE ESTIMATE: large. Main uncertainty: how Explorer on a real Windows behaves with big folders.
+
+QUESTIONS FOR THE OWNER (approving the brief accepts the recommended answers)
+  1. Who may do it? Recommended: visitors who already have the three rights, no new switch (rules 2
+     and 3). Otherwise: a fourth switch "Copy files with the keyboard", off for everybody at first.
+  2. May Linux get the new dependency `fuser` (MIT) and the package `fuse3`? Recommended: yes.
+     Without them, all files would have to arrive completely before a paste can begin, and the file
+     manager gives up after about 15 seconds.
+  3. Phones later? Recommended: leave them out now.

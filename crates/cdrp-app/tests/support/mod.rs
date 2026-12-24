@@ -204,6 +204,7 @@ impl Device {
             paths: AppPaths::in_folder(folder.path()),
             presenter: Arc::new(Presenter::new(brand, Platform::Linux, Arc::new(FixedClock))),
             clipboard: None,
+            file_clipboard: None,
             sound_player: Some(Arc::new(Speaker(told.clone()))),
             device_name: Some(name.to_owned()),
             sign_in_service,

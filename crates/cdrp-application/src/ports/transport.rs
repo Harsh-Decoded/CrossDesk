@@ -65,6 +65,8 @@ pub trait PeerConnection: Send + Sync {
         kind: StreamKind,
     ) -> Result<(ByteSender, ByteReceiver), TransportError>;
     async fn open_unidirectional(&self, kind: StreamKind) -> Result<ByteSender, TransportError>;
+    /// How much the peer can have sent on one stream before anybody here has read it.
+    fn unread_limit(&self) -> u64;
     /// Waits for the next stream that the peer opens.
     async fn accept_stream(&self) -> Result<IncomingStream, TransportError>;
     fn close(&self, reason: CloseReason);

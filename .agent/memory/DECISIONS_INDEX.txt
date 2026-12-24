@@ -20,6 +20,7 @@ ADR-014 | 2026-12-23 | Agent instructions and memory in .agent/ | accepted
 ADR-015 | 2026-12-23 | What the screens say, and a company's brand, live in the core | accepted
 ADR-018 | 2026-12-23 | The mouse pointer is drawn by the host, for each viewer that wants to see it | accepted
 ADR-019 | 2026-12-23 | A clean picture after motion | accepted, merged with PR 33
+ADR-020 | 2026-12-23 | Files that are copied on one computer and pasted on the other | accepted
 ADR-021 | 2026-12-23 | Hearing a device: uncompressed sound, a permission of its own, one direction | accepted
 
 Owner decisions without a record of their own: product scope in

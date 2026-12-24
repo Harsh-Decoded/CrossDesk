@@ -27,6 +27,9 @@ pub trait InputInjector: Send + Sync {
 
 /// Reads and writes the local clipboard (text only).
 pub trait ClipboardPort: Send + Sync {
+    /// Never the paths of copied files. Some desktops offer them as text beside the files, and keep
+    /// only this text when the file manager is closed. So this is asked once while the files are
+    /// there: later the same text can be recognised.
     fn read_text(&self) -> Result<Option<String>, SystemError>;
     fn write_text(&self, text: &str) -> Result<(), SystemError>;
 }

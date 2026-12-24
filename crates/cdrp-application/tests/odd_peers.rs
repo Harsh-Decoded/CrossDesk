@@ -264,6 +264,7 @@ async fn visit_a_deaf_host(
         dialer: Arc::new(OneHost(viewer_end)),
         device_name: DeviceName::new("Test Viewer").unwrap(),
         clipboard,
+        copied_files: None,
         sound: Some(ViewerSound {
             player: Arc::new(Loudspeaker::default()),
             partners: SoundPartners::new(DeviceFingerprint::from_bytes(VIEWER)),
@@ -362,7 +363,7 @@ async fn a_stuck_clipboard_does_not_hold_up_the_end() {
     let (session, mut out, mut host) = visit_a_deaf_host(Some(Arc::new(clipboard))).await;
     let text = "copied there".to_owned();
     host.talk
-        .say(Body::Clipboard(pb::ClipboardUpdate { text }))
+        .say(Body::Clipboard(pb::ClipboardUpdate { text, copy: 0 }))
         .await;
     let _started = writing.acquire().await.unwrap();
 

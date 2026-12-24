@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useBackend } from "../../api";
 import type { FileRow, Overview } from "../../api/types";
+import { withFile } from "../../lib/files";
 
 /** Everything the main window shows. It is renewed whenever the core says that it changed. */
 export function useOverview(): { overview: Overview | null; renew: () => Promise<void> } {
@@ -30,11 +31,4 @@ export function useOverview(): { overview: Overview | null; renew: () => Promise
   }, [backend, renew]);
 
   return { overview, renew };
-}
-
-/** The list with this file in its new state. */
-export function withFile(files: FileRow[], file: FileRow): FileRow[] {
-  return files.some((known) => known.id === file.id)
-    ? files.map((known) => (known.id === file.id ? file : known))
-    : [...files, file];
 }

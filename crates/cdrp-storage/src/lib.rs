@@ -2,6 +2,7 @@
 
 mod audit;
 mod brand_folder;
+mod copied_files;
 mod downloads;
 mod identity_store;
 mod json_file;
@@ -16,6 +17,7 @@ use cdrp_domain::transfer::SafeFileName;
 
 pub use audit::JsonlAuditLog;
 pub use brand_folder::BrandFolder;
+pub use copied_files::LocalFiles;
 pub use downloads::{FolderDownloadStore, open_outgoing_file};
 pub use identity_store::{identity_from_bytes, load_or_create_identity};
 pub use json_file::write_private;

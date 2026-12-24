@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
-    AuthThrottle, CloseReason, DeviceFingerprint, Permission, PermissionSet, SessionId, TransferId,
-    TrustedDevice,
+    AuthThrottle, CloseReason, DeviceFingerprint, DeviceInfo, Permission, PermissionSet, SessionId,
+    TransferId, TrustedDevice,
 };
 use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
@@ -32,9 +32,9 @@ use self::visit::Visit;
 use crate::control::GOODBYE_TIME;
 use crate::error::SessionError;
 use crate::ports::{
-    AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, DownloadStore, HostEvent, HostObserver,
-    InputInjector, Listener, OutgoingFile, PeerConnection, SoundRecorder, StorageError, TrustStore,
-    VideoSourceFactory,
+    AuditEvent, AuditLog, ClipboardPort, ConsentPrompt, CopiedFilesPorts, DownloadStore, HostEvent,
+    HostObserver, InputInjector, Listener, OutgoingFile, PeerConnection, SoundRecorder,
+    StorageError, TrustStore, VideoSourceFactory,
 };
 use crate::sound::SoundPartners;
 use crate::transfer::{RunningTransfers, TransferContext, send_file};
@@ -49,6 +49,8 @@ pub struct HostDependencies {
     pub video: Arc<dyn VideoSourceFactory>,
     pub input: Arc<dyn InputInjector>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    /// Without them, files cannot be copied and pasted.
+    pub copied_files: Option<CopiedFilesPorts>,
     /// Without it nobody is offered to hear this device.
     pub sound: Option<HostSound>,
     pub consent: Arc<dyn ConsentPrompt>,
@@ -103,6 +105,22 @@ impl HostContext {
         } else {
             cap.without(Permission::Sound)
         }
+    }
+
+    fn record_files(
+        &self,
+        viewer: &DeviceInfo,
+        direction: TransferDirection,
+        files: usize,
+        bytes: u64,
+    ) {
+        self.deps.audit.record(AuditEvent::FilesMoved {
+            viewer: viewer.fingerprint,
+            viewer_name: viewer.name.to_string(),
+            direction,
+            files,
+            bytes,
+        });
     }
 
     fn transfer_context(
@@ -279,7 +297,7 @@ impl HostService {
         session_id: &SessionId,
         file: OutgoingFile,
     ) -> Result<(), SessionError> {
-        let (connection, permissions) = self
+        let (connection, viewer, permissions) = self
             .context
             .registry
             .connection(session_id)
@@ -287,7 +305,13 @@ impl HostService {
         let context =
             self.context
                 .transfer_context(*session_id, TransferDirection::Download, permissions);
-        send_file(connection.as_ref(), file, &context).await
+        let is_empty = file.size == 0;
+        let sent = send_file(connection.as_ref(), file, &context).await;
+        if sent.bytes > 0 || (is_empty && sent.result.is_ok()) {
+            self.context
+                .record_files(&viewer, TransferDirection::Download, 1, sent.bytes);
+        }
+        sent.result
     }
 
     /// Stops a file that is coming in or going out. Returns `false` if it is already over.
