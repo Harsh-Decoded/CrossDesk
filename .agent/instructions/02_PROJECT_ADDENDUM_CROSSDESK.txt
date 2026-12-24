@@ -47,7 +47,8 @@ Section index
   - Short waits (30 s), with the other side closing its dialogs when one side gives up, rather
     than long timeouts (2026-12-10).
   - Uninstall removes all CrossDesk data: always on phones; desktops ask with a tick box
-    (2026-12-10).
+    (2026-12-10). Files that somebody saved on an Android phone stay in Downloads (2026-12-23,
+    ADR-022).
 
   Project rule that follows from them: reproduce a reported bug before fixing it, test every
   reported scenario (Linux hosts: the headless GNOME rig; phones: FFI tests), and review the code

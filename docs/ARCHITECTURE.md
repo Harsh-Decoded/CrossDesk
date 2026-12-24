@@ -46,7 +46,7 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | `SoundRecorder` | What the device plays, never a microphone | PipeWire, WASAPI loopback, AudioPlaybackCapture (Android, through `SoundSource` in `cdrp-ffi`) |
 | `SoundPlayer` | Play the sound of another device on the standard output | PipeWire, WASAPI, AudioTrack and AudioQueue (Android and iOS, through `SoundOutput` in `cdrp-ffi`) |
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |
-| `DownloadStore` | Where received files are written | `FolderDownloadStore` |
+| `DownloadStore` | Where received files are written | `FolderDownloadStore`; on Android the list of downloads, through `PhoneDownloads` in `cdrp-ffi` |
 | `AuditLog` | Security events | `JsonlAuditLog` |
 | `ConsentPrompt` | Ask the person at the host; `dismiss` closes the question when the core stops waiting | Desktop dialog, Android dialog |
 | `HostObserver`, `ViewerObserver`, `VideoSink` | Push events and frames | `cdrp-app`, which tells the apps through `AppListener`, `HostScreen` and `SessionScreen` |
