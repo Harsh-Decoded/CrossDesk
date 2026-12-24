@@ -378,7 +378,7 @@ impl Runtime {
         input_rx: mpsc::Receiver<InputEvent>,
     ) {
         let mut tasks = JoinSet::new();
-        let writing = WriterTask::start(writer, outgoing);
+        let writing = WriterTask::start(writer, None, outgoing);
         tasks.spawn(send_input(
             Arc::clone(&self.connection),
             input_rx,

@@ -115,6 +115,7 @@
 - iOS never says that the person refused the local network. The sign is a Bonjour browser that waits with the error `kDNSServiceErr_PolicyDenied` (-65570).
 - What ends a session must be awaited beside the whole loop that reads and handles messages, never as one arm of a `select!` whose other arm can wait for the peer. Otherwise a peer that reads nothing keeps the session alive.
 - Tell the screen first that a session is over, and clean up afterwards: the goodbye can take a second when the network is gone.
+- A message that must arrive, such as "the session has started", may not wait in a queue that the end of the session cuts off. When the screen failed at once, the visitor sometimes heard only the goodbye, and took it for a refusal. A test that failed once on GitHub showed it.
 - After an `await`, check again whether the reason to let somebody in still holds, and do it after the session is in the list that removing a device or changing a password goes through.
 - Write the file first, then change the memory. Otherwise a failed save leaves a screen that lies until the next start.
 - `accept` must not wait for a handshake: one slow device keeps everybody else out.

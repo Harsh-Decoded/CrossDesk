@@ -85,9 +85,7 @@ impl HostSession {
             copied_files: Some(support(self.context.deps.copied_files.as_ref())),
         };
         let (outgoing, queue) = mpsc::channel(OUTGOING_QUEUE);
-        // There is room for the first message.
-        let _ = outgoing.try_send(Body::SessionStarted(started));
-        let writing = WriterTask::start(writer, queue);
+        let writing = WriterTask::start(writer, Some(Body::SessionStarted(started)), queue);
 
         let session_over = CancellationToken::new();
         let video_failed = CancellationToken::new();
