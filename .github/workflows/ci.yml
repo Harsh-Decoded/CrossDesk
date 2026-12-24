@@ -137,9 +137,11 @@ jobs:
       - run: ./scripts/ci-step.sh bash -c "cd apps/desktop && pnpm install --frozen-lockfile && pnpm build"
       - run: ./scripts/ci-step.sh cargo build -p crossdesk-desktop --features tauri/custom-protocol
       - run: ./scripts/ci-step.sh cargo build -p cdrp-ffi --example phone
-      - run: ./scripts/ci-step.sh cargo test -p cdrp-platform --test wayland_portal --no-run
+      - run: ./scripts/ci-step.sh cargo test -p cdrp-platform --test wayland_portal --test pipewire_sound --no-run
       - name: Wayland screen-sharing portal
         run: ./scripts/ci-step.sh scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
+      - name: Recording and playing sound with PipeWire
+        run: ./scripts/ci-step.sh scripts/headless-gnome.sh cargo test -p cdrp-platform --test pipewire_sound -- --ignored
       - name: Desktop app as host, phone-like viewer
         run: ./scripts/ci-step.sh scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
 
