@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-app"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "async-trait",
  "cdrp-application",
@@ -720,7 +720,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-application"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "async-trait",
  "cdrp-domain",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-discovery"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "cdrp-domain",
  "cdrp-protocol",
@@ -753,7 +753,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-domain"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "data-encoding",
  "hex",
@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-ffi"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "async-trait",
  "cdrp-app",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-media"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "bzip2",
  "cdrp-application",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-platform"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "arboard",
  "ashpd",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-presentation"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "cdrp-application",
  "cdrp-domain",
@@ -835,7 +835,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-protocol"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "cdrp-domain",
  "proptest",
@@ -849,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-security"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "argon2",
  "cdrp-domain",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-storage"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "async-trait",
  "cdrp-application",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "cdrp-transport"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "async-trait",
  "cdrp-application",
@@ -1217,7 +1217,7 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "crossdesk-desktop"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "cdrp-app",
  "cdrp-application",
@@ -1246,7 +1246,7 @@ dependencies = [
 
 [[package]]
 name = "crossdesk-service"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "async-trait",
  "cdrp-application",
