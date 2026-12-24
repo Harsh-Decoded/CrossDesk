@@ -14,9 +14,11 @@ DONE: The Scenarios job on GitHub also runs the seven sound tests with a real Pi
   Two tests in crates/cdrp-app/tests/phone_files.rs, not part of this task, failed there once each on
   Windows. (a) after_cancel_chosen_files_can_be_pasted_again: a mistake in the pretended clipboard of the
   test. (b) a_lost_right_stops_files_that_are_saved: a fault in the app, also in the 1.5.0 draft. When
-  the news about the lost right came after the files had stopped, the phone kept the wrong reason. Now
-  it waits up to 0.3 seconds for the news, as it did in the other cases already. Both are fixed, and
-  short pauses in the right places show that the old code fails and the new one does not.
+  the news about the lost right came after the files had stopped, the phone kept the wrong reason. A
+  first fix only waited 0.3 seconds for the news; a review showed that this was not enough. Now the
+  board changes the reason when the news comes, for files in both directions. Short pauses in the right
+  places show that the old code fails and the new one does not, also with news a whole second late.
+  A third test there is shaky, too, but rarely, and stays as it is: KI-40.
   Also written down: the 1.5.0 draft is built.
 IN PROGRESS: nothing half done
 NEXT STEP: none for this task. The owner goes on with the test list of 1.5.0 (CD-001).

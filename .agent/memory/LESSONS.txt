@@ -233,3 +233,4 @@
 - A test for two sides that do something at the same moment needs a barrier. Repeating it often finds the fault only sometimes.
 - A stand-in in a test has to do in one step what the real thing does in one step. The pretended clipboard looked whether old files were on it and took them away with two locks, so it sometimes took away new ones (phone_files, 2026-12-24).
 - To prove a race, put a short pause at the place you suspect and see the very same failure. Do it again after the fix: a test that only waited longer for the right text still failed, and so showed that the app itself kept the wrong one (a lost right to files, 2026-12-24).
+- When two pieces of news can come in any order, do not wait for the second one. Let it correct what the first one said (Board::take_back, 2026-12-24).
