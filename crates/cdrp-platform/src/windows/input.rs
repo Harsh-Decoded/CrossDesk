@@ -1,7 +1,7 @@
 //! Input injection with `SendInput`.
 //!
-//! Note: Windows blocks injection into the secure desktop (UAC, Ctrl+Alt+Del, lock
-//! screen) from a normal user process. That needs a SYSTEM service.
+//! Windows drops what a normal program sends to the secure desktop (UAC, lock screen) and to
+//! windows of programs that run as administrator. So the SYSTEM agent does this for the app.
 
 use cdrp_application::ports::{InputInjector, SystemError};
 use cdrp_domain::{InputEvent, MonitorInfo, MouseButton};

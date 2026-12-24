@@ -41,6 +41,7 @@ Report privately through GitHub: **Security → Report a vulnerability** on the 
 - "Copied files are sent only when somebody pastes" is how CrossDesk behaves on both sides, not a protection. A changed program on the other side can fetch the files that were offered to it without a paste. What limits it: the three permissions, and only files copied during the session. The controlled computer writes into its activity log what left it. The visitor's computer keeps no such list: there, only the line of the running paste shows it.
 
 - Windows: the secure desktop (UAC prompts, lock screen) is reached through a SYSTEM agent (ADR-011). The first test on a real PC found a bug on the lock screen; the fix has not been retested there yet.
+- Windows: all remote input goes through that agent, so whoever may control the computer can also use windows of programs that run as administrator, such as Task Manager (ADR-016).
 - Windows: connecting before anyone signs in is off by default. When the owner switches it on, a SYSTEM process accepts viewers while nobody is signed in, with the unattended password or a trusted device only, and without clipboard, file transfer or sound (ADR-013). It has not yet been run on a real Windows machine.
 - A stolen host verifier allows impersonating a viewer to that host (inherent to balanced PAKE). Protect the data folder.
 - An internal review and fuzzing (protocol decoding, untrusted text, SPAKE2 peer messages; about 20 million runs, no crashes) have been done. An independent penetration test is still required before general availability.

@@ -253,10 +253,14 @@ async fn the_last_of_several_quick_choices_about_the_pointer_is_remembered() {
         laptop.app.show_pointer(&session, round % 2 == 1);
     }
     laptop.app.change(Change::ShareClipboard(false)).unwrap();
-    // Longer than it takes to save them all.
+    let is_remembered = || {
+        let settings = laptop.app.settings();
+        !settings.show_other_pointer && !settings.clipboard_enabled
+    };
+    eventually(is_remembered).await;
+    // The choices that are saved after that must not bring an earlier one back.
     tokio::time::sleep(Duration::from_millis(500)).await;
-    let settings = laptop.app.settings();
-    assert!(!settings.show_other_pointer && !settings.clipboard_enabled);
+    assert!(is_remembered());
 }
 
 #[tokio::test(flavor = "multi_thread")]
