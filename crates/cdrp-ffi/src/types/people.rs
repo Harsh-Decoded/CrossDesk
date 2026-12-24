@@ -106,6 +106,8 @@ pub struct AndroidHints {
     pub only_watching: Notice,
     /// As long as Android does not show the notices of the app.
     pub notices_off: Notice,
+    /// Android was asked whether the app may record audio, and the answer was no.
+    pub sound_refused: Notice,
     /// In the question of someone who wants to connect, when another app lies over it.
     pub covered: Notice,
     /// Below the password.

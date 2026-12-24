@@ -98,6 +98,7 @@ fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> 
         folder.path().display().to_string(),
         "Phone".to_owned(),
         None,
+        None,
         Appearance::new(Arc::new(PlainPhone), Arc::new(PlainPhone)),
         Arc::new(PlainPhone),
         None,

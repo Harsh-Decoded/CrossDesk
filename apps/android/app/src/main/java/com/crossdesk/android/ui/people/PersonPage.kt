@@ -42,6 +42,7 @@ fun PersonPage(
                     RowWords("See this screen")
                     RowValue("Always")
                 }
+                if (person.canHear) SwitchRow(words.mayHear, rights.hear, { onAllow(Right.HEAR, it) })
                 SwitchRow(words.mayControl, rights.control, { onAllow(Right.CONTROL, it) })
                 SwitchRow(words.mayClipboard, rights.clipboard, { onAllow(Right.CLIPBOARD, it) })
                 SwitchRow(words.mayFiles, rights.files, { onAllow(Right.FILES, it) })

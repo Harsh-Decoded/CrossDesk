@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cdrp_app::{Answer, App, AppConfig, Change, HostPorts, NewPassword, Overview};
-use cdrp_application::ports::ClipboardPort;
+use cdrp_application::ports::{ClipboardPort, SoundPlayer};
 use cdrp_discovery::DiscoveryEvent;
 use cdrp_presentation::{Access, Note, Right, Rights, Theme};
 use cdrp_storage::{AppPaths, move_received_files};
@@ -21,6 +21,7 @@ use crate::callbacks::{
 use crate::ensure_platform_thread;
 use crate::error::FfiError;
 use crate::shared_screen::SharedScreen;
+use crate::sound::{PhonePlayer, PhoneRecorder, SoundOutput, SoundSource};
 use crate::types::{Announcement, Found};
 use crate::viewer::{Connection, RemoteSession, Viewing};
 
@@ -47,11 +48,14 @@ impl CrossDeskCore {
     ///
     /// Received files go into `data_dir` too, unless there is a `download_folder` where the
     /// person finds them (iOS). Files that are already in `data_dir` move there.
+    ///
+    /// Without a `sound_output`, other devices are never heard.
     #[uniffi::constructor(default(download_folder = None))]
     pub fn new(
         data_dir: String,
         device_name: String,
         clipboard: Option<Arc<dyn ClipboardBridge>>,
+        sound_output: Option<Arc<dyn SoundOutput>>,
         appearance: Arc<Appearance>,
         listener: Arc<dyn AppListener>,
         download_folder: Option<String>,
@@ -68,7 +72,8 @@ impl CrossDeskCore {
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
             file_clipboard: None,
-            sound_player: None,
+            sound_player: sound_output
+                .map(|output| Arc::new(PhonePlayer::new(output)) as Arc<dyn SoundPlayer>),
             device_name: Some(device_name),
             sign_in_service: None,
             listener: Arc::new(ForeignListener {
@@ -179,7 +184,18 @@ impl CrossDeskCore {
         self.app.show_pointer(session.connection(), shown);
     }
 
+    /// Whether the app is on the screen. While it is not, the phone does not play the sound of the
+    /// other device. The switch "Sound" stays as it is.
+    pub fn set_visible(&self, visible: bool) {
+        self.viewing.set_visible(visible);
+    }
+
     // ------------------------------------------------------------ settings
+
+    /// Lets others hear what this phone plays (Android), as far as each of them may.
+    pub fn share_sound(&self, on: bool) -> Result<(), FfiError> {
+        Ok(self.app.change(Change::ShareSound(on))?)
+    }
 
     pub fn share_clipboard(&self, on: bool) -> Result<(), FfiError> {
         Ok(self.app.change(Change::ShareClipboard(on))?)
@@ -206,12 +222,13 @@ impl CrossDeskCore {
         &self,
         video: Arc<dyn FrameSourceFactory>,
         input: Arc<dyn InputSink>,
+        sound: Arc<dyn SoundSource>,
         screen: Arc<dyn HostScreen>,
     ) {
         self.app.share_with(HostPorts {
             video: Arc::new(SharedScreen::new(video)),
             input: Arc::new(ForeignInput(input)),
-            sound: None,
+            sound: Some(Arc::new(PhoneRecorder(sound))),
             screen: Arc::new(ForeignHostScreen(screen)),
         });
     }

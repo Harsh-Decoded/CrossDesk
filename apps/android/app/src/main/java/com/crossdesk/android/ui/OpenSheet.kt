@@ -51,7 +51,12 @@ fun SheetContent(
     when (sheet) {
         OpenSheet.Password -> {
             OnBack(action = app.access::cancelPassword)
-            PasswordSheet(app.access::cancelPassword, app.access::savePassword)
+            PasswordSheet(
+                sharesSound = overview.settings.shareSound,
+                canHear = overview.access.passwordRights.hear,
+                onCancel = app.access::cancelPassword,
+                onSave = app.access::savePassword,
+            )
         }
         is OpenSheet.Forget -> Forget(sheet, app, close)
         OpenSheet.People -> {

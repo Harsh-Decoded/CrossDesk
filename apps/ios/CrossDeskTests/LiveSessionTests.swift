@@ -8,7 +8,9 @@ final class LiveSessionTests: XCTestCase {
     private let pasteboard = PasteboardBridge()
 
     private func live(_ session: FakeSession, video: VideoRenderer = VideoRenderer()) -> LiveSession {
-        LiveSession(core: core, session: session, rights: nil, video: video, pasteboard: pasteboard)
+        LiveSession(
+            core: core, session: session, rights: nil, video: video, pasteboard: pasteboard, speaker: Speaker()
+        )
     }
 
     func testAComputerHasEveryTool() {
@@ -87,11 +89,14 @@ final class LiveSessionTests: XCTestCase {
         live.pick(.sharp)
         live.pickScreen(7)
         live.shareClipboard(false)
+        live.hearSound(false)
         live.disconnect()
         XCTAssertEqual(session.pressed, [[29, 42, 1]])
         XCTAssertEqual(session.quality, .sharp)
         XCTAssertEqual(session.screenId, 7)
         XCTAssertEqual(session.sharesClipboard, false)
+        XCTAssertEqual(session.hearsSound, false)
+        XCTAssertFalse(live.hearsSound)
         XCTAssertTrue(session.isEnded)
     }
 

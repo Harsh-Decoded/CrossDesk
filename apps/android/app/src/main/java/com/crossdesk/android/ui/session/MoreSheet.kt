@@ -22,6 +22,7 @@ import com.crossdesk.android.ui.parts.Hint
 import com.crossdesk.android.ui.parts.LOW
 import com.crossdesk.android.ui.parts.ListRow
 import com.crossdesk.android.ui.parts.LocalRoom
+import com.crossdesk.android.ui.parts.RowValue
 import com.crossdesk.android.ui.parts.RowWords
 import com.crossdesk.android.ui.parts.Rows
 import com.crossdesk.android.ui.parts.Sheet
@@ -85,6 +86,7 @@ private fun Options(
     val words = LocalLook.current.brand.words
     val qualities = words.qualities.associate { it.id to it.label }
     Rows {
+        if (state.rights.hear) SoundRow(state, live::hearSound)
         if (state.rights.clipboard) {
             SwitchRow(words.mayClipboard, state.sharesClipboard, live::shareClipboard)
         }
@@ -99,5 +101,21 @@ private fun Options(
         if (showsPointer != null) {
             SwitchRow("Show the other mouse pointer", showsPointer, live::showPointer)
         }
+    }
+}
+
+/** Without a switch while there is no sound: nobody here can change that. */
+@Composable
+private fun SoundRow(
+    state: SessionTools,
+    onHear: (Boolean) -> Unit,
+) {
+    if (state.noSound == null || !state.hearsSound) {
+        SwitchRow("Sound", state.hearsSound, onHear)
+        return
+    }
+    ListRow {
+        RowWords("Sound", state.noSound)
+        RowValue("None")
     }
 }

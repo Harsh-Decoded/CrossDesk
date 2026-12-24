@@ -82,10 +82,26 @@ impl SoundPartners {
     /// This device may send its sound to `other`, unless it hears that device. If both asked and
     /// nobody sends yet, the device with the smaller key sends.
     pub(crate) fn try_send(self: &Arc<Self>, other: DeviceFingerprint) -> Option<SoundTurn> {
-        let here_is_first = self.here.as_bytes() < other.as_bytes();
+        let here_is_first = self.is_before(other);
         self.take(other, Way::Sends, |now| {
             now.hears == 0 && (now.asks == 0 || here_is_first)
         })
+    }
+
+    /// Waits until this device, which sends its sound to `other`, hears that device all the same,
+    /// and has to stop. Both began at the same moment. The one with the smaller key goes on, so for
+    /// that one this never ends.
+    pub(crate) async fn until_it_goes_first(&self, other: DeviceFingerprint) {
+        let is_heard = |others: &HashMap<_, Between>| {
+            let between = others.get(&other);
+            !self.is_before(other) && between.is_some_and(|now| now.hears > 0)
+        };
+        // Never an error: this holds the sender.
+        let _ = self.others.subscribe().wait_for(is_heard).await;
+    }
+
+    fn is_before(&self, other: DeviceFingerprint) -> bool {
+        self.here.as_bytes() < other.as_bytes()
     }
 
     /// This device may ask for the sound of `other`, unless it sends its own there.
@@ -169,6 +185,21 @@ mod tests {
         let _both = (ana.try_ask(BEN).unwrap(), ben.try_ask(ANA).unwrap());
         assert!(ana.try_send(BEN).is_some());
         assert!(ben.try_send(ANA).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn if_both_send_at_once_exactly_one_goes_on() {
+        let (ana, ben) = (SoundPartners::new(ANA), SoundPartners::new(BEN));
+        let _both = (ana.try_send(BEN).unwrap(), ben.try_send(ANA).unwrap());
+        let stops = async |here: &SoundPartners, other| {
+            let stops = here.until_it_goes_first(other);
+            tokio::time::timeout(Duration::from_secs(5), stops)
+                .await
+                .is_ok()
+        };
+        assert!(!stops(&ana, BEN).await && !stops(&ben, ANA).await);
+        let _arrives = (ana.hears(BEN), ben.hears(ANA));
+        assert!(!stops(&ana, BEN).await && stops(&ben, ANA).await);
     }
 
     #[test]

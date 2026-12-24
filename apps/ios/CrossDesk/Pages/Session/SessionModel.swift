@@ -20,15 +20,18 @@ final class SessionModel: ObservableObject {
 
     private let core: CrossDeskCore
     private let pasteboard: PasteboardBridge
+    private let speaker: Speaker
     /// News and answers of an earlier try do not count any more.
     private var attempt = 0
     /// News can come before the answer that the session has started.
     private var earlyRights: Rights?
+    private var noSound: String?
     private var hasEnded = false
 
-    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge) {
+    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge, speaker: Speaker) {
         self.core = core
         self.pasteboard = pasteboard
+        self.speaker = speaker
         self.target = target
         stage = .note(core.connectingNote(target: target.id))
     }
@@ -38,9 +41,11 @@ final class SessionModel: ObservableObject {
         attempt += 1
         let mine = attempt
         earlyRights = nil
+        noSound = nil
         hasEnded = false
         // What was copied since the last session is not shared. It may be the password.
         pasteboard.share(false)
+        speaker.forgetHeadphones()
         stage = .note(core.connectingNote(target: target.id))
 
         let video = VideoRenderer()
@@ -72,12 +77,18 @@ final class SessionModel: ObservableObject {
         if case .live(let live) = stage { live.renewPicture() }
     }
 
+    func silence() {
+        if case .live(let live) = stage { live.hearSound(false) }
+    }
+
     private func finish(_ answer: Result<Connection, Error>, _ video: VideoRenderer) {
         switch answer {
         case .success(.started(let session)):
             let live = LiveSession(
-                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard
+                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard,
+                speaker: speaker
             )
+            live.changeNoSound(noSound)
             let remote = live.remote
             target = SessionTarget(id: remote.deviceId, name: remote.name, platform: remote.platform)
             stage = .live(live)
@@ -100,7 +111,10 @@ final class SessionModel: ObservableObject {
         case .rights(let rights):
             earlyRights = rights
             if case .live(let live) = stage { live.change(rights) }
-        case .clipboardReceived, .noSound:
+        case .noSound(let reason):
+            noSound = reason
+            if case .live(let live) = stage { live.changeNoSound(reason) }
+        case .clipboardReceived:
             break
         }
     }

@@ -15,6 +15,7 @@ import uniffi.crossdesk_ffi.Overview
 import uniffi.crossdesk_ffi.RemoteSession
 import uniffi.crossdesk_ffi.Rights
 import uniffi.crossdesk_ffi.SessionScreen
+import uniffi.crossdesk_ffi.SoundSource
 import uniffi.crossdesk_ffi.Theme
 
 /** Answers like the Rust core, without its library: that one only runs on a phone. */
@@ -24,6 +25,9 @@ class FakeCore(
     /** What was called, in order. */
     val calls = mutableListOf<String>()
     var isShared = false
+
+    /** What the last call allowed whoever has the password. */
+    var passwordRights: Rights? = null
     var problem: String? = null
     var found: Found = Found.Several(emptyList())
     var answer: (SessionScreen) -> Connection = { Connection.Cancelled }
@@ -35,6 +39,7 @@ class FakeCore(
     override fun shareWith(
         video: FrameSourceFactory,
         input: InputSink,
+        sound: SoundSource,
         screen: HostScreen,
     ) {
         calls += "share"
@@ -47,6 +52,7 @@ class FakeCore(
     ) {
         problem?.let { throw FfiException.Failed(it) }
         calls += listOfNotNull("access $access", password).joinToString(" ")
+        passwordRights = rights
         overview = overview.copy(access = overview.access.copy(choice = access))
         isShared = access != Access.NOBODY
     }

@@ -13,6 +13,7 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
     private(set) var forgotten: [String] = []
     private(set) var closedFiles: [String] = []
     private(set) var pointers: [Bool] = []
+    private(set) var visible: [Bool] = []
     private(set) var disconnects = 0
     private(set) var theme = Theme.system
 
@@ -71,6 +72,10 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
         pointers.append(shown)
     }
 
+    override func setVisible(visible: Bool) {
+        self.visible.append(visible)
+    }
+
     override func closeFile(fileId: String) {
         closedFiles.append(fileId)
     }
@@ -83,6 +88,7 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
     private(set) var pressed: [[UInt16]] = []
     private(set) var quality: Quality?
     private(set) var screenId: UInt32?
+    private(set) var hearsSound: Bool?
     private(set) var sharesClipboard: Bool?
     private(set) var stoppedFiles: [String] = []
     private(set) var isEnded = false
@@ -105,6 +111,7 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
     override func pressKeys(codes: [UInt16]) throws { pressed.append(codes) }
     override func setQuality(quality: Quality) { self.quality = quality }
     override func selectScreen(id: UInt32) { screenId = id }
+    override func setSound(on isHeard: Bool) { hearsSound = isHeard }
     override func setClipboardSync(on isShared: Bool) { sharesClipboard = isShared }
     override func stopFile(fileId: String) { stoppedFiles.append(fileId) }
 

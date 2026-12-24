@@ -121,11 +121,15 @@ fun RowScope.RowWords(
 /** Something is in the way of what the person just did. A screen reader says it at once. */
 @Composable
 fun Warning(notice: Notice) {
-    Rows(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
-        ListRow {
-            Icon(AppIcon.WARNING, ICON_IN_A_BUTTON, tint = LocalLook.current.roles.danger.color, stroke = BOLDER)
-            RowWords(notice.title, notice.text)
-        }
+    Rows { WarningRow(notice) }
+}
+
+/** The same between other rows, below the one it is about. */
+@Composable
+fun WarningRow(notice: Notice) {
+    ListRow(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
+        Icon(AppIcon.WARNING, ICON_IN_A_BUTTON, tint = LocalLook.current.roles.danger.color, stroke = BOLDER)
+        RowWords(notice.title, notice.text)
     }
 }
 

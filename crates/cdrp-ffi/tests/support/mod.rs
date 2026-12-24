@@ -166,6 +166,85 @@ impl InputSink for Input {
     }
 }
 
+// ---------------------------------------------------------------- the sound of a phone
+
+/// A phone that plays something all the time.
+#[derive(Default)]
+pub struct Music {
+    pub is_recorded: AtomicBool,
+    pub started: AtomicU64,
+    pub stopped: AtomicU64,
+    /// Android does not allow it.
+    pub is_refused: AtomicBool,
+}
+
+impl SoundSource for Music {
+    fn start(&self) -> Result<(), PhoneError> {
+        self.started.fetch_add(1, Ordering::SeqCst);
+        if self.is_refused.load(Ordering::SeqCst) {
+            return Err(refused());
+        }
+        self.is_recorded.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+    fn next_sound(&self) -> Result<Vec<u8>, PhoneError> {
+        std::thread::sleep(Duration::from_millis(10));
+        Ok(1000_i16.to_le_bytes().repeat(960))
+    }
+    fn stop(&self) -> Result<(), PhoneError> {
+        self.stopped.fetch_add(1, Ordering::SeqCst);
+        self.is_recorded.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Loudspeaker {
+    pub is_open: AtomicBool,
+    pub started: AtomicU64,
+    /// Something else has it for a moment.
+    pub is_taken: AtomicBool,
+    pub asked: AtomicU64,
+    /// Packets that were not silent.
+    heard: AtomicU64,
+}
+
+impl Loudspeaker {
+    pub fn hears_more(&self) {
+        let before = self.heard.load(Ordering::SeqCst);
+        wait_until(|| self.heard.load(Ordering::SeqCst) > before);
+    }
+}
+
+impl SoundOutput for Loudspeaker {
+    fn start(&self) -> Result<(), PhoneError> {
+        self.started.fetch_add(1, Ordering::SeqCst);
+        self.is_open.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+    fn play(&self, sound: Vec<u8>) -> Result<bool, PhoneError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        if self.is_taken.load(Ordering::SeqCst) {
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        if sound.starts_with(&1000_i16.to_le_bytes()) {
+            self.heard.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(true)
+    }
+    fn stop(&self) -> Result<(), PhoneError> {
+        self.is_open.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+fn refused() -> PhoneError {
+    PhoneError::Failed {
+        reason: "not allowed".to_owned(),
+    }
+}
+
 // ---------------------------------------------------------------- what the app is told
 
 #[derive(Default)]
@@ -273,6 +352,8 @@ pub struct Phone {
     pub told: Arc<Told>,
     pub camera: Arc<Camera>,
     pub input: Arc<Input>,
+    pub music: Arc<Music>,
+    pub loudspeaker: Arc<Loudspeaker>,
     pub folder: TempDir,
 }
 
@@ -284,10 +365,12 @@ impl Phone {
     fn in_folder(name: &str, folder: TempDir) -> Self {
         let appearance = Appearance::new(Arc::new(NoFiles), Arc::new(Clock));
         let told = Arc::new(Told::default());
+        let loudspeaker = Arc::new(Loudspeaker::default());
         let core = CrossDeskCore::new(
             folder.path().display().to_string(),
             name.to_owned(),
             None,
+            Some(loudspeaker.clone()),
             appearance.clone(),
             told.clone(),
             None,
@@ -299,6 +382,8 @@ impl Phone {
             told,
             camera: Arc::default(),
             input: Arc::default(),
+            music: Arc::default(),
+            loudspeaker,
             folder,
         }
     }
@@ -316,6 +401,7 @@ impl Phone {
         self.core.share_with(
             Arc::new(Pictures(self.camera.clone())),
             self.input.clone(),
+            self.music.clone(),
             self.told.clone(),
         );
     }

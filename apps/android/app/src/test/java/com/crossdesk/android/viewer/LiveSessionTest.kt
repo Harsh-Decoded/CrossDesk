@@ -12,7 +12,8 @@ class LiveSessionTest {
     private val core = FakeCore()
     private val session = FakeSession()
     private val saved = mutableListOf<InputMode>()
-    private val live = LiveSession(core, session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it })
+    private val headphones = Headphones()
+    private val live = LiveSession(core, session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it }, headphones)
 
     @Test
     fun startsWithTheMainScreenAndTheSharedClipboard() {
@@ -33,6 +34,26 @@ class LiveSessionTest {
         assertEquals(listOf("quality SHARP", "screen 3", "clipboard false"), session.calls)
         assertEquals(3u, live.tools.value.screenId)
         assertFalse(live.tools.value.sharesClipboard)
+    }
+
+    @Test
+    fun switchesTheSoundOffAndOn() {
+        assertTrue(live.tools.value.hearsSound)
+
+        live.hearSound(false)
+        assertFalse(live.tools.value.hearsSound)
+
+        live.hearSound(true)
+        assertEquals(listOf("sound false", "sound true"), session.calls)
+    }
+
+    @Test
+    fun switchedOnTheSoundMayComeOutOfTheLoudspeaker() {
+        headphones.areGone(areThere = true)
+
+        live.hearSound(true)
+
+        assertFalse(headphones.areGone(areThere = false))
     }
 
     @Test

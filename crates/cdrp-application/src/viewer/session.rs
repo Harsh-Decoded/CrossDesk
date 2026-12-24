@@ -287,7 +287,8 @@ impl ViewerSession {
         }
     }
 
-    /// Hears the host or not. While it is off, the host sends nothing.
+    /// Hears the host or not. While it is off, the host sends nothing. A session starts without
+    /// sound, because only the app knows whether its person can see the session yet.
     pub fn set_sound(&self, on: bool) {
         if let Some(sound) = &self.shared.sound {
             sound.switch(on);
