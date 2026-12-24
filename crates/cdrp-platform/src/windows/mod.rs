@@ -1,8 +1,11 @@
 //! Windows adapters.
 
 mod capture;
+mod copied_files;
+mod file_time;
 mod gdi_capture;
 pub(crate) mod input;
+mod screen_lock;
 mod secure_desktop;
 mod sound;
 
@@ -16,6 +19,8 @@ use windows::Win32::UI::HiDpi::{
 use crate::CaptureFactory;
 use crate::fallback_capture::FallbackCapture;
 
+pub(crate) use copied_files::file_clipboard;
+pub(crate) use file_time::file_time;
 pub use secure_desktop::{
     SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, user_signed_in,
 };

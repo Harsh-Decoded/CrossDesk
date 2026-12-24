@@ -129,6 +129,12 @@ impl ConnectError {
     }
 }
 
+/// What this device tells the host about itself.
+pub(crate) struct AboutMe {
+    pub device_name: DeviceName,
+    pub copied_files: pb::CopiedFilesSupport,
+}
+
 pub(crate) struct Established {
     pub host: DeviceInfo,
     pub session_id: SessionId,
@@ -136,6 +142,8 @@ pub(crate) struct Established {
     pub active_monitor: u32,
     pub can_hide_pointer: bool,
     pub permissions: PermissionSet,
+    /// What the host can do with copied files. Older ones do not tell.
+    pub copied_files: Option<pb::CopiedFilesSupport>,
     pub reader: ControlReader,
     pub writer: ControlWriter,
 }
@@ -143,10 +151,10 @@ pub(crate) struct Established {
 pub(crate) async fn handshake(
     connection: &Arc<dyn PeerConnection>,
     request: &ConnectRequest,
-    device_name: &DeviceName,
+    me: &AboutMe,
     observer: &dyn ViewerObserver,
 ) -> Result<Established, ConnectError> {
-    sign_in(connection, request, device_name, observer)
+    sign_in(connection, request, me, observer)
         .await
         .map_err(|error| error.or_why_it_was_closed(connection.as_ref()))
 }
@@ -154,7 +162,7 @@ pub(crate) async fn handshake(
 async fn sign_in(
     connection: &Arc<dyn PeerConnection>,
     request: &ConnectRequest,
-    device_name: &DeviceName,
+    me: &AboutMe,
     observer: &dyn ViewerObserver,
 ) -> Result<Established, ConnectError> {
     if let Some(expected) = request.expected_host {
@@ -176,13 +184,14 @@ async fn sign_in(
 
     let hello = pb::Hello {
         protocol_version: PROTOCOL_VERSION,
-        device_name: device_name.as_str().to_owned(),
+        device_name: me.device_name.as_str().to_owned(),
         platform: platform_to_wire(Platform::current()).into(),
         auth_method: auth_method_to_wire(request.credentials.method()).into(),
         requested_permissions: request
             .requested_permissions
             .with(Permission::ViewScreen)
             .bits(),
+        copied_files: Some(me.copied_files),
     };
     writer.send(Body::Hello(hello)).await?;
 
@@ -249,6 +258,7 @@ async fn sign_in(
         active_monitor: started.active_monitor,
         can_hide_pointer: started.can_hide_pointer,
         permissions: PermissionSet::from_bits_truncate(started.permissions),
+        copied_files: started.copied_files,
         reader,
         writer,
     })

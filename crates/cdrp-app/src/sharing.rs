@@ -86,6 +86,7 @@ impl App {
                 video: ports.video,
                 input: ports.input,
                 clipboard: self.clipboard.clone(),
+                copied_files: self.copied_files.clone(),
                 sound: ports.sound.map(|recorder| HostSound {
                     recorder,
                     partners: Arc::clone(&self.sound_partners),

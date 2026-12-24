@@ -111,6 +111,7 @@ impl Visit {
             viewer,
             entry,
             permissions,
+            copied_files,
             requested,
         } = admission;
         let method = entry.method();
@@ -168,6 +169,7 @@ impl Visit {
             session_id,
             viewer,
             permissions: permissions_rx,
+            copied_files,
             close_requests: close_rx,
             closing: self.closing.clone(),
         })

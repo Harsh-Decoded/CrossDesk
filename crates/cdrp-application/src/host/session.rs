@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc as std_mpsc;
 use std::time::Duration;
 
+use cdrp_domain::copied_files::NameRules;
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
     CloseReason, EncodedFrame, MonitorInfo, PermissionSet, SessionId, VideoSettings,
@@ -16,13 +17,15 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::task::coop::consume_budget;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use super::HostContext;
 use super::input::receive_input;
 use super::sound::SoundSender;
 use super::visit::Visit;
-use crate::clipboard_sync::ClipboardSync;
+use crate::clipboard_sync::{ClipboardSync, file_work};
 use crate::control::{ControlReader, ControlWriter, WriterTask};
+use crate::copied_files::{FileSetup, Pasted, support};
 use crate::incoming::IncomingStreams;
 use crate::ports::{
     AuditEvent, ByteReceiver, ByteSender, HostEvent, IncomingStream, MediaError, PeerConnection,
@@ -51,6 +54,8 @@ pub(crate) struct HostSession {
     pub session_id: SessionId,
     pub viewer: cdrp_domain::DeviceInfo,
     pub permissions: watch::Receiver<PermissionSet>,
+    /// What the viewer can do with copied files.
+    pub copied_files: pb::CopiedFilesSupport,
     pub close_requests: watch::Receiver<Option<CloseReason>>,
     /// See [`Visit::closing`].
     pub closing: CancellationToken,
@@ -77,6 +82,7 @@ impl HostSession {
             active_monitor: first_monitor.id,
             permissions: self.permissions.borrow().bits(),
             can_hide_pointer,
+            copied_files: Some(support(self.context.deps.copied_files.as_ref())),
         };
         let (outgoing, queue) = mpsc::channel(OUTGOING_QUEUE);
         // There is room for the first message.
@@ -87,6 +93,8 @@ impl HostSession {
         let video_failed = CancellationToken::new();
         let (video_tx, video_rx) = std_mpsc::sync_channel(VIDEO_COMMANDS);
         let (monitor_tx, monitor_rx) = watch::channel(first_monitor.clone());
+        let pastes = TaskTracker::new();
+        let clipboard = self.clipboard(&outgoing, &session_over, &pastes);
         let mut tasks = JoinSet::new();
         tasks.spawn(stream_video(
             Arc::clone(&self.connection),
@@ -98,10 +106,11 @@ impl HostSession {
                 failed: video_failed.clone(),
             },
         ));
-        tasks.spawn(
-            self.clone_parts()
-                .accept_streams(monitor_rx, session_over.clone()),
-        );
+        tasks.spawn(self.clone_parts().accept_streams(
+            monitor_rx,
+            clipboard.clone(),
+            session_over.clone(),
+        ));
         tasks.spawn(
             self.clone_parts()
                 .forward_permission_changes(outgoing.clone(), session_over.clone()),
@@ -117,8 +126,6 @@ impl HostSession {
             );
             tasks.spawn(sender.run(session_over.clone()));
         }
-        let clipboard = self.context.deps.clipboard.clone();
-        let clipboard = clipboard.map(|port| ClipboardSync::new(port, self.permissions.clone()));
         if let Some(sync) = clipboard.clone() {
             tasks.spawn(sync.watch_local(outgoing.clone(), session_over.clone()));
         }
@@ -139,8 +146,45 @@ impl HostSession {
         if !writing.say_goodbye(reason).await {
             self.connection.close(reason);
         }
-        stop_all(tasks).await;
+        stop_all(tasks, pastes).await;
         reason
+    }
+
+    fn clipboard(
+        &self,
+        outgoing: &mpsc::Sender<Body>,
+        session_over: &CancellationToken,
+        pastes: &TaskTracker,
+    ) -> Option<ClipboardSync> {
+        let deps = &self.context.deps;
+        let transfers = self.context.transfer_context(
+            self.session_id,
+            TransferDirection::Upload,
+            self.permissions.clone(),
+        );
+        let context = Arc::clone(&self.context);
+        let viewer = self.viewer.clone();
+        let files = deps.copied_files.clone().map(|ports| FileSetup {
+            ports,
+            there: self.copied_files,
+            rules_there: NameRules::of(self.viewer.platform),
+            is_host: true,
+            connection: Arc::clone(&self.connection),
+            session_id: self.session_id,
+            over: session_over.clone(),
+            running: transfers.running,
+            on_update: transfers.on_update,
+            on_pasted: Arc::new(move |pasted: Pasted| {
+                context.record_files(&viewer, pasted.direction, pasted.files, pasted.bytes);
+            }),
+            // The visitor sees nothing of what happens on this screen's own computer, and the
+            // person here did not copy anything.
+            on_not_given: Arc::new(|_| {}),
+            control: outgoing.clone(),
+            tasks: pastes.clone(),
+        });
+        let port = deps.clipboard.clone()?;
+        Some(ClipboardSync::new(port, self.permissions.clone(), files))
     }
 
     /// Removes the session from the live list, logs it and tells the UI.
@@ -266,8 +310,12 @@ async fn requested_end(mut requests: watch::Receiver<Option<CloseReason>>) -> Cl
     reason.unwrap_or(CloseReason::HostDisconnected)
 }
 
-async fn stop_all(mut tasks: JoinSet<()>) {
-    let all_stopped = async { while tasks.join_next().await.is_some() {} };
+async fn stop_all(mut tasks: JoinSet<()>, pastes: TaskTracker) {
+    pastes.close();
+    let all_stopped = async {
+        while tasks.join_next().await.is_some() {}
+        pastes.wait().await;
+    };
     let in_time = tokio::time::timeout(CLEANUP_TIMEOUT, all_stopped).await;
     if in_time.is_err() {
         tracing::warn!("session tasks did not stop in time");
@@ -309,7 +357,13 @@ impl ControlLoop {
         match body {
             Body::Clipboard(update) => {
                 if let Some(sync) = &self.clipboard {
-                    sync.apply_remote(update.text).await;
+                    sync.apply_remote(update).await;
+                }
+                None
+            }
+            Body::PasteStopped(stopped) => {
+                if let Some(sync) = &self.clipboard {
+                    sync.paste_stopped(stopped);
                 }
                 None
             }
@@ -469,12 +523,15 @@ impl SessionInfo {
     async fn accept_streams(
         self,
         monitor: watch::Receiver<MonitorInfo>,
+        clipboard: Option<ClipboardSync>,
         cancel: CancellationToken,
     ) {
         let mut input_started = false;
         let mut children = JoinSet::new();
         let mut streams = IncomingStreams::new(Arc::clone(&self.connection));
         while let Some(Some(incoming)) = cancel.run_until_cancelled(streams.next()).await {
+            // A paste can have thousands of files.
+            while children.try_join_next().is_some() {}
             match incoming {
                 IncomingStream::Unidirectional {
                     kind: StreamKind::Input,
@@ -500,7 +557,15 @@ impl SessionInfo {
                         cancel.run_until_cancelled(upload).await;
                     });
                 }
-                other => streams.ignore(&other),
+                other => match file_work(clipboard.as_ref(), other) {
+                    Ok(work) => {
+                        let cancel = cancel.clone();
+                        children.spawn(async move {
+                            cancel.run_until_cancelled(work).await;
+                        });
+                    }
+                    Err(other) => streams.ignore(&other),
+                },
             }
         }
         // They end by themselves, and leave no key down and no half file behind.
@@ -557,11 +622,8 @@ impl SessionInfo {
         );
         let downloads = Arc::clone(&self.context.deps.downloads);
         if let Ok(bytes) = receive_file(send, recv, downloads.as_ref(), &context).await {
-            self.context.deps.audit.record(AuditEvent::FileReceived {
-                viewer: self.viewer.fingerprint,
-                viewer_name: self.viewer.name.to_string(),
-                bytes,
-            });
+            self.context
+                .record_files(&self.viewer, TransferDirection::Upload, 1, bytes);
         }
     }
 }

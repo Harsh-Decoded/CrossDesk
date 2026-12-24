@@ -1232,6 +1232,11 @@ button[aria-disabled="true"] {
   gap: 10px;
 }
 
+/* In a column the bar would give away its height. */
+.session-file .progress {
+  flex: none;
+}
+
 .session-file__line {
   display: flex;
   flex-wrap: wrap;

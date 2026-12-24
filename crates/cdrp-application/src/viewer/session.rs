@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use cdrp_domain::copied_files::NameRules;
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
     CloseReason, DeviceInfo, InputEvent, MonitorInfo, Permission, PermissionSet, SessionId,
@@ -14,16 +15,19 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::task::coop::consume_budget;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use super::connect::Established;
+use super::paste_check::{PasteCheck, PasteKeys};
 use super::sound::{SoundListener, ViewerSound};
-use crate::clipboard_sync::ClipboardSync;
+use crate::clipboard_sync::{ClipboardSync, file_work};
 use crate::control::{ControlReader, ControlWriter, GOODBYE_TIME, WriterTask};
+use crate::copied_files::{FileSetup, Giver};
 use crate::error::SessionError;
 use crate::incoming::IncomingStreams;
 use crate::ports::{
-    ByteReceiver, ClipboardPort, DownloadStore, IncomingStream, OutgoingFile, PeerConnection,
-    VideoSink, ViewerEvent, ViewerObserver,
+    ByteReceiver, ClipboardPort, CopiedFilesPorts, DownloadStore, IncomingStream, OutgoingFile,
+    PeerConnection, VideoSink, ViewerEvent, ViewerObserver,
 };
 use crate::transfer::{RunningTransfers, TransferContext, UpdateFn, receive_file, send_file};
 
@@ -46,6 +50,12 @@ impl std::fmt::Debug for ViewerOutputs {
 #[derive(Clone)]
 pub struct ViewerSession {
     shared: Arc<Shared>,
+}
+
+impl Shared {
+    fn giver(&self) -> Option<&Arc<Giver>> {
+        self.clipboard.as_ref()?.giver()
+    }
 }
 
 struct Shared {
@@ -80,6 +90,7 @@ pub(crate) struct SessionParts {
     pub established: Established,
     pub outputs: ViewerOutputs,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    pub copied_files: Option<CopiedFilesPorts>,
     pub sound: Option<ViewerSound>,
     pub downloads: Arc<dyn DownloadStore>,
 }
@@ -91,6 +102,7 @@ impl ViewerSession {
             established,
             outputs,
             clipboard,
+            copied_files,
             sound,
             downloads,
         } = parts;
@@ -101,6 +113,7 @@ impl ViewerSession {
             active_monitor,
             can_hide_pointer,
             permissions,
+            copied_files: there,
             reader,
             writer,
         } = established;
@@ -110,13 +123,47 @@ impl ViewerSession {
         let (input_tx, input_rx) = mpsc::channel::<InputEvent>(INPUT_QUEUE);
         let (permissions_tx, permissions_rx) = watch::channel(permissions);
         let (pointer_tx, pointer_rx) = watch::channel(true);
-        let clipboard = clipboard.map(|port| ClipboardSync::new(port, permissions_rx.clone()));
         let sound = sound.map(|sound| {
             let events = Arc::clone(&outputs.events);
             SoundListener::new(sound, host.fingerprint, permissions_rx.clone(), events)
         });
         let short_auth_code = connection.short_auth_code().unwrap_or_default();
         let transfers = Arc::new(RunningTransfers::default());
+        let pastes = TaskTracker::new();
+        let not_given = Arc::clone(&outputs.events);
+        let file_clipboard = copied_files
+            .as_ref()
+            .map(|ports| Arc::clone(&ports.clipboard));
+        let files = copied_files.map(|ports| FileSetup {
+            ports,
+            there: there.unwrap_or_default(),
+            rules_there: NameRules::of(host.platform),
+            is_host: false,
+            connection: Arc::clone(&connection),
+            session_id,
+            over: cancel.clone(),
+            running: Arc::clone(&transfers),
+            on_update: tell_transfers(&outputs.events),
+            // The viewer has no activity log.
+            on_pasted: Arc::new(|_| {}),
+            on_not_given: Arc::new(move |why| {
+                not_given.on_viewer_event(ViewerEvent::PasteProblem(why));
+            }),
+            control: control_tx.clone(),
+            tasks: pastes.clone(),
+        });
+        let clipboard =
+            clipboard.map(|port| ClipboardSync::new(port, permissions_rx.clone(), files));
+
+        let paste_check = file_clipboard.zip(clipboard.clone());
+        let paste_check = paste_check.map(|(clipboard, sync)| PasteCheck {
+            clipboard,
+            sync,
+            permissions: permissions_rx.clone(),
+            host: host.platform,
+            there,
+            events: Arc::clone(&outputs.events),
+        });
 
         let shared = Arc::new(Shared {
             connection: Arc::clone(&connection),
@@ -151,8 +198,10 @@ impl ViewerSession {
             permissions: permissions_rx,
             pointer: pointer_rx,
             clipboard,
+            paste_check,
             sound,
             transfers,
+            pastes,
             cancel,
         };
         tokio::spawn(runtime.run(
@@ -245,6 +294,14 @@ impl ViewerSession {
         }
     }
 
+    /// Tells whether the person is in the window of this session. Files that they copy are offered
+    /// to the host only when they come here afterwards.
+    pub fn set_in_use(&self, in_use: bool) {
+        if let Some(giver) = self.shared.giver() {
+            giver.set_in_use(in_use);
+        }
+    }
+
     pub async fn send_file(&self, file: OutgoingFile) -> Result<(), SessionError> {
         let context = TransferContext {
             session_id: self.shared.session_id,
@@ -253,7 +310,9 @@ impl ViewerSession {
             running: Arc::clone(&self.shared.transfers),
             on_update: tell_transfers(&self.shared.events),
         };
-        send_file(self.shared.connection.as_ref(), file, &context).await
+        send_file(self.shared.connection.as_ref(), file, &context)
+            .await
+            .result
     }
 
     /// Stops a file that is coming in or going out. Returns `false` if it is already over.
@@ -287,8 +346,10 @@ struct Runtime {
     /// Whether this person wants to see the mouse pointer of the host.
     pointer: watch::Receiver<bool>,
     clipboard: Option<ClipboardSync>,
+    paste_check: Option<PasteCheck>,
     sound: Option<SoundListener>,
     transfers: Arc<RunningTransfers>,
+    pastes: TaskTracker,
     cancel: CancellationToken,
 }
 
@@ -307,6 +368,7 @@ impl Runtime {
         tasks.spawn(send_input(
             Arc::clone(&self.connection),
             input_rx,
+            self.paste_check.clone(),
             self.cancel.clone(),
         ));
         tasks.spawn(self.accept_streams());
@@ -335,6 +397,8 @@ impl Runtime {
         }
         self.connection.close(reason);
         while tasks.join_next().await.is_some() {}
+        self.pastes.close();
+        self.pastes.wait().await;
     }
 
     /// Whatever ends a session is awaited beside the work for the host, so that nothing in that
@@ -375,7 +439,12 @@ impl Runtime {
                 Err(error) => return error.close_reason(),
             };
             match body {
-                Body::Clipboard(update) => self.apply_clipboard(update.text).await,
+                Body::Clipboard(update) => self.apply_clipboard(update).await,
+                Body::PasteStopped(stopped) => {
+                    if let Some(sync) = &self.clipboard {
+                        sync.paste_stopped(stopped);
+                    }
+                }
                 Body::PermissionsUpdate(update) => {
                     let permissions = PermissionSet::from_bits_truncate(update.permissions);
                     permissions_tx.send_replace(permissions);
@@ -395,9 +464,9 @@ impl Runtime {
         }
     }
 
-    async fn apply_clipboard(&self, text: String) {
+    async fn apply_clipboard(&self, update: pb::ClipboardUpdate) {
         if let Some(sync) = &self.clipboard
-            && sync.apply_remote(text).await
+            && sync.apply_remote(update).await
         {
             self.outputs
                 .events
@@ -417,10 +486,13 @@ impl Runtime {
             on_update: tell_transfers(&self.outputs.events),
         };
         let downloads = Arc::clone(&self.downloads);
+        let clipboard = self.clipboard.clone();
         let sound = self.sound.clone();
         async move {
             let mut children = JoinSet::new();
             while let Some(Some(incoming)) = cancel.run_until_cancelled(streams.next()).await {
+                // A paste can have thousands of files.
+                while children.try_join_next().is_some() {}
                 match incoming {
                     IncomingStream::Unidirectional {
                         kind: StreamKind::Video,
@@ -447,7 +519,12 @@ impl Runtime {
                             let _ = receive_file(send, recv, downloads.as_ref(), &context).await;
                         });
                     }
-                    other => streams.ignore(&other),
+                    other => match file_work(clipboard.as_ref(), other) {
+                        Ok(work) => {
+                            children.spawn(work);
+                        }
+                        Err(other) => streams.ignore(&other),
+                    },
                 }
             }
             // Nothing new comes in, but what runs goes on until the session is over.
@@ -503,13 +580,22 @@ async fn tell_pointer(
 async fn send_input(
     connection: Arc<dyn PeerConnection>,
     mut events: mpsc::Receiver<InputEvent>,
+    paste_check: Option<PasteCheck>,
     cancel: CancellationToken,
 ) {
+    let mut keys = PasteKeys::default();
+    let mut checking = JoinSet::new();
     let sending = async {
         let mut send = connection.open_unidirectional(StreamKind::Input).await?;
         let max = StreamKind::Input.max_message_bytes();
         while let Some(event) = events.recv().await {
             write_message(&mut send, &input_to_wire(&event), max).await?;
+            if keys.is_paste(&event)
+                && let Some(check) = paste_check.clone()
+            {
+                checking = JoinSet::new();
+                checking.spawn(check.run());
+            }
         }
         Ok::<(), SessionError>(())
     };

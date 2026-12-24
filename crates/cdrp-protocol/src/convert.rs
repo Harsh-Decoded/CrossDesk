@@ -3,6 +3,7 @@
 //! Everything coming from the wire is validated here, so the rest of the code only
 //! ever sees valid domain values.
 
+use cdrp_domain::copied_files::{CopiedEntry, EntryKind};
 use cdrp_domain::input::InputError;
 use cdrp_domain::{
     AuthMethod, CloseReason, EncodedFrame, InputEvent, KeyCode, MonitorInfo, MouseButton,
@@ -92,6 +93,44 @@ pub fn close_reason_from_wire(reason: pb::CloseReason) -> CloseReason {
         pb::CloseReason::TooManyAttempts => CloseReason::TooManyAttempts,
         pb::CloseReason::ScreenUnavailable => CloseReason::ScreenUnavailable,
         pb::CloseReason::Busy => CloseReason::Busy,
+    }
+}
+
+/// The number of an entry on the wire: 1 for the first one.
+pub fn entry_number(place: usize) -> u32 {
+    u32::try_from(place).map_or(u32::MAX, |place| place.saturating_add(1))
+}
+
+/// The place in the list, or `None` for the number 0.
+pub fn entry_place(number: u32) -> Option<usize> {
+    usize::try_from(number.checked_sub(1)?).ok()
+}
+
+pub fn copied_entry_to_wire(entry: &CopiedEntry) -> pb::CopiedEntry {
+    let (is_folder, size) = match entry.kind {
+        EntryKind::Folder => (true, 0),
+        EntryKind::File { size } => (false, size),
+    };
+    pb::CopiedEntry {
+        name: entry.name.clone(),
+        folder: entry.folder.map_or(0, entry_number),
+        is_folder,
+        size,
+        modified: entry.modified.unwrap_or(0),
+    }
+}
+
+/// `CopiedList::new` checks the whole list.
+pub fn copied_entry_from_wire(entry: pb::CopiedEntry) -> CopiedEntry {
+    CopiedEntry {
+        name: entry.name,
+        folder: entry_place(entry.folder),
+        kind: if entry.is_folder {
+            EntryKind::Folder
+        } else {
+            EntryKind::File { size: entry.size }
+        },
+        modified: Some(entry.modified).filter(|seconds| *seconds != 0),
     }
 }
 
@@ -372,5 +411,27 @@ mod tests {
             auth_method_from_wire(auth_method_to_wire(AuthMethod::Password)),
             Ok(AuthMethod::Password)
         );
+    }
+
+    #[test]
+    fn copied_entries_round_trip() {
+        let folder = CopiedEntry {
+            name: "Plans".to_owned(),
+            folder: None,
+            kind: EntryKind::Folder,
+            modified: None,
+        };
+        let file = CopiedEntry {
+            name: "Größe.pdf".to_owned(),
+            folder: Some(0),
+            kind: EntryKind::File { size: u64::MAX },
+            modified: Some(1_700_000_000),
+        };
+        for entry in [folder, file] {
+            let wire = copied_entry_to_wire(&entry);
+            assert_eq!(copied_entry_from_wire(wire), entry);
+        }
+        assert_eq!((entry_number(0), entry_place(1)), (1, Some(0)));
+        assert_eq!(entry_place(0), None);
     }
 }

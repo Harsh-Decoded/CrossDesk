@@ -19,8 +19,12 @@ mod fallback_capture;
 mod latest_frame;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "windows", test))]
+mod pasted_file;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod system_clock;
+#[cfg(any(target_os = "windows", test))]
+mod virtual_files;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
@@ -41,8 +45,8 @@ use std::sync::Arc;
 use cdrp_application::CancellationToken;
 use cdrp_application::media_pipeline::CaptureEncodeSource;
 use cdrp_application::ports::{
-    ClipboardPort, InputInjector, MediaError, ScreenCapture, SoundPlayer, SoundRecorder,
-    SystemError, VideoSource, VideoSourceFactory,
+    ClipboardPort, FileClipboardPort, InputInjector, MediaError, ScreenCapture, SoundPlayer,
+    SoundRecorder, SystemError, VideoSource, VideoSourceFactory,
 };
 use cdrp_domain::{InputEvent, MonitorInfo, VideoSettings};
 pub use cdrp_media::CodecLibrary;
@@ -215,6 +219,20 @@ pub fn sound_player() -> Option<Arc<dyn SoundPlayer>> {
     return Some(Arc::new(windows::WasapiPlayer));
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     None
+}
+
+/// The part of the clipboard for files, if this platform has one we can use.
+///
+/// `runtime` runs the reading of files that are pasted.
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub fn file_clipboard(runtime: tokio::runtime::Handle) -> Option<Arc<dyn FileClipboardPort>> {
+    #[cfg(target_os = "windows")]
+    let clipboard = windows::file_clipboard(runtime);
+    #[cfg(target_os = "linux")]
+    let clipboard = linux::file_clipboard(runtime);
+    clipboard
+        .inspect_err(|error| tracing::warn!(%error, "files cannot be copied and pasted here"))
+        .ok()
 }
 
 #[cfg(test)]

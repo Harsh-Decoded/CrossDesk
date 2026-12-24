@@ -25,6 +25,7 @@ const FILE: FileRow = {
   action: "cancel",
   actionLabel: "Cancel",
   path: null,
+  over: false,
 };
 
 afterEach(() => vi.useRealTimers());
@@ -553,6 +554,22 @@ describe("during a session", () => {
     expect(screen.getByRole("progressbar", { name: /floor-plan.pdf/ })).toBeVisible();
     await user.click(button("Cancel"));
     expect(backend.stopSessionFile).toHaveBeenCalledWith("file-1");
+  });
+
+  it("lines of files keep their place, and a finished paste goes away by itself", async () => {
+    const { fileMoved } = await open();
+    const paste = { ...FILE, id: "paste-1", name: "Plans and 2 more" };
+    const names = () =>
+      screen.getAllByRole("progressbar").map((bar) => bar.getAttribute("aria-label"));
+    await fileMoved(FILE);
+    await fileMoved(paste);
+    const before = names();
+    expect(before).toHaveLength(2);
+    await fileMoved({ ...FILE, percent: 41 });
+    expect(names()).toEqual(before);
+    await fileMoved({ ...paste, percent: 100, busy: false, over: true });
+    expect(screen.queryByText("Plans and 2 more")).not.toBeInTheDocument();
+    expect(screen.getByText("floor-plan.pdf")).toBeVisible();
   });
 
   it("keeps the tools at hand in full screen, and hides them after a moment", async () => {

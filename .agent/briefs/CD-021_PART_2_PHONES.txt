@@ -1,0 +1,110 @@
+FEATURE BRIEF: CD-021, PART 2: COPY AND PASTE FILES WITH A PHONE
+
+Status: draft of 2026-12-23, waits for the owner. Nothing is built before the approval.
+
+WHY
+  The owner said on 2026-12-23: "Cover phone if possible". It is possible while the phone controls a
+  computer, with a few taps instead of the keyboard. Two facts correct the first brief:
+  - It says that phones keep "Send a file". Neither phone app has such a button today (KI-02).
+  - A file that a computer sends to an Android phone lands in a private folder of the app. No page
+    leads to it, the app ignores the news about it, and uninstalling deletes it. The sender reads
+    "sent". This part repairs that.
+
+WHO USES IT
+  A person who controls a Windows or Linux computer with an Android phone or an iPhone.
+
+USER FLOW
+  From the phone to the computer:
+  1. In the session: "More", then "Paste files from this phone…". Choose one or more files.
+  2. A line says "3 files are ready". Open a folder in the picture and tap "Paste" on the line.
+  3. The line shows how far it is, with "Cancel". It goes away by itself when all have arrived.
+  From the computer to the phone:
+  1. Copy files in the picture. A line says "3 files copied", "On Front desk PC, 48 MB".
+  2. Tap "Save". The line shows how far it is, with "Cancel".
+  3. The line says where the files are, with "Show" and a cross to close it.
+
+SCREENS
+  No new page. Preview: CD-021_PHONES_PREVIEW.png, pictures 1 to 15. Changed on both phones:
+  - "More" gets one row (1). The list of files belongs to the phone's system (2).
+  - One line lies over the lower edge of the picture (3 to 12, 14, 15). An iPhone has such a line for
+    received files already: it gets wider, and "Close" becomes a cross.
+  - "The connection was lost" says when files did not all arrive (13).
+  - Held sideways and on tablets: the same line at the bottom right, at most 390 wide (not drawn).
+  - A phone that is being controlled: its screens stay as they are.
+
+BUSINESS RULES
+  1. The same three rights as on computers, and "Share the clipboard" is on. No new switch.
+  2. Only names and sizes travel before somebody taps "Paste" or "Save".
+  3. From the phone: one or more files, no folders. From the computer: folders too, at most 10,000.
+  4. Files are saved in Downloads, folder CrossDesk (Android), or in the app Files, folder CrossDesk
+     (iPhone). A name that exists gets a number. Nothing is ever replaced.
+  5. On Android, files from "Send a file" go there too, also while the phone is being controlled.
+  6. A new copy replaces the line that waits. Files that are on their way go on.
+  7. The cross, the end of the visit or a lost right takes back files that were not pasted yet.
+  8. The controlled computer writes one entry for each paste into its log, as with computers.
+
+EDGE CASES AND ERRORS
+  - The computer does not allow files, or has CrossDesk 1.4.0 or older: a line says so after a tap on
+    the new row, before anybody chooses files (10, 11). With "Share the clipboard" off it says
+    "Switch on “Share the clipboard” first." Somebody who only watches does not see the row.
+  - The app is left or the phone is locked: after a few seconds the files go on. If they stopped, one
+    tap tries again (12). After about 30 seconds the visit ends, as today, and the page says that not
+    all files arrived (13). Complete files stay. No half file stays on the phone.
+  - Not enough room: the line says so before anything is sent (14).
+  - A chosen file was deleted or cannot be loaded: "Not all files arrived", "site-walk.mp4 cannot be
+    read. Choose the files again."
+  - A computer pastes into the picture of a phone: the computer says "Files were not pasted", "A phone
+    cannot take pasted files. Use “Send a file”." With rule 5 that button is of use.
+
+IN SCOPE
+  Both directions, Android and iPhone; received files on Android where people find them.
+
+OUT OF SCOPE
+  A phone that is being controlled, and phone to phone. Sending whole folders. The share menu.
+  Pasting into other apps of the phone, because those apps decide what they take.
+
+TECHNICAL IMPACT
+  - Core: the phone gives and takes copied files with the messages of part 1. Words in
+    cdrp-presentation. A file line learns "Paste", "Save" and a cross beside a button.
+  - cdrp-ffi: RemoteSession.offer_files, withdraw_files and save_copied_files. Two interfaces that the
+    apps fill: PickedFile (name, size, time, read a piece) and PhoneDownloads (begin, write, finish,
+    discard). stop_file and press_keys exist.
+  - Android: the system's file picker (OpenMultipleDocuments) and MediaStore.Downloads. Neither needs
+    a permission from Android 10 on, our oldest version. The app starts to listen to file news.
+  - iPhone: the system's document picker. The app's folder in Files is there already.
+  - No new dependency, permission or protocol change. Papers: DESIGN, TESTING_STRATEGY, KI-02.
+  - CI compiles both apps and runs unit tests (Android without a phone, iPhone in a simulator). It
+    cannot tap the pickers, write to Android's Downloads, lock a phone or leave the app.
+
+RISK LEVEL: R3 (files leave and enter the phone; many parts change).
+
+WHAT IT CANNOT PROMISE
+  - Files travel only while CrossDesk is open. Android and iOS stop apps that nobody sees.
+  - As in part 1, a changed program on the computer could fetch chosen files without a paste.
+  - Not tried on a phone yet. Two things come first: does the visit last while Android's list of files
+    is open, and can iCloud files be read. If not, the way changes and comes back to the owner.
+
+ACCEPTANCE CRITERIA
+  - Given a visit with all rights, when three files are chosen and "Paste" is tapped, then the same
+    files are in the open folder. The same from the computer to the phone with "Save".
+  - Given files were chosen or copied, when nobody taps "Paste" or "Save", then no content was sent.
+  - Given "Cancel", a lost right or the end of the visit, then no half file is left on the phone.
+  - Given Android, when a computer uses "Send a file", then it is in Downloads, folder CrossDesk.
+  - Given a computer with 1.4.0, then the visit works as before and the line says why files do not.
+
+TEST PLAN
+  - Automatic: the rules between two real cores (cdrp-ffi) and with the real Linux app; the lines and
+    buttons in the unit tests of both apps.
+  - By hand on a real Android phone and iPhone: every picture of the preview, 1 GB, an iCloud file.
+
+SIZE ESTIMATE: large, after part 1. Main uncertainty: the two things that were not tried yet.
+
+QUESTIONS FOR THE OWNER (approving the brief accepts the recommended answers)
+  1. Saved files stay on an Android phone when CrossDesk is uninstalled. The rule of 2026-12-10 says
+     that uninstalling removes all data. Recommended: they stay, because the person saved them on
+     purpose. (On an iPhone, iOS deletes the folder together with the app.)
+  2. Move files that Android phones received earlier to Downloads too? Recommended: yes, once.
+  3. The line "3 files copied" also comes when files are copied only for use on the computer itself.
+     Recommended: accept it. One tap closes it, and CrossDesk cannot know what the person plans.
+  4. Build the iPhone part now, although no release has the iPhone app yet (KI-03)? Recommended: yes,
+     together. It counts as untested until somebody tries it on an iPhone.

@@ -32,6 +32,7 @@ const FILE: FileRow = {
   action: "cancel",
   actionLabel: "Cancel",
   path: null,
+  over: false,
 };
 
 const press =

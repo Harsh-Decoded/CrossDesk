@@ -61,6 +61,8 @@ struct SessionWindow {
     /// Stops the newest attempt to connect, and silences its session.
     attempt: CancellationToken,
     stage: Stage,
+    /// The person works in it.
+    is_focused: bool,
 }
 
 impl SessionWindow {
@@ -137,6 +139,7 @@ impl SessionWindows {
             target,
             attempt: CancellationToken::new(),
             stage: Stage::Connecting,
+            is_focused: false,
         };
         windows.insert(label.to_owned(), window);
         Ok(())
@@ -177,6 +180,7 @@ impl SessionWindows {
         let mut windows = self.all();
         match windows.get_mut(label) {
             Some(window) if !attempt.is_cancelled() => {
+                session.set_in_use(window.is_focused);
                 window.stage = Stage::Connected(session);
                 true
             }
@@ -200,6 +204,16 @@ impl SessionWindows {
         match &self.all().get(label)?.stage {
             Stage::Connected(session) => Some(session.clone()),
             Stage::Connecting | Stage::Over => None,
+        }
+    }
+
+    /// The person comes into a window, or leaves it.
+    pub fn focused(&self, label: &str, is_focused: bool) {
+        if let Some(window) = self.all().get_mut(label) {
+            window.is_focused = is_focused;
+            if let Stage::Connected(session) = &window.stage {
+                session.set_in_use(is_focused);
+            }
         }
     }
 

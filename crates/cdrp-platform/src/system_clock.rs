@@ -59,20 +59,10 @@ fn local_time(unix_time: u64) -> Option<LocalTime> {
 
 #[cfg(target_os = "windows")]
 fn local_time(unix_time: u64) -> Option<LocalTime> {
-    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::Foundation::SYSTEMTIME;
     use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 
-    /// Windows counts from 1601 on, in steps of 100 nanoseconds.
-    const SECONDS_FROM_1601_TO_1970: u64 = 11_644_473_600;
-    const STEPS_PER_SECOND: u64 = 10_000_000;
-
-    let steps = unix_time
-        .checked_add(SECONDS_FROM_1601_TO_1970)?
-        .checked_mul(STEPS_PER_SECOND)?;
-    let file_time = FILETIME {
-        dwLowDateTime: (steps & u64::from(u32::MAX)) as u32,
-        dwHighDateTime: (steps >> 32) as u32,
-    };
+    let file_time = crate::windows::file_time(unix_time)?;
     let mut utc = SYSTEMTIME::default();
     let mut local = SYSTEMTIME::default();
     // SAFETY: every pointer is valid for the whole call.
