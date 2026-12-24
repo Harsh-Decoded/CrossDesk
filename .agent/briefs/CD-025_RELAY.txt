@@ -1,0 +1,338 @@
+PLAN AND FEATURE BRIEF: CD-025, CONNECTIONS OVER THE INTERNET AND OUR RELAY
+
+Status: plan of 2026-12-24. Nothing of it is built. The owner decided its features one by one
+(Q-022 to Q-034) and said that the ways to connect may still change. Before a stage is built, its part
+of this brief and its screens are shown to the owner once more (standard 2.7 and 17.0).
+How it works inside, and why: docs/adr/ADR-024-connections-over-the-internet.md.
+
+IN SHORT
+  - Today CrossDesk connects devices in one local network. With this plan it also connects them over
+    the internet, with the same device ID in the same field.
+  - A relay is a small server that both devices can reach. It helps them to find each other. After
+    that they talk directly where the network allows it, and through the relay where it does not.
+  - The relay never sees screens, what is typed, files or passwords: everything is sealed from device to
+    device. It does see which devices are connected, their internet addresses, when, and how much.
+  - The app has our relay built in. A company can use its own instead, with the same software.
+
+WHY
+  The owner wants an enterprise-grade product: safe, easy without any set-up, fast, on a small server,
+  and without over-engineering. ORIGINAL_PROMPT.txt said not to build a relay before it is required.
+  Now it is.
+
+WHO USES IT
+  Who connects from outside: on Windows, Linux, Android and iPhone.
+  Whose device is shared: on Windows, Linux and Android.
+  Companies that run their own relay, and their administrators.
+
+THE WORDS
+  Trusted device      let in without asking, as today
+  Permanent password  set once by the owner of the device, for when nobody is there
+  PIN                 6 letters and digits on the screen of the shared device, for when somebody is there
+  Second step         a code from an authenticator app, asked in addition to the password
+  Known device        trusted, or let in before over the internet with the permanent password
+  New device          every other one
+
+
+USER FLOW
+
+First start
+  1. One page asks: "Connect over the internet too?"
+  2. "Yes" is the main button and uses the built-in relay. "Only on the local network" keeps the app
+     off the internet. "Use another relay" takes an address, and a key if that relay needs one.
+  3. All of it can be changed in Settings.
+  The same page comes once after an update from a version without it. Until somebody answers, the
+  internet stays off. After an update it also lists the trusted devices, because from then on they can
+  come in from everywhere. The page does not ask for an address if the company's app or an administrator
+  has set one, and it does not come at all if an administrator has answered it.
+
+Connect
+  1. You pick a device or type its ID. The app looks in the local network first and goes over the
+     internet by itself if the right device has not answered there within about a second.
+  2. What happens then:
+
+     Situation             Local network (as today)          Over the internet
+     Trusted device        in at once                        in at once
+     Somebody is there     they compare a 6-digit code       you type their PIN, then they press
+                           and press Allow                   Allow
+     Nobody is there       you type the permanent password   you type the permanent password; with
+                                                             the second step switched on, a new
+                                                             device also needs the code
+
+  3. Over the internet there is one field, "PIN or password", and it comes before the app knocks at the
+     other device. 6 characters are a PIN, 12 or more a password. In between, the app says so at once.
+
+Switch on the second step (off at first)
+  1. On the shared device: "Who can connect", then "Ask for a code as well".
+  2. Scan the QR code with an authenticator app and type the first code to prove that it works.
+  3. Lost the authenticator? Switch it off and on again there, or through a trusted device. There are
+     no backup codes.
+
+Use another relay
+  - A person: Settings, "Relay", type the address.
+  - A company's own app: the address is in its brand folder.
+  - An administrator: sets address and key for all devices. People then see them but cannot change
+    them. The same place can switch the internet on or off for all.
+
+
+BUSINESS RULES
+
+PIN
+  1. 6 characters out of 32: capital letters and digits without 0, O, 1 and I. That makes 1,073,741,824
+     possible PINs. Small letters count as capitals.
+  2. It is new after each use and after 5 minutes. The time can be set: 5, 15 or 60 minutes, or only after
+     use. After a change by time the old one works for one more minute.
+  3. It is used up by the first right try, also if the answer is then Decline or nobody answers.
+  4. After the right PIN the person there still presses Allow and chooses what is allowed. No code is
+     compared, because the PIN has proved both sides already. The question does not offer "let in without
+     asking" on such a visit (Q-034). When the visit is over, the person can choose it on "Who can connect",
+     which lists who came with a PIN in the last 7 days. That is new: today only the question offers it, so
+     a friend who always comes with a PIN could never become a trusted device.
+  5. There is a PIN only while internet access is on and "Who can connect" lets somebody be asked.
+
+Permanent password
+  6. Over the internet it needs at least 12 characters. Common passwords are refused, with a list of about
+     100,000 that comes with the app. The app suggests a strong one first. A password of 8 to 11 characters
+     can still be set and works in the local network only. The page says so.
+  7. The app stores no password, so it cannot know how long an old one is. A password from before works in
+     the local network only, until it is typed again.
+  8. The second step is asked only over the internet, only after the right password, and only on a new
+     device. A code works once. The secret stays on the shared device, kept like the device key; the relay
+     has no part in it.
+  9. A device becomes known only when it got in over the internet with the permanent password, and with the
+     code if one was asked. A visit with a PIN does not count. "Who can connect" lists the known devices,
+     and each one can be made new again. A new password, or switching the second step on, makes all of them
+     new. Trusted devices stay trusted.
+
+Protection of the shared device
+ 10. Without the right PIN or password nothing appears there: no question, no sound, and no notice except
+     the one of rule 17.
+ 11. A stranger learns nothing from the answer. Wrong PIN, wrong password and "none is set" look the same,
+     and a try counts also when none is set. The name of the device, and "busy", are told only after signing
+     in.
+ 12. A device waits after 3 wrong tries: 5 seconds, then twice as long each time, up to 15 minutes. A
+     broken-off try counts too. Over the internet this is counted by device, not by address.
+ 13. After 100 wrong passwords or codes over the internet within 24 hours from new devices, all together,
+     the password way closes for new devices for 24 hours. 5 wrong codes after a right password do the same,
+     because then somebody knows the password. Known devices still get in, and the PIN still works. Somebody
+     at the device can press "Open again".
+ 14. The PIN way never closes, but new devices can try at most 60 PINs a minute, all together.
+ 15. Known devices have their own places for signing in. A new device gets a place only after a look-up at
+     the relay, and then has 10 seconds to prove itself. So silent connections push nobody out.
+ 16. While a visitor who came with a PIN has the control, this is locked on the shared device: the PIN,
+     Allow, the relay, everything on "Who can connect", and connecting to other devices. Otherwise a scammer
+     could let himself in for ever, here or on a device that trusts this one. For others, trusted devices
+     and the password go on working. The lock ends with the visit.
+ 17. Failed tries are one line a day in the activity: "37 failed tries over the internet". It adds "nobody
+     got in" only if that is true. A notice comes only when rule 13 closes the way.
+
+Relay
+ 18. Everybody with the app may use the built-in relay, without account, key or limit on speed or amount. A
+     limit can be switched on at the server later without a new app.
+ 19. It counts by itself, for each network, how many different devices somebody looks for (at first 20 an
+     hour and 100 a day) and how often the same one (5 an hour and 10 a day). After that it refuses to look
+     up from there for a while. One look-up is good for 3 wrong tries. So an attacker with one internet line
+     cannot reach the limit of rule 13, no matter how many devices he pretends to be. With several lines he
+     can. Connections that exist, and known devices, need no look-up. The numbers are settings of the
+     server.
+ 20. It writes down only totals and errors: how many are connected, how much data, what failed. No list of
+     who connected to whom. A company can switch such a list on for its own relay.
+ 21. A company decides whether its relay is open or needs a key. The key only protects the server. Who gets
+     into a device is decided by trust, password and PIN alone.
+ 22. No link, QR code or other device can change the relay of an app by itself.
+ 23. Both devices must use the same relay. Somebody whose company has its own relay switches to ours to help
+     a private person, and back.
+
+Before anyone signs in to Windows
+ 24. The setting of today ("Connect before anyone signs in to Windows") stays and is off at first. If it is
+     on, it works over the internet too: for trusted devices and with the permanent password, also on a new
+     device. With the second step switched on, a new device needs the code as well. There is no PIN then,
+     because nobody sees it. The visitor still has to sign in to Windows itself, and connects again after
+     that, as today. A device does not become known this way. Opening it to the internet needs administrator
+     rights on that computer, for each Windows user who wants it; until then it works in the local network
+     only. The sign-in screen counts wrong tries for itself, so on such a computer a password can be tried
+     200 times a day instead of 100.
+
+
+WHAT CAN GO WRONG, AND WHAT THEN
+
+Local network: as today. The messages stay as they are.
+
+Over the internet
+  Wrong PIN or password          "That is not right. A PIN changes every few minutes." Type it again.
+  Too many wrong tries           "Too many wrong tries", with the time to wait
+  The password way is closed     the same message. Known devices do not notice it.
+  Right PIN, then Decline        "They said no". The next try needs the new PIN.
+  Right PIN, nobody answers      "Nobody answered" after a minute. The next try needs the new PIN.
+  Wrong code                     "That is not the code". From the second one on, the message also says to
+                                 check the clock of the other device. The field waits 2 minutes.
+  Device is off, asleep, not     "... cannot be reached", with what to check there: is it on and on the
+  on the internet, too old, or   internet, is internet access switched on, is the app up to date, does it
+  uses another relay             use the same relay, is the ID right. The relay cannot tell these apart.
+  Internet access is off here    the message says so, with the way to Settings
+  No internet here               the message says that this device has none
+  The relay does not answer      "The relay cannot be reached". The local network goes on working.
+  The relay needs a key          "This relay needs a key", with the way to Settings
+  Looked up too often            "Too many tries from this network. Try again later."
+  Another device has the ID      in the local network it is passed over, and the app goes on over the
+                                 internet. Over the internet: a warning, and no connection.
+  The connection drops           the session ends after 30 seconds without an answer, as today
+  The relay restarts             sessions through it go on if it is back within about 10 seconds
+  Internet switched off, or      sessions over the internet end when it is switched off. A new relay
+  the relay changed              counts for new connections. Whoever changes it from afar is warned.
+  4 people are connected         "... is busy", as today, but only after the right PIN or password
+  Versions do not match          "The two apps do not match", as today. Versions from before the first
+                                 release with the internet part can only be reached in the local network.
+  A phone is shared              it can be reached only while sharing is switched on there, as today
+
+
+SCREENS (previews before each stage; the wording is settled there)
+  First start, "This computer" and the same page on phones (ID and PIN), the field "PIN or password", the
+  field for the code, the question to allow, "Who can connect" (password, second step, known devices,
+  visitors with a PIN, "Open again"), Settings (internet, relay), activity, and the messages above.
+
+
+IN SCOPE
+  All of the above on all four systems, the relay program, its container, and one server of ours.
+
+OUT OF SCOPE, WITH WHAT WOULD BRING IT IN
+  A second server                 before the first paying customer, or after the first long outage
+  More regions                    many users with more than about 150 ms to the server
+  A limit for heavy users         the line of the server is more than 70 % full for days
+  A licence key                   the owner wants to sell the relay
+  A Linux package (.deb)          a company that cannot run containers
+  "Only through the relay"        a company that must hide the addresses of its devices from each other
+  Sign-in with a company account  a company that asks for it
+  Compressed sound (Opus)         sound has gaps on real lines although the picture gets smaller
+  A way over UDP to the relay     the test on real lines in stage 2 and 8 misses the goal (ADR-024)
+  Proxies that ask for a login    a company whose network has one
+  One transport for everything    no version without the internet part is in use any more
+  Never: accounts for everybody, a database or a web page at the relay, Kubernetes, a message broker.
+
+
+STAGES
+  Each stage is one or two pull requests with its own tests, and leaves an app that works. Until stage 11
+  is done, the internet part is switched off in what we build for users, so releases for the local
+  network go on.
+
+  No. | What                                                                     | Risk | Needs
+  0   | 1.5.0 is tested on real devices, and its open points are closed (CD-001) | -    | the owner
+  1   | Preparation without a new library: all new messages with their numbers   | R2   | 0
+      | in docs/CDRP_PROTOCOL_SPEC.md; the ports know device keys, not only      |      |
+      | addresses; the threat model is written anew                              |      |
+  2   | Walking skeleton: relay program in a container with look-up and passes,  | R3   | 1, yes to the
+      | the second way in the core, one connection by ID on each system, Android |      | library, a small
+      | included, and the measurements on real lines                             |      | test server
+  3   | Hidden addresses: sign in through the relay, then a direct path          | R3   | 2
+  4   | Shared device: counters on the disk, places, silent answer (rules 10 to  | R3   | 3
+      | 15), and fuzzing of what strangers can send                              |      |
+  5   | PIN, password, internet switch and the lock, with the screens on all     | R3   | 4, previews
+      | systems (rules 1 to 7, 16, 17)                                           |      |
+  6   | First start; relay in Settings, in the brand and set by an administrator | R3   | 5, previews
+      | (rules 22 and 23; Windows and Linux first, then phones)                  |      |
+  7   | Second step and the list of known devices (rules 8 and 9)                | R3   | 5, previews
+  8   | The picture follows the line                                             | R2   | 2
+  9   | Our server and the relay for companies (rules 18 to 21): domain, key,    | R3   | 2, hosting
+      | list, limits, alarms, runbook, update and way back                       |      |
+  10  | Before anyone signs in to Windows (rule 24)                              | R3   | 6, 7
+  11  | Penetration test, privacy notice, legal check, a comparison with two     | R3   | all above
+      | other products on the same line, then the first release                  |      |
+  If stage 10 holds up the release of the rest, it can follow in the next one, with its own look by the
+  penetration testers.
+
+
+RUNNING THE RELAY
+  Server       One small Linux server near the first users (the owner names the place). A provider
+               without a price for traffic, because rule 18 has no limits. Example on 2026-12-24: OVHcloud
+               VPS-1, 2 cores, 4 GB, 500 Mbit/s, from about 4 euro a month, traffic included in Europe
+               and the USA. Check again before renting: such offers were sold out in November.
+  System       The server's own system needs the congestion control BBR switched on, else pictures come
+               seconds late on lines that lose packets. The relay checks it at the start and warns.
+  Traffic      One hour through the relay at 8 Mbit/s is 3.6 GB. How many sessions need the relay is not
+               known: the maker of iroh says 1 in 10, others 15 to 25 %, companies more. Plan with 30 %.
+  Settings     One file: names, certificate (automatic or own files), key, list of connections on or
+               off, limits. An unknown word in it stops the start, so that a typing mistake cannot open a
+               closed relay.
+  Ports        TCP 443 for everything, UDP 7842 so that devices learn their public address. Nothing else
+               is open. The numbers for our alarms can be read only on the server itself. The limit for
+               UDP 7842 is a rule of the server's firewall, given in the runbook.
+  Container    For Intel and ARM, without root rights, with a read-only file system, and on the network
+               of the server, because the limits need the real addresses. Signed, with a list of its
+               parts (SBOM).
+  Alarms       Not reachable from outside, certificate ends in less than 14 days, line more than 70 %
+               full, many refused look-ups. Each one names the page of the runbook. The operator can see
+               the busiest connections live, which is not stored, and can cut one off.
+  Updates      Security updates of iroh within 3 working days. A restart takes less than 10 seconds, so
+               sessions go on. Way back: start the container of before.
+  Backup       The settings file. With an automatic certificate the relay also keeps one small folder with
+               the certificate and its account. If it is lost, a new one is made. Nothing else is kept.
+
+
+ACCEPTANCE CRITERIA
+  - Given two devices in different networks and a fresh installation, when somebody types ID and PIN and
+    the other one presses Allow, then the picture is there, without any other setting.
+  - Given nobody at the shared device, when the permanent password is typed on a new device, then the
+    session starts at once, and with the second step only after the right code.
+  - Given a stranger with only the ID, then nothing appears on the shared device, and the stranger
+    learns neither its name, nor its internet address, nor whether a password is set.
+  - Given 100 wrong passwords from ever new devices, then a trusted device and a PIN still get in.
+  - Given one attacker with one internet address and ever new devices, then after a whole day the
+    password way of the shared device is still open.
+  - Given a relay that lies about the key of a device, then the app does not connect.
+  - Given a relay in the hands of an attacker, then a recording of all its traffic holds no readable
+    text of a session.
+  - Given no internet, then everything in the local network works as before.
+  - Given a relay set by an administrator, then nobody can change it in the app. If what he set cannot be
+    read, internet access stays off and the app says why.
+  - Given a restarted Windows computer with nobody signed in and the setting of rule 24 on, when the
+    permanent password is typed on a new device, then the sign-in screen of Windows is there.
+  - The numbers in ADR-024, "Goals", are met.
+
+TEST PLAN
+  Core         every rule above has a test with its name, with a pretended clock and network
+  Both ways    one set of tests that the local way and the internet way must both pass
+  Attacks      false host, false relay, false look-up, 100 new keys, silent and broken-off sign-ins, old
+               codes and passes, a clock that is set back; fuzzing of everything that a stranger can send
+  Bad lines    delay, loss, narrow lines, blocked UDP and a relay that restarts, in the container with
+               network namespaces; a short part of it on GitHub with every change
+  Relay        limits, key, wrong settings file, 5,000 idle devices, a whole office that connects again at
+               once after a restart
+  By hand      Windows, Ubuntu, Android and iPhone in home, mobile and company networks: the list goes
+               into docs/TESTING_STRATEGY.md. On a phone also: what a day of being reachable costs the
+               battery.
+  Outside      penetration test (CD-010) before the first release with the internet part
+
+RISK LEVEL: R3
+SIZE: large. The largest uncertainties are company networks and real phones, which cannot be tried in a
+container, and how iroh develops.
+
+SET BY THIS PLAN, NOT ASKED (the main points; each one is cheap to change before it is built)
+  - PIN: the characters, the times to choose from, and at most 60 tries a minute (rules 1, 2 and 14)
+  - "Who can connect" lists who came with a PIN in the last 7 days, to let them in without asking later (4)
+  - passwords of 8 to 11 characters, and those from before, work in the local network only (6 and 7)
+  - the second step is asked only over the internet, and only a visit over the internet makes a device
+    known (8 and 9)
+  - a new password, or switching the second step on, makes all known devices new (9)
+  - after an update the first-start page also lists the trusted devices
+  - 5 wrong codes after a right password close the password way like 100 wrong passwords (13)
+  - the lock during a visit with a PIN also covers the second step, the relay and connecting to other
+    devices (16)
+  - the numbers of rule 19
+  - both devices need the same relay (23)
+  - opening the Windows sign-in screen to the internet needs administrator rights (24)
+  - an administrator can also switch the internet on or off for all devices
+
+FOR THE OWNER TO DECIDE LATER
+  - the domain names, the provider and the place of the server (stage 9; a small test server in stage 2)
+  - the library: 81 to 87 more Rust packages in the desktop app and 144 to 154 in the phone apps, iroh
+    among them (stage 2). New dependencies are always asked (addendum, section 7).
+  - a visitor in the same local network who was told a PIN: the local way does not need it. Should it be
+    taken instead of comparing the code? (stage 5)
+  - a visitor in the local network who was let in by comparing the code: he could switch the internet on
+    and set a password for himself. Should the lock of rule 16 hold during his visit too? Recommended: yes.
+    (stage 5)
+  - a visitor who comes to the local way from outside, through an opened port of the router or a VPN:
+    same rules as today, or those of the internet? (stage 5)
+  - the question to allow: a warning that banks, Microsoft and the police never ask for this, and a note
+    that the visitor chose his name himself. Recommended, against scams. (preview of stage 5)
+  - who does the penetration test, and a lawyer's look at the EU Cyber Resilience Act, data protection
+    and the rules of the countries where the users are (stage 11)

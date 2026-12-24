@@ -44,4 +44,4 @@ Screen contents, what the device plays (with it the voices of others in a call),
 
 ## Out of scope for 1.x
 
-Internet relay and NAT traversal, enterprise directory integration, protection against a fully compromised host OS.
+Internet relay and NAT traversal (planned in [ADR-024](adr/ADR-024-connections-over-the-internet.md), nothing is built), enterprise directory integration, protection against a fully compromised host OS.

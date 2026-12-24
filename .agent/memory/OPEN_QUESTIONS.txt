@@ -22,6 +22,20 @@ Q-017 | 2026-12-23 | Build "hear the sound of the other device" as in briefs/CD-
 Q-017 part 2 | 2026-12-24 | Let GitHub also run the Linux sound tests (tests/pipewire_sound.rs) on every change? | yes, add them / no, keep running them by hand | answered | First no, by hand for now. Later the same day the owner asked for it: add them. | 2026-12-24 | CD-024
 Q-020 | 2026-12-23 | Add the new Task Manager test (CD-022) to the automatic checks on GitHub? The Windows job takes about 2 minutes longer. | yes, add it / no, only by hand | answered | Yes, add it. | 2026-12-24 | CD-022
 Q-021 | 2026-12-24 | Prepare a new version with all ten changes, so that the owner can test them on real devices? | yes, prepare it / not now | answered | Yes, prepare it. | 2026-12-24 | CD-001
+Q-022 to Q-034 were asked one by one on 2026-12-24 for the plan of the relay (CD-025). Details: briefs/CD-025_RELAY.txt.
+Q-022 | 2026-12-24 | What should the relay be? | built into the app, can be switched, and companies can run it themselves / only ours / only the companies' own | answered | Built in, switchable, self-hosted too. | 2026-12-24 | ADR-024
+Q-023 | 2026-12-24 | How do people connect over the internet? | trusted device; PIN and Allow; permanent password / with a login / one code for everything | answered | "Approved all of it but keep like this part may get changes in plan later". The PIN is the owner's idea. | 2026-12-24 | ADR-024, the brief
+Q-024 | 2026-12-24 | A second step after the password? | optional, off at first, no backup codes / always / none | answered | Optional, off at first; switching it off and on resets it. | 2026-12-24 | ADR-024
+Q-025 | 2026-12-24 | Four corrections after looking for holes in the approved ways: the relay counts by itself, the limit of 100 closes only the password way, locks during a PIN visit, common passwords refused? | yes, all four / only some / none | answered | Yes, all four. | 2026-12-24 | ADR-024
+Q-026 | 2026-12-24 | Is internet access on in a new installation? | on / off | answered | First "on", then the owner's better idea: the first start asks, with the relay to choose, and Settings can change it. | 2026-12-24 | the brief
+Q-027 | 2026-12-24 | How is the relay changed? | Settings, a company's own app, and a lock by an administrator / fewer of these | answered | Settings, own app, admin lock. | 2026-12-24 | ADR-024
+Q-028 | 2026-12-24 | Who may use the built-in relay, and how much? | everyone with the app, with or without limits / with a key | answered | "Everyone with app , no limits". | 2026-12-24 | the brief
+Q-029 | 2026-12-24 | How many servers at the start? | one, a second one later / two | answered | One, a second one later. | 2026-12-24 | ADR-024
+Q-030 | 2026-12-24 | What does the relay write down? | only totals and errors, a company can switch a list on / a list of connections | answered | Only totals and errors. | 2026-12-24 | ADR-024
+Q-031 | 2026-12-24 | In which form do companies get the relay? | container (Docker) / a Linux package / both | answered | Container (Docker). | 2026-12-24 | ADR-024
+Q-032 | 2026-12-24 | Is a company's relay open or does it need a key? | the company decides / always a key | answered | The company decides. | 2026-12-24 | ADR-024
+Q-033 | 2026-12-24 | After a restart, connect over the internet before anyone signs in to Windows? | only trusted devices / also with the password / not over the internet | answered | Yes, also with the password. | 2026-12-24 | ADR-024
+Q-034 | 2026-12-24 | May "let in without asking" be ticked in the question itself when somebody visits with a PIN over the internet? | not on a visit with a PIN / yes, as in the local network | answered | Not on a visit with a PIN. | 2026-12-24 | the brief, rule 4
 
 WAITING FOR AN ANSWER
 Q-019 | 2026-12-23 | Copied folder with something inside that cannot be read: what happens? | copy nothing and say why, as it is built / copy the rest and say what is missing | waiting | For now as it is built: picked by the coordinator, because it is easy to change later. Not yet said by the owner. | - | ADR-020
