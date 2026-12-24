@@ -20,15 +20,17 @@ final class SessionModel: ObservableObject {
 
     private let core: CrossDeskCore
     private let pasteboard: PasteboardBridge
+    private let folders: PhoneFolders
     /// News and answers of an earlier try do not count any more.
     private var attempt = 0
     /// News can come before the answer that the session has started.
     private var earlyRights: Rights?
     private var hasEnded = false
 
-    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge) {
+    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge, folders: PhoneFolders) {
         self.core = core
         self.pasteboard = pasteboard
+        self.folders = folders
         self.target = target
         stage = .note(core.connectingNote(target: target.id))
     }
@@ -76,7 +78,8 @@ final class SessionModel: ObservableObject {
         switch answer {
         case .success(.started(let session)):
             let live = LiveSession(
-                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard
+                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard,
+                folders: folders
             )
             let remote = live.remote
             target = SessionTarget(id: remote.deviceId, name: remote.name, platform: remote.platform)

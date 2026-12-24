@@ -10,7 +10,9 @@ final class AppModelTests: XCTestCase {
 
     private func model() -> AppModel {
         core.devices.saved = [workshop]
-        return AppModel(core: core, design: design, pasteboard: PasteboardBridge(), events: events)
+        return AppModel(
+            core: core, design: design, pasteboard: PasteboardBridge(), folders: .sample(), events: events
+        )
     }
 
     func testPagesOpenAndGoBackToTheDevices() {
@@ -71,6 +73,16 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(session.keyframes, 2)
     }
 
+    func testNewsOfFilesReachTheSessionOnTheScreen() async {
+        let model = model()
+        core.onConnect = { _, _ in .started(session: FakeSession(.computer)) }
+        model.connect(to: workshop)
+        await wait(until: { model.session?.live != nil })
+        events.file(row: .sample(id: "a", percent: 10))
+        events.file(row: .sample(id: "a", percent: 20))
+        await wait(until: { model.session?.live?.files.map(\.percent) == [20] })
+    }
+
     func testConnectWithAnEmptyFieldDoesNothing() {
         let model = model()
         core.onFind = { _ in throw FfiError.Invalid(message: "not asked") }
@@ -129,7 +141,9 @@ final class AppModelTests: XCTestCase {
         let real = try CrossDeskCore(
             dataDir: folder.path, deviceName: "iPhone", clipboard: nil, appearance: appearance, listener: events
         )
-        let model = AppModel(core: real, design: design, pasteboard: PasteboardBridge(), events: events)
+        let model = AppModel(
+            core: real, design: design, pasteboard: PasteboardBridge(), folders: .sample(), events: events
+        )
         real.found(announcement: Announcement(
             instance: "workshop", name: "Workshop", platform: "windows",
             fingerprint: String(repeating: "ab", count: 32), addresses: ["192.168.1.24:46464"]

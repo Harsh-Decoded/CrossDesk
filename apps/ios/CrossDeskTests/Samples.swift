@@ -1,3 +1,4 @@
+import Foundation
 @testable import CrossDesk
 
 extension Device {
@@ -39,11 +40,50 @@ extension RemoteScreen {
 }
 
 extension FileRow {
+    /// A file of the session "1" that comes in, and is saved in the end.
     static func sample(id: String, percent: UInt8) -> FileRow {
         FileRow(
-            id: id, sessionId: "1", name: "plan.pdf", note: "", busy: percent < 100, percent: percent,
-            action: percent < 100 ? .cancel : .show, actionLabel: "", path: nil, problem: false,
-            over: false
+            id: id, sessionId: "1", name: "plan.pdf", note: percent < 100 ? "\(percent) of 100 MB" : "saved",
+            hint: nil, busy: percent < 100, percent: percent, action: percent < 100 ? .cancel : .show,
+            actionLabel: "", paths: [], problem: false, over: false
         )
+    }
+
+    /// Files that wait for the person to tap a button.
+    static func waiting(_ name: String, action: FileAction, problem: Bool = false) -> FileRow {
+        FileRow(
+            id: "copied-1", sessionId: "1", name: name, note: "", hint: nil, busy: false, percent: 0,
+            action: action, actionLabel: "", paths: [], problem: problem, over: false
+        )
+    }
+
+    /// The same line, when nobody needs it any more.
+    var gone: FileRow {
+        var row = self
+        row.over = true
+        return row
+    }
+}
+
+extension URL {
+    /// A folder that is there, and that no other test uses.
+    static func newFolder() -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    var isThere: Bool { FileManager.default.fileExists(atPath: path) }
+}
+
+extension PhoneFolders {
+    /// The folders of a new phone.
+    static func sample(in phone: URL = .newFolder()) -> PhoneFolders {
+        let folders = try? PhoneFolders(
+            applicationSupport: phone.appendingPathComponent("Application Support"),
+            documents: phone.appendingPathComponent("Documents"), caches: phone.appendingPathComponent("Caches")
+        )
+        guard let folders else { fatalError("no folders for the test") }
+        return folders
     }
 }

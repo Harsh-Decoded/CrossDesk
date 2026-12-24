@@ -18,7 +18,7 @@ struct LivePage: View {
         layout {
             if !isSideways { SessionHeader(live: live) }
             VStack(spacing: 0) {
-                RemoteStage(live: live)
+                RemoteStage(live: live, isSideways: isSideways)
                 if isSideways && live.showsKeys { ExtraKeysBar(keys: live.keys) }
             }
             .background(style.frameColor(\.bg), ignoresSafeAreaEdges: .all)
@@ -32,12 +32,14 @@ struct LivePage: View {
         .overlay {
             if live.showsMore { MoreSheet(live: live, isSideways: isSideways) }
         }
+        .systemPages(of: live)
         .statusBarHidden(isSideways)
         .persistentSystemOverlays(.hidden)
         .keepsScreenOn(hasPicture: live.pictureSize != nil)
         .onAppear { announce("\(live.remote.name). \(live.codeText)") }
         // Says when the person there takes control away or gives it back.
         .onChange(of: live.codeText) { announce($0) }
+        .onReceive(live.fileNews) { announce($0) }
     }
 
     private var footer: some View {
@@ -103,6 +105,7 @@ private struct SessionHeader: View {
 /// The picture on a dark ground, which is the same in every brand.
 private struct RemoteStage: View {
     @ObservedObject var live: LiveSession
+    let isSideways: Bool
 
     var body: some View {
         RemotePicture(live: live)
@@ -113,6 +116,6 @@ private struct RemoteStage: View {
                     Text("Waiting for the first picture").textStyle(.body).foregroundColor(Color(argb: 0xFFE8_E9EA))
                 }
             }
-            .overlay(alignment: .bottomTrailing) { SessionFiles(live: live) }
+            .overlay(alignment: .bottomTrailing) { SessionFiles(live: live, isSideways: isSideways) }
     }
 }

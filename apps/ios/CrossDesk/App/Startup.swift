@@ -18,7 +18,9 @@ enum Startup {
                 clipboard: pasteboard, appearance: appearance, listener: events,
                 downloadFolder: folders.received.path
             )
-            let model = AppModel(core: core, design: design, pasteboard: pasteboard, events: events)
+            let model = AppModel(
+                core: core, design: design, pasteboard: pasteboard, folders: folders, events: events
+            )
             let browser = NearbyBrowser(
                 onFound: core.found, onLost: core.lost, onRefused: { [weak model] in model?.isNetworkRefused = $0 }
             )
