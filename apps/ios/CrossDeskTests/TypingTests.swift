@@ -8,7 +8,7 @@ final class TypingTests: XCTestCase {
     private func open() -> (LiveSession, RemoteScreenView) {
         let live = LiveSession(
             core: FakeCore(), session: session, rights: nil, video: VideoRenderer(),
-            pasteboard: PasteboardBridge(), folders: .sample()
+            pasteboard: PasteboardBridge(), folders: .sample(), speaker: Speaker()
         )
         return (live, RemoteScreenView(live: live))
     }

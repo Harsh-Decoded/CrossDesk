@@ -46,6 +46,7 @@ sealed interface SessionView {
 class SessionModel(
     private val core: CrossDeskCore,
     private val inputModes: InputModeChoice,
+    private val headphones: Headphones,
     private val fileNews: Flow<FileRow>,
     private val freeBytes: () -> ULong?,
     private val scope: CoroutineScope,
@@ -76,6 +77,7 @@ class SessionModel(
     ) {
         val mine = Attempt(target)
         val note = core.connectingNote(target.id)
+        headphones.forget()
         synchronized(this) {
             attempt = mine
             mine.show(note)
@@ -122,6 +124,11 @@ class SessionModel(
         core.disconnect()
     }
 
+    /** Headphones were pulled out, or another app plays now. The person can switch the sound on again. */
+    fun silence() {
+        live?.hearSound(false)
+    }
+
     private fun isNewest(mine: Attempt) = synchronized(this) { attempt === mine }
 
     /** Does [action], unless [mine] was left or replaced. Tells whether it did. */
@@ -138,6 +145,7 @@ class SessionModel(
 
         // News can be here before the answer that the session has started.
         private var newRights: Rights? = null
+        private var noSound: String? = null
         private var hasEnded = false
 
         fun show(note: Note) {
@@ -156,7 +164,7 @@ class SessionModel(
             when (answer) {
                 is Connection.Started -> {
                     // Asks the core, so nothing is locked yet.
-                    val live = LiveSession(core, answer.session, pictures, inputModes)
+                    val live = LiveSession(core, answer.session, pictures, inputModes, headphones)
                     val isShown = whileNewest(this) { if (!hasEnded) start(live) }
                     // Without a page, nobody could end it.
                     if (isShown) live.files.showEarlier() else live.end()
@@ -168,6 +176,7 @@ class SessionModel(
 
         private fun start(live: LiveSession) {
             newRights?.let(live::changeRights)
+            live.changeNoSound(noSound)
             // A typed address turns into a device with a name once it has answered.
             target = with(live.remote) { Target(deviceId, name, platform) }
             _view.value = SessionView.Live(live)
@@ -180,7 +189,8 @@ class SessionModel(
                 when (news) {
                     is SessionNews.Waiting -> show(news.v1)
                     is SessionNews.Rights -> changeRights(news.v1)
-                    SessionNews.ClipboardReceived, is SessionNews.NoSound -> Unit
+                    is SessionNews.NoSound -> changeNoSound(news.v1)
+                    SessionNews.ClipboardReceived -> Unit
                     is SessionNews.Ended -> {
                         hasEnded = true
                         show(news.v1)
@@ -192,6 +202,11 @@ class SessionModel(
         private fun changeRights(rights: Rights) {
             newRights = rights
             live?.changeRights(rights)
+        }
+
+        private fun changeNoSound(reason: String?) {
+            noSound = reason
+            live?.changeNoSound(reason)
         }
     }
 }

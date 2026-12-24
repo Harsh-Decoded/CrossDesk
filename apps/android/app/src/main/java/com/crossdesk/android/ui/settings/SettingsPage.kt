@@ -19,6 +19,7 @@ import com.crossdesk.android.ui.parts.RowWords
 import com.crossdesk.android.ui.parts.Rows
 import com.crossdesk.android.ui.parts.Section
 import com.crossdesk.android.ui.parts.SwitchRow
+import com.crossdesk.android.ui.parts.WarningRow
 import com.crossdesk.android.viewer.InputMode
 import uniffi.crossdesk_ffi.Overview
 import uniffi.crossdesk_ffi.SettingsState
@@ -27,6 +28,7 @@ import uniffi.crossdesk_ffi.ThisDevice
 import uniffi.crossdesk_ffi.Words
 
 class SettingsActions(
+    val onShareSound: (Boolean) -> Unit,
     val onShareClipboard: (Boolean) -> Unit,
     val onShareFiles: (Boolean) -> Unit,
     val onPickMode: (InputMode) -> Unit,
@@ -38,6 +40,8 @@ class SettingsActions(
 fun SettingsPage(
     overview: Overview,
     inputMode: InputMode,
+    /** Android was asked whether the app may record the sound, and the answer was no. */
+    isSoundRefused: Boolean,
     problem: TaskProblem?,
     version: String,
     actions: SettingsActions,
@@ -47,7 +51,7 @@ fun SettingsPage(
     Page("Settings", onBack) {
         if (look.canBeSeen) {
             ThisPhoneSettings(overview.here, actions.onActivity)
-            Sharing(overview.settings, problem, actions)
+            Sharing(overview.settings, isSoundRefused, problem, actions)
         }
         if (look.canConnect) ControllingAComputer(inputMode, actions.onPickMode)
         Section("Appearance") { ThemeChoice(overview.settings.theme, problem.about(Subject.THEME), actions.onPickTheme) }
@@ -78,16 +82,27 @@ private fun ThisPhoneSettings(
 @Composable
 private fun Sharing(
     settings: SettingsState,
+    isSoundRefused: Boolean,
     problem: TaskProblem?,
     actions: SettingsActions,
 ) {
     val words = LocalLook.current.brand.words
     Section("Sharing") {
         Rows {
+            SwitchRow("Share the sound", settings.shareSound, actions.onShareSound, problem.about(Subject.SOUND), words.soundHint)
+            if (isSoundRefused) SoundRefused()
             SwitchRow(words.mayClipboard, settings.shareClipboard, actions.onShareClipboard, problem.about(Subject.CLIPBOARD))
             SwitchRow(words.mayFiles, settings.shareFiles, actions.onShareFiles, problem.about(Subject.FILES))
         }
     }
+}
+
+/** Android asks at most twice. After that, only its settings help. */
+@Composable
+private fun SoundRefused() {
+    val refused = LocalLook.current.brand.hints.soundRefused
+    WarningRow(refused)
+    refused.action?.let { LinkRow(it, LocalPhone.current::openAppSettings) }
 }
 
 @Composable

@@ -12,7 +12,7 @@ final class SessionFilesTests: XCTestCase {
     private func live(_ session: FakeSession? = nil) -> LiveSession {
         LiveSession(
             core: core, session: session ?? self.session, rights: nil, video: VideoRenderer(),
-            pasteboard: PasteboardBridge(), folders: folders
+            pasteboard: PasteboardBridge(), folders: folders, speaker: Speaker()
         )
     }
 

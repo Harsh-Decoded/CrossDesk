@@ -26,6 +26,9 @@ interface PhoneActions {
     /** Lets the person switch the notices of this app on again. */
     fun allowNotices()
 
+    /** Android's own page about this app, with its permissions. */
+    fun openAppSettings()
+
     fun openWebPage(address: String)
 
     /** Opens Android's list of files. What is chosen there goes to [device]. */

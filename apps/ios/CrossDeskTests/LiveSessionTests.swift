@@ -9,7 +9,8 @@ final class LiveSessionTests: XCTestCase {
 
     private func live(_ session: FakeSession, video: VideoRenderer = VideoRenderer()) -> LiveSession {
         LiveSession(
-            core: core, session: session, rights: nil, video: video, pasteboard: pasteboard, folders: .sample()
+            core: core, session: session, rights: nil, video: video, pasteboard: pasteboard, folders: .sample(),
+            speaker: Speaker()
         )
     }
 
@@ -89,11 +90,14 @@ final class LiveSessionTests: XCTestCase {
         live.pick(.sharp)
         live.pickScreen(7)
         live.shareClipboard(false)
+        live.hearSound(false)
         live.disconnect()
         XCTAssertEqual(session.pressed, [[29, 42, 1]])
         XCTAssertEqual(session.quality, .sharp)
         XCTAssertEqual(session.screenId, 7)
         XCTAssertEqual(session.sharesClipboard, false)
+        XCTAssertEqual(session.hearsSound, false)
+        XCTAssertFalse(live.hearsSound)
         XCTAssertTrue(session.isEnded)
     }
 

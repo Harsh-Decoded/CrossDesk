@@ -120,6 +120,7 @@ pub async fn connect(
         Ok(Connected {
             session, remote, ..
         }) => {
+            session.set_sound(true);
             let started = StartedSession {
                 session_id: session.session_id().to_string(),
                 code: session.short_auth_code().to_owned(),

@@ -22,6 +22,7 @@ final class AppModel: ObservableObject {
     private let core: CrossDeskCore
     private let pasteboard: PasteboardBridge
     private let folders: PhoneFolders
+    private let speaker: Speaker
 
     private enum Page {
         case home, settings
@@ -29,15 +30,18 @@ final class AppModel: ObservableObject {
     }
 
     init(
-        core: CrossDeskCore, design: Design, pasteboard: PasteboardBridge, folders: PhoneFolders, events: CoreEvents
+        core: CrossDeskCore, design: Design, pasteboard: PasteboardBridge, folders: PhoneFolders, speaker: Speaker,
+        events: CoreEvents
     ) {
         self.core = core
         self.design = design
         self.pasteboard = pasteboard
         self.folders = folders
+        self.speaker = speaker
         overview = core.overview(addresses: [])
         events.onChange = { [weak self] in self?.renew() }
         events.onFile = { [weak self] file in self?.session?.show(file) }
+        speaker.onSilenced = { [weak self] in self?.session?.silence() }
     }
 
     /// A device that is gone from the list has no page any more.
@@ -58,8 +62,15 @@ final class AppModel: ObservableObject {
     /// The app is in front again. "Today" may be yesterday by now, and iOS may have thrown away the
     /// picture of the session.
     func comeBack() {
+        speaker.lookAgain()
+        core.setVisible(visible: true)
         renew()
         session?.renewPicture()
+    }
+
+    /// Another app is in front. The other device is heard only while its session is on the screen.
+    func goAway() {
+        core.setVisible(visible: false)
     }
 
     func open(_ device: Device) {
@@ -106,7 +117,9 @@ final class AppModel: ObservableObject {
     private func connect(to target: SessionTarget) {
         // A second quick touch must not start a second connection.
         guard session == nil else { return }
-        let session = SessionModel(core: core, target: target, pasteboard: pasteboard, folders: folders)
+        let session = SessionModel(
+            core: core, target: target, pasteboard: pasteboard, folders: folders, speaker: speaker
+        )
         self.session = session
         session.connect()
     }

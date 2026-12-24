@@ -1,6 +1,8 @@
 package com.crossdesk.android.viewer
 
+import com.crossdesk.android.EVERYTHING
 import com.crossdesk.android.FakeCore
+import com.crossdesk.android.ONLY_WATCH
 import com.crossdesk.android.fileRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +123,15 @@ class SessionFilesTest {
         files.show(problem)
 
         assertEquals(List(2) { "plan.pdf. Front desk PC does not allow files." }, said)
+    }
+
+    @Test
+    fun filesCanOnlyBePastedOnAComputerThatMayBeControlled() {
+        val onAPhone = SessionFiles(core, FakeSession(isPhone = true))
+
+        assertTrue(files.canBePasted(EVERYTHING))
+        assertFalse(files.canBePasted(ONLY_WATCH))
+        assertFalse(onAPhone.canBePasted(EVERYTHING))
     }
 
     @Test

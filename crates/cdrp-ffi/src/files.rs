@@ -89,6 +89,24 @@ impl ChosenFile {
 
 // ---------------------------------------------------------------- received on the phone
 
+/// Where the person finds the files that this phone receives.
+#[derive(uniffi::Enum)]
+pub enum DownloadPlace {
+    /// In a folder that the app may write to (iOS).
+    Folder { path: String },
+    /// Where the system of the phone looks after them (Android).
+    Phone { downloads: Arc<dyn PhoneDownloads> },
+}
+
+impl std::fmt::Debug for DownloadPlace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Folder { .. } => "Folder",
+            Self::Phone { .. } => "Phone",
+        })
+    }
+}
+
 /// The place for received files, where the system of the phone looks after it (Android).
 #[uniffi::export(with_foreign)]
 pub trait PhoneDownloads: Send + Sync {

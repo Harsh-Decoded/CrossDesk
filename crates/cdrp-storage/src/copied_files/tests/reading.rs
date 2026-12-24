@@ -169,6 +169,17 @@ async fn a_link_in_place_of_the_file_is_not_followed() {
     assert_eq!(read(&files, 0).await, Err(CopiedFileError::Changed));
 }
 
+/// A file that nobody reads any more is closed a moment later on another thread. Until then Windows
+/// does not let its folder move.
+async fn move_folder(from: &Path, to: &Path) {
+    let moving = async {
+        while fs::rename(from, to).is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(LATER, moving).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_link_in_place_of_a_folder_is_not_followed() {
     let disk = Disk::new();
@@ -181,7 +192,7 @@ async fn a_link_in_place_of_a_folder_is_not_followed() {
     assert!(files.open(place, 0).await.is_ok());
 
     let moved = disk.at("moved");
-    fs::rename(disk.at("Plans/old"), &moved).unwrap();
+    move_folder(&disk.at("Plans/old"), &moved).await;
     link_to_folder(&moved, &disk.at("Plans/old"));
     assert!(disk.at("Plans/old/floors/a.txt").is_file());
     let answer = files.open(place, 0).await;

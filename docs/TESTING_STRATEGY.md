@@ -88,6 +88,24 @@ Run on real machines with the release build.
 - [ ] Two computers that show each other: one hears, the other says why it does not
 - [ ] A device that was let in without asking before 1.5.0, and an old password: no "Sound" until it is allowed again
 
+**Sound on phones** (Android 10, 11, one newer, and 17; iPhone; ADR-023). Nobody has tried it on a phone yet
+- [ ] Android, Settings → "Share the sound": Android asks about audio or the microphone. "No": the switch goes back, the page says why, and its button opens the settings of the app. Allow it there and come back: the switch is on
+- [ ] Then connect from a computer and play a video on the phone (a browser, a music app, a game): it is heard, without cracks, and fits the lips. Speak beside the phone: nothing of it is heard
+- [ ] An app that refuses (Netflix), a phone call and the ringtone: the visitor hears nothing, and the session goes on
+- [ ] Android 11: open other apps while the sound is shared. Is it still heard?
+- [ ] "Only this time" in Android's question (Android 11 and newer): switch sharing off, because while the screen is shared the permission stays. Use other apps for some minutes, then open CrossDesk again: "Share the sound" is off and the page says why
+- [ ] Android 17: switch on "Share the sound", then turn sharing on: note whether the question for the screen has a switch for the sound. If so, switch it off there and note what the visitor hears. The same in the other order, with sharing on already
+- [ ] Android, the question of a visitor and the window for a password: the tick for hearing is there only while "Share the sound" is on
+- [ ] A phone that listens to a computer: More → "Sound" off and on, several times. The volume keys change it. Headphones and a Bluetooth speaker: the sound follows when they come. When they go, the loudspeaker stays quiet and "Sound" is off, also if the other device is quiet at that moment or CrossDesk is not in front (an iPhone notices it when the other device plays again). Change from one pair of Bluetooth headphones to another: the sound goes on. Android 10, while somebody hears this phone: pull the headphones out, and the loudspeaker is quiet after a second
+- [ ] A phone that listens with headphones: "Sound" off, put the headphones away, "Sound" on: it plays in the loudspeaker at the first touch. On an iPhone, pick the loudspeaker in the Control Centre while the headphones stay connected: the sound goes on, also after a pause
+- [ ] A call comes in while the phone listens: silence during the call, and the sound is back by itself after it. The same with an alarm, with Siri or the Google Assistant, with a call that is declined, on an iPhone with one that is answered in headphones while the sound came out of the loudspeaker, with a call during which the other device is quiet for more than 5 s, and when CrossDesk is opened during a call
+- [ ] Android: start music from the notifications while CrossDesk stays in front: "Sound" goes off. Start music in another app and come back: "Sound" is still on, and the music stops when the other device plays
+- [ ] iPhone: start music from the Control Centre: "Sound" goes off. The same if you then lock the phone at once. Music that played before the session goes on after it
+- [ ] Leave the app, or lock the phone: silence at once. Come back: the sound is there again
+- [ ] An iPhone with its switch on silent: the other device is heard, as in a video app
+- [ ] The delay on a phone, with a video that shows somebody speaking. With Bluetooth headphones it is larger: note how much
+- [ ] A phone and a computer that show each other: one hears, the other says why it does not
+
 **Windows 10 and 11**
 - [ ] The title bar: Close is red under the mouse. The button beside it shows two windows and says "Restore" while the window is maximised: with the button, a double click on the bar, Win+Up, and dragging the window to the top edge. The same in a session window
 - [ ] Close the main window, move the mouse away, and open it from the tray: Close is not red

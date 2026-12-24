@@ -127,7 +127,7 @@ No other sizes, and two weights only: 400 and 600. The text font is the one each
 - Cancel changes nothing: a choice that led to a question goes back to what it was.
 - If something cannot be saved, the control goes back to its old state and one line in `c.danger` below it says so: "This could not be saved. Try again."
 - A forgotten device stays in the list only while it is on the network, and then it is like new.
-- "Sound" is among the tools of a session only while the person may hear the other device. It is on at first. If there is nothing to hear, "No sound" stands in its place: words, not a button, because nobody here can change it. Pointing at it says why.
+- "Sound" is among the tools of a session only while the person may hear the other device. It is on at first. If there is nothing to hear, "No sound" stands in its place: words, not a button, because nobody here can change it. Pointing at it says why. On a phone the row "Sound" stays in "More", with "None" at its end and the reason below it.
 - An answer appears where the action was: "Copy" turns into "Copied". No messages that fly in and vanish.
 - Someone who **asks** brings the window to the front. Someone who **is connected** does not: a notice and the tray icon are enough.
 - Escape closes a menu or dialog.

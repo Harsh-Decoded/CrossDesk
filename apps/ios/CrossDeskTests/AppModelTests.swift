@@ -5,13 +5,15 @@ import XCTest
 final class AppModelTests: XCTestCase {
     private let core = FakeCore()
     private let events = CoreEvents()
+    private let speaker = Speaker()
     private let design = Design(Appearance(files: BrandFolder(folder: nil), clock: SystemClock()))
     private let workshop = Device.sample("Workshop", id: "K7QM-2XAD-4FTR", near: false)
 
     private func model() -> AppModel {
         core.devices.saved = [workshop]
         return AppModel(
-            core: core, design: design, pasteboard: PasteboardBridge(), folders: .sample(), events: events
+            core: core, design: design, pasteboard: PasteboardBridge(), folders: .sample(), speaker: speaker,
+            events: events
         )
     }
 
@@ -83,6 +85,23 @@ final class AppModelTests: XCTestCase {
         await wait(until: { model.session?.live?.files.map(\.percent) == [20] })
     }
 
+    func testTheOtherDeviceIsHeardOnlyWhileTheAppIsOnTheScreen() {
+        let model = model()
+        model.goAway()
+        model.comeBack()
+        XCTAssertEqual(core.visible, [false, true])
+    }
+
+    func testTheSoundStaysOffAfterTheHeadphonesArePulledOut() async {
+        let model = model()
+        let session = FakeSession(.computer)
+        core.onConnect = { _, _ in .started(session: session) }
+        model.connect(to: workshop)
+        await wait(until: { session.keyframes == 1 })
+        speaker.onSilenced()
+        XCTAssertEqual(session.hearsSound, false)
+    }
+
     func testConnectWithAnEmptyFieldDoesNothing() {
         let model = model()
         core.onFind = { _ in throw FfiError.Invalid(message: "not asked") }
@@ -139,10 +158,12 @@ final class AppModelTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let appearance = Appearance(files: BrandFolder(folder: nil), clock: SystemClock())
         let real = try CrossDeskCore(
-            dataDir: folder.path, deviceName: "iPhone", clipboard: nil, appearance: appearance, listener: events
+            dataDir: folder.path, deviceName: "iPhone", clipboard: nil, soundOutput: nil, appearance: appearance,
+            listener: events
         )
         let model = AppModel(
-            core: real, design: design, pasteboard: PasteboardBridge(), folders: .sample(), events: events
+            core: real, design: design, pasteboard: PasteboardBridge(), folders: .sample(), speaker: speaker,
+            events: events
         )
         real.found(announcement: Announcement(
             instance: "workshop", name: "Workshop", platform: "windows",

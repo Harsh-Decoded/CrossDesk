@@ -51,6 +51,10 @@ class FakeSession(
         calls += "quality $quality"
     }
 
+    override fun setSound(on: Boolean) {
+        calls += "sound $on"
+    }
+
     override fun setClipboardSync(on: Boolean) {
         calls += "clipboard $on"
     }

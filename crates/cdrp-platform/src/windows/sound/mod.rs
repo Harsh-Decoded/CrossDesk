@@ -62,7 +62,6 @@ fn record_one_output(
     stop: &CancellationToken,
 ) -> WindowsResult<()> {
     let recording = Recording::open(outputs)?;
-    to.output_found();
     let mut pauses = Pauses::since(Instant::now());
     let mut lookout = Lookout::since(Instant::now());
     let mut samples = Vec::new();
@@ -73,6 +72,8 @@ fn record_one_output(
             to.sound(&samples);
             pauses.heard_something(Instant::now());
         }
+        // Not before: a recording that opens and breaks at once does not work.
+        to.output_found();
         to.sound(&pauses.silence(Instant::now()));
         if lookout.is_due(Instant::now())
             && !(recording.is_on_standard_output() && user::is_at_the_screen())

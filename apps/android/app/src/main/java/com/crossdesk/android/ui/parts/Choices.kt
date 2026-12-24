@@ -33,6 +33,7 @@ fun SwitchRow(
     isOn: Boolean,
     onChange: (Boolean) -> Unit,
     problem: String? = null,
+    hint: String? = null,
 ) {
     ListRow(
         modifier = Modifier.toggleable(value = isOn, role = Role.Switch, onValueChange = onChange),
@@ -40,7 +41,7 @@ fun SwitchRow(
         padding = PaddingValues(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
         gap = 16.dp,
     ) {
-        RowWords(title, problem = problem)
+        RowWords(title, hint, problem)
         SwitchPicture(isOn)
     }
 }

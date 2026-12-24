@@ -3,7 +3,7 @@
 
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Barrier, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use cdrp_app::{
@@ -104,12 +104,22 @@ impl InputInjector for Input {
 }
 
 /// The sound of a device that never stops playing.
-struct Tone;
+struct Tone(Arc<Told>);
 
 impl SoundRecorder for Tone {
     fn record(&self, mut to: SoundIntake, stop: &CancellationToken) -> Result<(), SoundError> {
-        to.output_found();
+        let is_broken = || self.0.cannot_record.load(Ordering::Relaxed);
+        if !is_broken() {
+            let together = self.0.records_with.lock().unwrap().take();
+            if let Some(together) = together {
+                together.wait();
+            }
+            to.output_found();
+        }
         while !stop.is_cancelled() {
+            if is_broken() {
+                return Err(SoundError("broken".to_owned()));
+            }
             to.sound(&[1000; PACKET_SAMPLES]);
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -142,6 +152,10 @@ pub struct Told {
     pub changes: AtomicU32,
     /// Something that is not silence came out of the speaker.
     pub heard: AtomicBool,
+    /// Nobody hears this device, however much it plays.
+    pub cannot_record: AtomicBool,
+    /// The next recording that works begins at the same moment as the one of another device.
+    pub records_with: Mutex<Option<Arc<Barrier>>>,
 }
 
 impl AppListener for Told {
@@ -260,7 +274,7 @@ impl Device {
                 pointer: Arc::clone(&pointer),
             }),
             input: input.clone(),
-            sound: Some(Arc::new(Tone)),
+            sound: Some(Arc::new(Tone(told.clone()))),
             screen: told.clone(),
         });
         Self {
@@ -293,6 +307,9 @@ impl Device {
             .app
             .connect(target, password, screen.clone(), &never)
             .await;
+        if let Ok(connected) = &result {
+            connected.session.set_sound(true);
+        }
         (result, screen)
     }
 

@@ -120,7 +120,7 @@ The host can change them during a session with `PermissionsUpdate`. The host dro
 | `PasteStopped` | Either | A person stopped the paste of a copy. Sent only to a side that sent `CopiedFilesSupport` |
 | `PermissionsUpdate` | Host | New permission set |
 | `SoundSwitch` | Viewer | Whether the viewer wants to hear the host. Sent only after the host granted the permission |
-| `SoundStatus` | Host | Why nothing can be heard, or that it can. The first answer to every `SoundSwitch{on}`, and after each change |
+| `SoundStatus` | Host | Why nothing can be heard, or that it can. The first answer when the viewer switches the sound on, and sent again after each change. A `SoundSwitch` that changes nothing gets no answer |
 | `Ping` / `Pong` | Either | Application-level liveness check. QUIC keep-alives run every 5 s and 30 s of silence ends the connection |
 | `Goodbye` | Either | Orderly close with a `CloseReason`. Whoever receives it closes the connection. The host sends it also before it stops listening. Nobody waits longer than 1 s to get it out: then the close code tells the reason |
 
@@ -141,7 +141,8 @@ Since 1.5.0. `SoundPacket` on the sound stream: 10 ms of 48 kHz stereo, signed 1
 1. The viewer asks for the permission in `Hello`. When it is granted, at once or later, the viewer sends `SoundSwitch{on: true}` if its person wants to hear the host.
 2. The host answers with `SoundStatus`, opens a sound stream and sends what it plays. After half a second of silence it sends nothing until something plays again.
 3. After `SoundSwitch{on: false}`, or when the permission is taken away, the host resets the stream, so that sound which still waits for the network never leaves. With no listener left it stops recording.
-4. If two devices show each other, each would record what it plays, which is the sound of the other one, and send it back. So only one of them hears the other: whoever was first. The host does not send to a device that it hears; it answers `SoundStatus{OTHER_DIRECTION}` and starts when that ends. If both ask at the same moment, the one with the smaller fingerprint sends.
+4. If two devices show each other, each would record what it plays, which is the sound of the other one, and send it back. So only one of them hears the other: whoever was first. The host does not send to a device that it hears; it answers `SoundStatus{OTHER_DIRECTION}` and starts when that ends. If both ask at the same moment, the one with the smaller fingerprint sends. If both send already, the other one stops and answers `SoundStatus{OTHER_DIRECTION}`.
+5. A host that cannot record what it plays answers `SoundStatus{NOT_RECORDED}`, resets the stream and tries again every 5 s. Until it works, this direction does not count as taken, so the host may hear the viewer. When it works, the host sends a new `SoundStatus`. The viewer then sends `SoundSwitch{on: true}` once more, without an `off` before it.
 
 A host up to 1.4.0 ends the session on a control message that it does not know, and a viewer up to 1.3.2 loses its picture on a stream that it does not know. Neither happens: an old host never grants the permission, so the viewer never asks, and without being asked the host sends nothing.
 

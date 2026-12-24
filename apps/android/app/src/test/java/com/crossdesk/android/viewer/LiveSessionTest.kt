@@ -1,8 +1,6 @@
 package com.crossdesk.android.viewer
 
-import com.crossdesk.android.EVERYTHING
 import com.crossdesk.android.FakeCore
-import com.crossdesk.android.ONLY_WATCH
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +12,8 @@ class LiveSessionTest {
     private val core = FakeCore()
     private val session = FakeSession()
     private val saved = mutableListOf<InputMode>()
-    private val live = LiveSession(core, session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it })
+    private val headphones = Headphones()
+    private val live = LiveSession(core, session, PictureFeed(), InputModeChoice(InputMode.MOUSE) { saved += it }, headphones)
 
     @Test
     fun startsWithTheMainScreenAndTheSharedClipboard() {
@@ -38,6 +37,26 @@ class LiveSessionTest {
     }
 
     @Test
+    fun switchesTheSoundOffAndOn() {
+        assertTrue(live.tools.value.hearsSound)
+
+        live.hearSound(false)
+        assertFalse(live.tools.value.hearsSound)
+
+        live.hearSound(true)
+        assertEquals(listOf("sound false", "sound true"), session.calls)
+    }
+
+    @Test
+    fun switchedOnTheSoundMayComeOutOfTheLoudspeaker() {
+        headphones.areGone(areThere = true)
+
+        live.hearSound(true)
+
+        assertFalse(headphones.areGone(areThere = false))
+    }
+
+    @Test
     fun hidesTheOtherPointerNowAndInLaterSessions() {
         assertEquals(true, live.tools.value.showsPointer)
 
@@ -45,15 +64,6 @@ class LiveSessionTest {
 
         assertEquals(listOf("pointer false"), core.calls)
         assertEquals(false, live.tools.value.showsPointer)
-    }
-
-    @Test
-    fun filesCanOnlyBePastedOnAComputerThatMayBeControlled() {
-        val phone = LiveSession(core, FakeSession(isPhone = true), PictureFeed(), InputModeChoice(InputMode.MOUSE) {})
-
-        assertTrue(live.canPasteFiles(EVERYTHING))
-        assertFalse(live.canPasteFiles(ONLY_WATCH))
-        assertFalse(phone.canPasteFiles(EVERYTHING))
     }
 
     @Test

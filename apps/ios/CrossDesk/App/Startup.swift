@@ -11,15 +11,16 @@ enum Startup {
         let design = Design(appearance, device: UIDevice.current.model)
         let pasteboard = PasteboardBridge()
         let events = CoreEvents()
+        let speaker = Speaker()
         do {
             let folders = try PhoneFolders.ofThisApp()
             let core = try CrossDeskCore(
                 dataDir: folders.data.path, deviceName: UIDevice.current.name,
-                clipboard: pasteboard, appearance: appearance, listener: events,
-                downloadFolder: folders.received.path
+                clipboard: pasteboard, soundOutput: speaker, appearance: appearance, listener: events,
+                downloadPlace: .folder(path: folders.received.path)
             )
             let model = AppModel(
-                core: core, design: design, pasteboard: pasteboard, folders: folders, events: events
+                core: core, design: design, pasteboard: pasteboard, folders: folders, speaker: speaker, events: events
             )
             let browser = NearbyBrowser(
                 onFound: core.found, onLost: core.lost, onRefused: { [weak model] in model?.isNetworkRefused = $0 }

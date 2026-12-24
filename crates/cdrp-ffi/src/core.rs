@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cdrp_app::{Answer, App, AppConfig, Change, FileClipboard, HostPorts, NewPassword, Overview};
-use cdrp_application::ports::{ClipboardPort, DownloadStore};
+use cdrp_application::ports::{ClipboardPort, DownloadStore, SoundPlayer};
 use cdrp_discovery::DiscoveryEvent;
 use cdrp_presentation::{Access, FileRow, Note, Right, Rights, Theme};
 use cdrp_storage::{AppPaths, hand_over_received_files, move_received_files};
@@ -20,8 +20,9 @@ use crate::callbacks::{
 };
 use crate::ensure_platform_thread;
 use crate::error::FfiError;
-use crate::files::{ForeignDownloads, PhoneDownloads};
+use crate::files::{DownloadPlace, ForeignDownloads};
 use crate::shared_screen::SharedScreen;
+use crate::sound::{PhonePlayer, PhoneRecorder, SoundOutput, SoundSource};
 use crate::types::{Announcement, Found};
 use crate::viewer::{Connection, RemoteSession, Viewing};
 
@@ -46,18 +47,19 @@ impl CrossDeskCore {
     /// Opens (or creates) everything this phone keeps in `data_dir`. If that fails, the message
     /// is the one of `Appearance.cannotStart`, and the reason is in the log.
     ///
-    /// Received files go into `data_dir` too, unless there is a place where the person finds them:
-    /// a `download_folder` (iOS) or `downloads` (Android). Files that are already in `data_dir`
-    /// move there.
-    #[uniffi::constructor(default(download_folder = None, downloads = None))]
+    /// Received files go into `data_dir` too, unless `download_place` names a place where the
+    /// person finds them. Files that are already in `data_dir` move there.
+    ///
+    /// Without a `sound_output`, other devices are never heard.
+    #[uniffi::constructor(default(download_place = None))]
     pub fn new(
         data_dir: String,
         device_name: String,
         clipboard: Option<Arc<dyn ClipboardBridge>>,
+        sound_output: Option<Arc<dyn SoundOutput>>,
         appearance: Arc<Appearance>,
         listener: Arc<dyn AppListener>,
-        download_folder: Option<String>,
-        downloads: Option<Arc<dyn PhoneDownloads>>,
+        download_place: Option<DownloadPlace>,
     ) -> Result<Arc<Self>, FfiError> {
         let cannot_start = || FfiError::Failed(appearance.cannot_start());
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -65,7 +67,12 @@ impl CrossDeskCore {
             .build()
             .inspect_err(|error| tracing::warn!(%error, "no threads for the core"))
             .map_err(|_| cannot_start())?;
-        let paths = app_paths(&data_dir, download_folder);
+        let (folder, downloads) = match download_place {
+            Some(DownloadPlace::Folder { path }) => (Some(path), None),
+            Some(DownloadPlace::Phone { downloads }) => (None, Some(downloads)),
+            None => (None, None),
+        };
+        let paths = app_paths(&data_dir, folder);
         let downloads = downloads
             .map(|downloads| Arc::new(ForeignDownloads(downloads)) as Arc<dyn DownloadStore>);
         if let Some(downloads) = downloads.clone() {
@@ -79,7 +86,8 @@ impl CrossDeskCore {
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
             file_clipboard: FileClipboard::Phone,
             downloads,
-            sound_player: None,
+            sound_player: sound_output
+                .map(|output| Arc::new(PhonePlayer::new(output)) as Arc<dyn SoundPlayer>),
             device_name: Some(device_name),
             sign_in_service: None,
             listener: Arc::new(ForeignListener {
@@ -190,7 +198,18 @@ impl CrossDeskCore {
         self.app.show_pointer(session.connection(), shown);
     }
 
+    /// Whether the app is on the screen. While it is not, the phone does not play the sound of the
+    /// other device. The switch "Sound" stays as it is.
+    pub fn set_visible(&self, visible: bool) {
+        self.viewing.set_visible(visible);
+    }
+
     // ------------------------------------------------------------ settings
+
+    /// Lets others hear what this phone plays (Android), as far as each of them may.
+    pub fn share_sound(&self, on: bool) -> Result<(), FfiError> {
+        Ok(self.app.change(Change::ShareSound(on))?)
+    }
 
     pub fn share_clipboard(&self, on: bool) -> Result<(), FfiError> {
         Ok(self.app.change(Change::ShareClipboard(on))?)
@@ -217,12 +236,13 @@ impl CrossDeskCore {
         &self,
         video: Arc<dyn FrameSourceFactory>,
         input: Arc<dyn InputSink>,
+        sound: Arc<dyn SoundSource>,
         screen: Arc<dyn HostScreen>,
     ) {
         self.app.share_with(HostPorts {
             video: Arc::new(SharedScreen::new(video)),
             input: Arc::new(ForeignInput(input)),
-            sound: None,
+            sound: Some(Arc::new(PhoneRecorder(sound))),
             screen: Arc::new(ForeignHostScreen(screen)),
         });
     }

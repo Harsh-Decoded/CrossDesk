@@ -33,6 +33,7 @@ class ScreenShareService : Service() {
     private lateinit var notices: ShareNotices
     private var projection: MediaProjection? = null
     private var encoder: ScreenEncoder? = null
+    private var sound: SoundRecorder? = null
 
     private val stoppedByAndroid =
         object : MediaProjection.Callback() {
@@ -72,16 +73,19 @@ class ScreenShareService : Service() {
         val people = app.overviews.overview.value.people
         startForeground(ShareNotices.LASTING_ID, notices.lasting(people), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         stopProjection()
-        val source = startProjection(answer)
-        if (source == null) {
+        val ports = startProjection(app, answer)
+        if (ports == null) {
             app.access.refused()
             stopSelf()
             return
         }
-        app.access.start(SharingPorts(OneSource(source), GestureInput(), Requests { showRequest(app, it) }))
+        app.access.start(ports)
     }
 
-    private fun startProjection(answer: Intent): ScreenEncoder? {
+    private fun startProjection(
+        app: RunningApp,
+        answer: Intent,
+    ): SharingPorts? {
         val data = IntentCompat.getParcelableExtra(answer, EXTRA_DATA, Intent::class.java) ?: return null
         val manager = getSystemService(MediaProjectionManager::class.java)
         val allowed = manager.getMediaProjection(answer.getIntExtra(EXTRA_RESULT_CODE, 0), data) ?: return null
@@ -90,7 +94,9 @@ class ScreenShareService : Service() {
         projection = allowed
         val size = realScreen(this).forStreaming()
         val display = mirror(allowed, size) ?: return null
-        return ScreenEncoder(display, size).also { encoder = it }
+        val picture = ScreenEncoder(display, size).also { encoder = it }
+        val played = SoundRecorder(allowed).also { sound = it }
+        return SharingPorts(OneSource(picture), GestureInput(), played, Requests { showRequest(app, it) })
     }
 
     /**
@@ -139,6 +145,8 @@ class ScreenShareService : Service() {
     private fun stopProjection() {
         encoder?.close()
         encoder = null
+        sound?.close()
+        sound = null
         // It was not Android that stopped it.
         projection?.unregisterCallback(stoppedByAndroid)
         projection?.stop()

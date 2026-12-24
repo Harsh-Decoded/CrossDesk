@@ -150,6 +150,8 @@ pub struct AndroidHints {
     pub only_watching: Notice,
     /// As long as Android does not show the notices of the app.
     pub notices_off: Notice,
+    /// Android was asked whether the app may record audio, and the answer was no.
+    pub sound_refused: Notice,
     /// In the question of someone who wants to connect, when another app lies over it.
     pub covered: Notice,
     /// Below the password.
@@ -179,6 +181,14 @@ impl AndroidHints {
                 ..Notice::new(
                     "Notices are off".to_owned(),
                     "Outside this app, nothing shows who is connected or who asks.",
+                )
+            },
+            sound_refused: Notice {
+                action: Some("Open Android’s settings".to_owned()),
+                ..Notice::new(
+                    "Android did not allow it".to_owned(),
+                    "Allow “Microphone” in Android’s settings. There is no permission for the \
+                     sound alone. The microphone stays off.",
                 )
             },
             covered: Notice::new(
@@ -299,6 +309,9 @@ mod tests {
         assert!(hints.only_watching.text.contains("turn on Oakfen Health"));
         assert!(hints.only_watching.action.is_some());
         assert_eq!(hints.notices_off.action.as_deref(), Some("Allow notices"));
+        let sound = hints.sound_refused;
+        assert_eq!(sound.action.as_deref(), Some("Open Android’s settings"));
+        assert!(sound.text.ends_with("The microphone stays off."));
         assert_eq!(hints.covered.action, None);
         assert!(hints.after_restart.contains("open Oakfen Health once"));
     }

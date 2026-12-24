@@ -20,6 +20,7 @@ import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.ScreenShareService
 import com.crossdesk.android.look.Brand
 import com.crossdesk.android.look.loadFonts
+import com.crossdesk.android.viewer.Speaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import uniffi.crossdesk_ffi.Appearance
 import uniffi.crossdesk_ffi.CrossDeskCore
+import uniffi.crossdesk_ffi.DownloadPlace
 import uniffi.crossdesk_ffi.FfiException
 import uniffi.crossdesk_ffi.FileRow
 import java.io.File
@@ -57,22 +59,27 @@ class RunningApp(
     val access: AccessModel,
     /** News of the lines about files, also those of people at this phone. */
     val fileNews: Flow<FileRow>,
-)
+    val speaker: Speaker,
+) {
+    val visiblePages = VisiblePages(core::setVisible)
+}
 
 fun startApp(application: Application): AppStart {
     val appearance = Appearance(BrandFolder(application.assets), WallClock)
     val brand = loadBrand(appearance, File(application.cacheDir, "fonts"))
     val mark = ChangeMark()
     val received = receivedFiles(application, brand)
+    val speaker = Speaker(application)
     val core =
         try {
             CrossDeskCore(
                 application.filesDir.absolutePath,
                 deviceName(application),
                 AndroidClipboard(application),
+                speaker,
                 appearance,
                 mark,
-                downloads = received,
+                DownloadPlace.Phone(received),
             )
         } catch (error: FfiException) {
             return AppStart.Failed(brand, error.message.orEmpty())
@@ -86,7 +93,7 @@ fun startApp(application: Application): AppStart {
     scope.launch { RemoteControlService.isOn.collect(core::setCanBeControlled) }
     NetworkAddresses.onChange(application, mark::changed)
     val access = accessModel(application, core, appearance, overviews, scope)
-    return AppStart.Ready(RunningApp(core, appearance, brand, overviews, access, mark.files))
+    return AppStart.Ready(RunningApp(core, appearance, brand, overviews, access, mark.files, speaker))
 }
 
 /** "Download/CrossDesk", with the name of the company. */

@@ -11,6 +11,7 @@ import uniffi.crossdesk_ffi.ChosenFile
 import uniffi.crossdesk_ffi.CrossDeskCore
 import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.RemoteSession
+import uniffi.crossdesk_ffi.Rights
 
 /** The lines about the files of one session, and what their buttons do. The core decides which lines there are. */
 class SessionFiles(
@@ -41,6 +42,9 @@ class SessionFiles(
 
     /** The lines from before this session was on the screen. */
     fun showEarlier() = core.filesOf(sessionId).forEach(::show)
+
+    /** Files go where the person there could paste them, too. A phone has no such place. */
+    fun canBePasted(rights: Rights) = rights.control && !session.remote().isPhone
 
     /** If files cannot be pasted now, a line that says why comes by itself. */
     fun canChoose() = session.canOfferFiles()

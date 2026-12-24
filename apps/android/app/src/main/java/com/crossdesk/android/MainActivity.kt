@@ -25,11 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.crossdesk.android.files.ChoosingFilesService
 import com.crossdesk.android.files.ChosenFiles
-import com.crossdesk.android.host.AccessModel
 import com.crossdesk.android.host.ScreenShareService
 import com.crossdesk.android.look.AppLook
 import com.crossdesk.android.look.BrandTheme
 import com.crossdesk.android.look.color
+import com.crossdesk.android.ui.AppModels
 import com.crossdesk.android.ui.CrossDeskApp
 import com.crossdesk.android.ui.StartProblemPage
 import com.crossdesk.android.ui.parts.LocalRoom
@@ -39,6 +39,7 @@ import com.crossdesk.android.ui.session.RemoteVideo
 
 /** Every kind of file. */
 private const val EVERY_KIND = "*/*"
+private const val ANDROID_17 = 37
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
@@ -63,6 +64,11 @@ class MainActivity : ComponentActivity() {
             if (chosen.isNotEmpty()) model.models?.sessions?.offerFiles { files.lookAt(chosen) }
         }
 
+    private val askForSound =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
+            model.models?.soundSharing?.answered(isAllowed)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -71,9 +77,21 @@ class MainActivity : ComponentActivity() {
         setContent { MeasuredRoom { room -> Content(room) } }
     }
 
+    override fun onStart() {
+        super.onStart()
+        model.models?.visiblePages?.started()
+    }
+
     override fun onResume() {
         super.onResume()
         model.models?.notices?.lookAgain()
+        model.models?.soundSharing?.lookAgain()
+    }
+
+    /** Nobody hears another device whose session is not on the screen. Turning the phone does not count. */
+    override fun onStop() {
+        model.models?.visiblePages?.stopped(isBuiltAgain = isChangingConfigurations)
+        super.onStop()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -92,7 +110,7 @@ class MainActivity : ComponentActivity() {
         when {
             models != null -> {
                 CrossDeskApp(models, room, phone) { session, modifier -> RemoteVideo(session, modifier) }
-                AsksToShare(models.access)
+                AsksAndroid(models)
             }
             start is AppStart.Failed -> StartProblem(start, room)
         }
@@ -111,21 +129,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The questions that only Android can ask. */
     @Composable
-    private fun AsksToShare(access: AccessModel) {
-        LaunchedEffect(access) {
-            access.questions.collect {
+    private fun AsksAndroid(models: AppModels) {
+        LaunchedEffect(models) {
+            models.access.questions.collect {
                 askForNotices()
-                askToShare.launch(questionForTheScreen())
+                val sharesSound = models.overviews.overview.value.settings.shareSound
+                askToShare.launch(questionForTheScreen(sharesSound))
             }
+        }
+        LaunchedEffect(models) {
+            models.soundSharing.questions.collect { askForSound.launch(Manifest.permission.RECORD_AUDIO) }
         }
     }
 
-    /** Always about the whole screen: with a single app, the taps of a visitor would land in another one. */
-    private fun questionForTheScreen(): Intent {
+    /**
+     * Always about the whole screen: with a single app, the taps of a visitor would land in another one. From
+     * Android 17 on an app also says that it wants the sound.
+     */
+    private fun questionForTheScreen(sharesSound: Boolean): Intent {
         val projection = getSystemService(MediaProjectionManager::class.java)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return projection.createScreenCaptureIntent()
-        return projection.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        if (Build.VERSION.SDK_INT < ANDROID_17 || !sharesSound) {
+            return projection.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        }
+        val withSound =
+            MediaProjectionConfig
+                .Builder()
+                .setSourceEnabled(MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY, true)
+                .setAudioRequested(true)
+                .build()
+        return projection.createScreenCaptureIntent(withSound)
     }
 
     private fun openFileList(device: String) {

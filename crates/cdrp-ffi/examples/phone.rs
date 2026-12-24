@@ -25,7 +25,7 @@ use cdrp_security::PasswordVerifier;
 use cdrp_storage::{AppPaths, SettingsStore};
 use crossdesk_ffi::{
     AppListener, Appearance, ChosenContents, ChosenFile, ClipboardBridge, Connection,
-    CrossDeskCore, FfiFrame, PhoneClock, PhoneFiles, RemoteSession, SessionScreen,
+    CrossDeskCore, DownloadPlace, FfiFrame, PhoneClock, PhoneFiles, RemoteSession, SessionScreen,
 };
 
 /// Prints what the phone app would show.
@@ -155,10 +155,12 @@ fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> 
         folder.path().display().to_string(),
         "Phone".to_owned(),
         Some(Arc::new(PlainPhone)),
+        None,
         Appearance::new(Arc::new(PlainPhone), Arc::new(PlainPhone)),
         Arc::new(PlainPhone),
-        std::env::var("PHONE_DOWNLOADS").ok(),
-        None,
+        std::env::var("PHONE_DOWNLOADS")
+            .ok()
+            .map(|path| DownloadPlace::Folder { path }),
     )?;
     let buttons = Arc::clone(&phone);
     let shown = Arc::new(OnceLock::<Arc<RemoteSession>>::new());

@@ -46,6 +46,7 @@ struct RootView: View {
             model.comeBack()
         case .background:
             browser.stop()
+            model.goAway()
         default:
             break
         }

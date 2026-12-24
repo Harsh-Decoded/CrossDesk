@@ -7,3 +7,4 @@ mod partners;
 pub use buffer::SoundBuffer;
 pub use intake::{SharedPacket, SoundIntake};
 pub use partners::SoundPartners;
+pub(crate) use partners::SoundTurn;

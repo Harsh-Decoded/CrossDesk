@@ -7,7 +7,9 @@ final class SessionModelTests: XCTestCase {
 
     private func model() -> SessionModel {
         let target = SessionTarget(id: "192.168.1.24", name: "192.168.1.24", platform: "unknown")
-        return SessionModel(core: core, target: target, pasteboard: PasteboardBridge(), folders: .sample())
+        return SessionModel(
+            core: core, target: target, pasteboard: PasteboardBridge(), folders: .sample(), speaker: Speaker()
+        )
     }
 
     func testTheNoteFollowsTheTryUntilThereIsAnAnswer() async {
@@ -56,6 +58,21 @@ final class SessionModelTests: XCTestCase {
         await wait(until: { model.live != nil })
         screens.last?.onNews(news: .rights(.watching))
         await wait(until: { model.live?.canControl == false })
+    }
+
+    func testWhyThereIsNoSoundCanComeBeforeTheAnswer() async {
+        let screens = Heard()
+        core.onConnect = { _, screen in
+            screens.last = screen
+            screen.onNews(news: .noSound("Workshop has no sound output"))
+            return .started(session: FakeSession(.computer))
+        }
+        let model = model()
+        model.connect()
+        await wait(until: { model.live != nil })
+        XCTAssertEqual(model.live?.noSound, "Workshop has no sound output")
+        screens.last?.onNews(news: .noSound(nil))
+        await wait(until: { model.live?.noSound == nil })
     }
 
     func testAnEndThatComesBeforeTheAnswerStays() async {
@@ -119,7 +136,9 @@ final class SessionModelTests: XCTestCase {
             return .started(session: FakeSession(.computer))
         }
         let target = SessionTarget(id: "192.168.1.24", name: "192.168.1.24", platform: "unknown")
-        let model = SessionModel(core: core, target: target, pasteboard: pasteboard, folders: .sample())
+        let model = SessionModel(
+            core: core, target: target, pasteboard: pasteboard, folders: .sample(), speaker: Speaker()
+        )
         model.connect()
         await wait(until: { model.live != nil })
         XCTAssertNil(heard.clipboard)

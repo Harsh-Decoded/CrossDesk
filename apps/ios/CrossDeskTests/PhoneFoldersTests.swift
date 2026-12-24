@@ -14,9 +14,9 @@ final class PhoneFoldersTests: XCTestCase {
         try Data("plan".utf8).write(to: old.appendingPathComponent("plan.pdf"))
 
         let core = try CrossDeskCore(
-            dataDir: folders.data.path, deviceName: "iPhone", clipboard: nil,
+            dataDir: folders.data.path, deviceName: "iPhone", clipboard: nil, soundOutput: nil,
             appearance: Appearance(files: BrandFolder(folder: nil), clock: SystemClock()), listener: CoreEvents(),
-            downloadFolder: folders.received.path
+            downloadPlace: .folder(path: folders.received.path)
         )
         try core.useTheme(theme: .dark)
         XCTAssertEqual(core.overview(addresses: []).settings.downloadFolder, folders.received.path)

@@ -24,6 +24,7 @@ ADR-019 | 2026-12-23 | A clean picture after motion | accepted, merged with PR 3
 ADR-020 | 2026-12-23 | Files that are copied on one computer and pasted on the other | accepted
 ADR-021 | 2026-12-23 | Hearing a device: uncompressed sound, a permission of its own, one direction | accepted
 ADR-022 | 2026-12-23 | Files between a phone and the computer that it controls | accepted
+ADR-023 | 2026-12-23 | Sound on phones: Android records and plays, an iPhone plays | accepted
 
 Owner decisions without a record of their own: product scope in
 instructions/ORIGINAL_PROMPT.txt, ways of working in instructions/02_PROJECT_ADDENDUM_CROSSDESK.txt
