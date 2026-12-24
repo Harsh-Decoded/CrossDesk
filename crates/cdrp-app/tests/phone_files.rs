@@ -187,7 +187,7 @@ impl Visit {
     fn on_phone(&self) -> Vec<String> {
         let downloads = self.phone.folder.path().join("Downloads");
         let mut found = Vec::new();
-        collect(&downloads, &downloads, &mut found);
+        collect(&downloads, "", &mut found);
         found.sort();
         found
     }
@@ -202,12 +202,11 @@ impl Visit {
     }
 }
 
-fn collect(root: &Path, folder: &Path, found: &mut Vec<String>) {
+fn collect(folder: &Path, before: &str, found: &mut Vec<String>) {
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        let path = entry.path();
-        let name = path.strip_prefix(root).unwrap().display().to_string();
-        if path.is_dir() {
-            collect(root, &path, found);
+        let name = format!("{before}{}", entry.file_name().display());
+        if entry.path().is_dir() {
+            collect(&entry.path(), &format!("{name}/"), found);
         } else {
             found.push(name);
         }

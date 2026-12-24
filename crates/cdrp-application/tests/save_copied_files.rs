@@ -96,8 +96,8 @@ async fn files_and_folders_are_saved_as_they_were() {
     assert_eq!(phone.has(), expected);
     assert_eq!(phone.read("contract.pdf"), copied.contents(0));
     assert_eq!(phone.read("Plans/Old/ground.pdf"), copied.contents(3));
-    let folder = phone.downloads.path().display();
-    let paths = [format!("{folder}/contract.pdf"), format!("{folder}/Plans")];
+    let place = |name| phone.downloads.path().join(name).display().to_string();
+    let paths = ["contract.pdf", "Plans"].map(place);
     assert_eq!(phone.saved.paths(), paths);
     assert_eq!(phone.saved.bytes_left(copied.list()), 0);
     assert!(phone.saved.has_all_of(copied.list()));
