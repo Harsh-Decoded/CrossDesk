@@ -138,7 +138,7 @@ class AccessModel(
                     withContext(worker) {
                         before()
                         val rights = overviews.overview.value.access.passwordRights
-                        core.setAccess(new.access, new.password, rights.copy(hear = new.canHear ?: rights.hear))
+                        core.setAccess(new.access, new.password, rights.copy(hear = new.canHear))
                     }
                 } catch (error: FfiException) {
                     _progress.update { it.copy(problem = error.message) }
@@ -156,5 +156,6 @@ class AccessModel(
 private class NewAccess(
     val access: Access,
     val password: String? = null,
-    val canHear: Boolean? = null,
+    /** Whoever has the new password may hear this phone. Without a new one the core does not look at it. */
+    val canHear: Boolean = false,
 )

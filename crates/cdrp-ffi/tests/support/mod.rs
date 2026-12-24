@@ -172,12 +172,15 @@ impl InputSink for Input {
 #[derive(Default)]
 pub struct Music {
     pub is_recorded: AtomicBool,
+    pub started: AtomicU64,
+    pub stopped: AtomicU64,
     /// Android does not allow it.
     pub is_refused: AtomicBool,
 }
 
 impl SoundSource for Music {
     fn start(&self) -> Result<(), PhoneError> {
+        self.started.fetch_add(1, Ordering::SeqCst);
         if self.is_refused.load(Ordering::SeqCst) {
             return Err(refused());
         }
@@ -189,6 +192,7 @@ impl SoundSource for Music {
         Ok(1000_i16.to_le_bytes().repeat(960))
     }
     fn stop(&self) -> Result<(), PhoneError> {
+        self.stopped.fetch_add(1, Ordering::SeqCst);
         self.is_recorded.store(false, Ordering::SeqCst);
         Ok(())
     }
@@ -197,6 +201,7 @@ impl SoundSource for Music {
 #[derive(Default)]
 pub struct Loudspeaker {
     pub is_open: AtomicBool,
+    pub started: AtomicU64,
     /// Something else has it for a moment.
     pub is_taken: AtomicBool,
     pub asked: AtomicU64,
@@ -213,8 +218,8 @@ impl Loudspeaker {
 
 impl SoundOutput for Loudspeaker {
     fn start(&self) -> Result<(), PhoneError> {
-        let was_open = self.is_open.swap(true, Ordering::SeqCst);
-        assert!(!was_open, "two sessions play at once");
+        self.started.fetch_add(1, Ordering::SeqCst);
+        self.is_open.store(true, Ordering::SeqCst);
         Ok(())
     }
     fn play(&self, sound: Vec<u8>) -> Result<bool, PhoneError> {

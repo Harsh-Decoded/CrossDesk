@@ -5,6 +5,25 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-023
+DONE: Part 2 of hearing the other device, the phones: Android records and plays, an iPhone plays. The
+  core decides when, the apps only record and play (ADR-023). Four readers looked at the whole change
+  and four others checked what they found; it is fixed. Among it: a session starts silent and the page
+  switches the sound on, two devices that both begin to record at the same moment do not hear each
+  other, headphones that go while the other device is quiet, and no sound into a call on an iPhone.
+  Checks: in the pull request of part 2.
+  Not tried: any phone. The container can compile neither Kotlin nor Swift, so GitHub did it. No
+  pictures of the new rows on the phones were made.
+IN PROGRESS: nothing half done.
+NEXT STEP: Merge part 2 when the coordinator says so. Then the points under "Sound" and "Sound on
+  phones" in docs/TESTING_STRATEGY.md on real devices.
+BLOCKERS / WAITING ON: real devices (the owner)
+DECISIONS MADE: ADR-023
+NOTES: One line of the brief may not hold: "Android 17 can ask about the sound once more". In the source
+  of Android 17 the question has no such switch when the whole screen is shared, which CrossDesk
+  always asks for.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-023
 DONE: Part 1 of hearing the other device, after the owner's yes (Q-017): the core, Linux, Windows and
   the desktop app. Four independent readers looked at the whole change and others checked what they

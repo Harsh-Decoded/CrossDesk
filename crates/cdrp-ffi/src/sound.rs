@@ -34,9 +34,10 @@ pub(crate) struct PhoneRecorder(pub Arc<dyn SoundSource>);
 impl PhoneRecorder {
     fn pass_on(&self, mut to: SoundIntake, stop: &CancellationToken) -> Result<(), PhoneError> {
         self.0.start()?;
-        to.output_found();
         while !stop.is_cancelled() {
             let bytes = self.0.next_sound()?;
+            // Not before: a recorder that starts and breaks at once does not work.
+            to.output_found();
             let (samples, _) = bytes.as_chunks();
             let samples: Vec<i16> = samples.iter().copied().map(i16::from_le_bytes).collect();
             to.sound(&samples);
@@ -112,4 +113,105 @@ impl SoundPlayer for PhonePlayer {
 fn finish(done: Result<(), PhoneError>, stopped: Result<(), PhoneError>) -> Result<(), SoundError> {
     done.and(stopped)
         .map_err(|error| SoundError(error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use cdrp_domain::SoundProblem;
+    use tokio::sync::{broadcast, watch};
+
+    use super::*;
+
+    const A_WHILE: Duration = Duration::from_millis(200);
+
+    /// Notes what it is told to do.
+    #[derive(Default)]
+    struct Loudspeaker {
+        is_busy: AtomicBool,
+        done: Mutex<Vec<&'static str>>,
+    }
+
+    impl Loudspeaker {
+        fn note(&self, what: &'static str) {
+            self.done.lock().expect("no test panicked").push(what);
+        }
+
+        fn done(&self) -> Vec<&'static str> {
+            self.done.lock().expect("no test panicked").clone()
+        }
+    }
+
+    impl SoundOutput for Loudspeaker {
+        fn start(&self) -> Result<(), PhoneError> {
+            self.note("start");
+            if self.is_busy.load(Ordering::SeqCst) {
+                let reason = "a call".to_owned();
+                return Err(PhoneError::Failed { reason });
+            }
+            Ok(())
+        }
+        fn play(&self, _: Vec<u8>) -> Result<bool, PhoneError> {
+            std::thread::sleep(PACKET_TIME);
+            Ok(true)
+        }
+        fn stop(&self) -> Result<(), PhoneError> {
+            self.note("stop");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_loudspeaker_that_does_not_start_is_stopped_all_the_same() {
+        let speaker = Arc::new(Loudspeaker::default());
+        speaker.is_busy.store(true, Ordering::SeqCst);
+        let player = PhonePlayer::new(speaker.clone());
+        let played = player.play(Arc::default(), &CancellationToken::new());
+        assert!(played.is_err());
+        assert_eq!(speaker.done(), ["start", "stop"]);
+    }
+
+    #[test]
+    fn a_new_session_plays_only_after_the_one_before_has_stopped() {
+        let speaker = Arc::new(Loudspeaker::default());
+        let player = PhonePlayer::new(speaker.clone());
+        let [old, new] = [CancellationToken::new(), CancellationToken::new()];
+        let while_both_want_to = std::thread::scope(|threads| {
+            threads.spawn(|| player.play(Arc::default(), &old));
+            std::thread::sleep(A_WHILE);
+            threads.spawn(|| player.play(Arc::default(), &new));
+            std::thread::sleep(A_WHILE);
+            let done = speaker.done();
+            old.cancel();
+            std::thread::sleep(A_WHILE);
+            new.cancel();
+            done
+        });
+        assert_eq!(while_both_want_to, ["start"]);
+        assert_eq!(speaker.done(), ["start", "stop", "start", "stop"]);
+    }
+    struct BreaksAtOnce;
+
+    impl SoundSource for BreaksAtOnce {
+        fn start(&self) -> Result<(), PhoneError> {
+            Ok(())
+        }
+        fn next_sound(&self) -> Result<Vec<u8>, PhoneError> {
+            let reason = "it is over".to_owned();
+            Err(PhoneError::Failed { reason })
+        }
+        fn stop(&self) -> Result<(), PhoneError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_recorder_that_breaks_at_once_does_not_count_as_working() {
+        let (problem, seen) = watch::channel(Some(SoundProblem::NotRecorded));
+        let to = SoundIntake::new(broadcast::channel(1).0, problem);
+        let recorded = PhoneRecorder(Arc::new(BreaksAtOnce)).record(to, &CancellationToken::new());
+        assert!(recorded.is_err());
+        assert_eq!(*seen.borrow(), Some(SoundProblem::NotRecorded));
+    }
 }

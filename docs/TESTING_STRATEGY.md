@@ -86,17 +86,18 @@ Run on real machines with the release build.
 - [ ] Two computers that show each other: one hears, the other says why it does not
 - [ ] A device that was let in without asking before 1.5.0, and an old password: no "Sound" until it is allowed again
 
-**Sound on phones** (Android 10, 11, one newer, and 17; iPhone; ADR-022). Nobody has tried it on a phone yet
+**Sound on phones** (Android 10, 11, one newer, and 17; iPhone; ADR-023). Nobody has tried it on a phone yet
 - [ ] Android, Settings → "Share the sound": Android asks about audio or the microphone. "No": the switch goes back, the page says why, and its button opens the settings of the app. Allow it there and come back: the switch is on
 - [ ] Then connect from a computer and play a video on the phone (a browser, a music app, a game): it is heard, without cracks, and fits the lips. Speak beside the phone: nothing of it is heard
 - [ ] An app that refuses (Netflix), a phone call and the ringtone: the visitor hears nothing, and the session goes on
 - [ ] Android 11: open other apps while the sound is shared. Is it still heard?
-- [ ] "Only this time" in Android's question: use other apps for some minutes while nobody is connected, then open CrossDesk again: "Share the sound" is off and the page says why
-- [ ] Android 17: switch on "Share the sound", then turn sharing on: the question for the screen offers the sound too. The same in the other order, with sharing on already: note what happens
+- [ ] "Only this time" in Android's question (Android 11 and newer): switch sharing off, because while the screen is shared the permission stays. Use other apps for some minutes, then open CrossDesk again: "Share the sound" is off and the page says why
+- [ ] Android 17: switch on "Share the sound", then turn sharing on: note whether the question for the screen has a switch for the sound. If so, switch it off there and note what the visitor hears. The same in the other order, with sharing on already
 - [ ] Android, the question of a visitor and the window for a password: the tick for hearing is there only while "Share the sound" is on
-- [ ] A phone that listens to a computer: More → "Sound" off and on, several times. The volume keys change it. Headphones and a Bluetooth speaker: the sound follows when they come. When they go, the loudspeaker stays quiet and "Sound" is off
-- [ ] A call comes in while the phone listens: silence during the call, and the sound is back by itself after it. The same with an alarm
-- [ ] Start music in another app, and come back: "Sound" is off on Android. Music that played before the session goes on after the session on an iPhone
+- [ ] A phone that listens to a computer: More → "Sound" off and on, several times. The volume keys change it. Headphones and a Bluetooth speaker: the sound follows when they come. When they go, the loudspeaker stays quiet and "Sound" is off, also if the other device is quiet at that moment or CrossDesk is not in front
+- [ ] A call comes in while the phone listens: silence during the call, and the sound is back by itself after it. The same with an alarm, with a call during which the other device is quiet for more than 5 s, and when CrossDesk is opened during a call
+- [ ] Android: start music from the notifications while CrossDesk stays in front: "Sound" goes off. Start music in another app and come back: "Sound" is still on, and the music stops when the other device plays
+- [ ] iPhone: start music from the Control Centre: "Sound" goes off. Music that played before the session goes on after it
 - [ ] Leave the app, or lock the phone: silence at once. Come back: the sound is there again
 - [ ] An iPhone with its switch on silent: the other device is heard, as in a video app
 - [ ] The delay on a phone, with a video that shows somebody speaking. With Bluetooth headphones it is larger: note how much

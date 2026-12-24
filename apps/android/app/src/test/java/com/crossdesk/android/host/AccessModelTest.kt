@@ -130,15 +130,6 @@ class AccessModelTest {
     }
 
     @Test
-    fun anotherChoiceKeepsWhatThePasswordAllows() {
-        val core = FakeCore(overview(Access.ASK, isPasswordSet = true)).apply { isShared = true }
-
-        model(core).choose(Access.ONLY_PASSWORD)
-
-        assertEquals(EVERYTHING, core.passwordRights)
-    }
-
-    @Test
     fun turningItOffAlsoStopsTheServiceOfAndroid() {
         val core = FakeCore(overview(Access.ASK)).apply { isShared = true }
 

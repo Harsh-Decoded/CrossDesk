@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        model.models?.core?.setVisible(true)
+        model.models?.visiblePages?.started()
     }
 
     override fun onResume() {
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 
     /** Nobody hears another device whose session is not on the screen. Turning the phone does not count. */
     override fun onStop() {
-        if (!isChangingConfigurations) model.models?.core?.setVisible(false)
+        model.models?.visiblePages?.stopped(isBuiltAgain = isChangingConfigurations)
         super.onStop()
     }
 
@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Always about the whole screen: with a single app, the taps of a visitor would land in another one. From
-     * Android 17 on the question has a switch for the sound, but only for an app that wants it.
+     * Android 17 on an app also says that it wants the sound.
      */
     private fun questionForTheScreen(sharesSound: Boolean): Intent {
         val projection = getSystemService(MediaProjectionManager::class.java)

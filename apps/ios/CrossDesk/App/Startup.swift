@@ -19,8 +19,7 @@ enum Startup {
                 clipboard: pasteboard, soundOutput: speaker, appearance: appearance, listener: events,
                 downloadFolder: folders.received.path
             )
-            let model = AppModel(core: core, design: design, pasteboard: pasteboard, events: events)
-            speaker.onHeadphonesGone = { [weak model] in model?.silence() }
+            let model = AppModel(core: core, design: design, pasteboard: pasteboard, speaker: speaker, events: events)
             let browser = NearbyBrowser(
                 onFound: core.found, onLost: core.lost, onRefused: { [weak model] in model?.isNetworkRefused = $0 }
             )

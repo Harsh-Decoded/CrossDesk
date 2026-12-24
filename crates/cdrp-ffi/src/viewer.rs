@@ -37,7 +37,7 @@ pub struct RemoteSession {
     sound: Mutex<SoundChoice>,
 }
 
-/// The other device is heard only while both are true. The host stops sending otherwise.
+/// The other device is heard only while both are true. The host sends nothing otherwise.
 #[derive(Debug, Clone, Copy)]
 struct SoundChoice {
     is_on: bool,
@@ -51,7 +51,7 @@ impl RemoteSession {
             runtime,
             sound: Mutex::new(SoundChoice {
                 is_on: true,
-                is_app_visible: true,
+                is_app_visible: false,
             }),
         }
     }

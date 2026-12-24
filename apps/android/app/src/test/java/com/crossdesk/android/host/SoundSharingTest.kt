@@ -48,6 +48,21 @@ class SoundSharingTest {
     }
 
     @Test
+    fun aSecondTapDoesNotAskAgain() {
+        sharing.share(true)
+        sharing.share(true)
+        assertEquals(1, questions)
+    }
+
+    @Test
+    fun aQuestionWithoutAnAnswerDoesNotStopTheNextTry() {
+        sharing.share(true)
+        sharing.lookAgain()
+        sharing.share(true)
+        assertEquals(2, questions)
+    }
+
+    @Test
     fun aRefusalIsShownUntilTheNextTry() {
         sharing.share(true)
         sharing.answered(false)

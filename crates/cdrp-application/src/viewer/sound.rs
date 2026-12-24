@@ -61,7 +61,7 @@ impl SoundListener {
         permissions: watch::Receiver<PermissionSet>,
         events: Arc<dyn ViewerObserver>,
     ) -> Self {
-        let (switched_on, is_on) = watch::channel(true);
+        let (switched_on, is_on) = watch::channel(false);
         Self {
             host,
             sound,

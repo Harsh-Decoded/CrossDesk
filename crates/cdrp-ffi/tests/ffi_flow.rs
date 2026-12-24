@@ -106,9 +106,14 @@ fn a_phone_hears_another_one_while_the_app_is_open_and_the_sound_is_on() {
 
     viewer.core.set_visible(false);
     wait_until(is_silent);
-    // The same for a session that starts while the app is not on the screen.
+    // A session that starts while the app is not on the screen takes the sound from no other app.
+    let before = viewer.loudspeaker.started.load(Ordering::SeqCst);
+    let a_while = Duration::from_millis(300);
+    let is_slow: Action = Box::new(move || std::thread::sleep(a_while));
+    *viewer.told.at_change.lock().unwrap() = Some(is_slow);
     let session = started(viewer.connect(port, Some(PASSWORD), &screen));
-    wait_until(is_silent);
+    std::thread::sleep(a_while);
+    assert_eq!(viewer.loudspeaker.started.load(Ordering::SeqCst), before);
     viewer.core.set_visible(true);
     viewer.loudspeaker.hears_more();
 
@@ -131,6 +136,8 @@ fn a_phone_that_may_not_record_its_sound_is_still_seen() {
     let seen = screen.frames.load(Ordering::SeqCst);
     wait_until(|| screen.frames.load(Ordering::SeqCst) > seen);
     assert!(session.is_active());
+    let tries = [&host.music.started, &host.music.stopped].map(|it| it.load(Ordering::SeqCst));
+    assert_eq!(tries[0], tries[1], "each try is ended");
 
     host.music.is_refused.store(false, Ordering::SeqCst);
     viewer.loudspeaker.hears_more();

@@ -32,7 +32,7 @@ class SoundRecorder(
         }
     }
 
-    // Without the permission it fails, and the core says that the sound cannot be recorded.
+    // SoundSharing sees to the permission. Android itself looks at it here only up to version 12.
     @SuppressLint("MissingPermission")
     @Synchronized
     private fun record() {
@@ -48,7 +48,6 @@ class SoundRecorder(
         check(new.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start recording the sound." }
     }
 
-    /** Fails if Android shares the screen without its sound. */
     private fun whatIsPlayed() =
         AudioPlaybackCaptureConfiguration
             .Builder(projection)

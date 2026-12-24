@@ -47,6 +47,7 @@ final class LoudspeakerTurn: @unchecked Sendable {
 
     private let lock = NSLock()
     private var current = State.back
+    private var endedInHeadphones = false
 
     var state: State {
         lock.withLock { current }
@@ -65,6 +66,31 @@ final class LoudspeakerTurn: @unchecked Sendable {
             // The sound goes on in the loudspeaker, unless someone switches it off.
             case .headphonesGone: break
             }
+        }
+    }
+
+    /// The app is in front again. iOS does not always say that something short, such as a call, is over. True if
+    /// another app took over for good, for example because the person started their own music.
+    func isLost(isInCall: Bool, isOtherAppPlaying: Bool) -> Bool {
+        lock.withLock {
+            guard current == .taken else { return false }
+            if isOtherAppPlaying && !isInCall { return true }
+            current = .back
+            return false
+        }
+    }
+
+    /// Where the sound was heard when it ended.
+    func end(inHeadphones: Bool) {
+        lock.withLock { endedInHeadphones = inHeadphones }
+    }
+
+    /// False if the headphones went away since `end`. It says so once: whoever then switches the sound on again
+    /// wants to hear the loudspeaker.
+    func mayGoOn(inHeadphones: Bool) -> Bool {
+        lock.withLock {
+            defer { endedInHeadphones = false }
+            return inHeadphones || !endedInHeadphones
         }
     }
 }

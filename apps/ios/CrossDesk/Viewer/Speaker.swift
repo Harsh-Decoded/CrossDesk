@@ -1,14 +1,27 @@
 import AVFoundation
+import CallKit
 
 /// Plays the sound of the other device like a video app does: also while the phone is on silent, and other apps stop
 /// playing. The core calls `start`, `play` and `stop` one after the other, on threads of its own.
 final class Speaker: SoundOutput, @unchecked Sendable {
-    /// The headphones are gone. What only one person heard must not come out of the loudspeaker.
-    @MainActor var onHeadphonesGone: () -> Void = {}
+    /// The sound has to go off until the person switches it on again.
+    @MainActor var onSilenced: () -> Void = {}
 
     private let turn = LoudspeakerTurn()
     private var waiting: WaitingSound?
     private var observers: [NSObjectProtocol] = []
+
+    /// A new session. Where the one before was heard does not count any more.
+    func forgetHeadphones() {
+        turn.end(inHeadphones: false)
+    }
+
+    /// The app is in front again.
+    func lookAgain() {
+        guard turn.state == .taken else { return }
+        let isOtherAppPlaying = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+        if turn.isLost(isInCall: Self.isInCall, isOtherAppPlaying: isOtherAppPlaying) { silence() }
+    }
 
     func start() throws {
         observers = LoudspeakerNews.names.map { name in
@@ -19,13 +32,29 @@ final class Speaker: SoundOutput, @unchecked Sendable {
         try begin()
     }
 
-    /// Fails during a call. The core tries again a little later.
+    /// After a problem the core tries again a little later.
     private func begin() throws {
+        // iOS itself may let a video play into a call.
+        if Self.isInCall { throw PhoneError.Failed(reason: "Nothing is played during a call.") }
         waiting = nil
         turn.begin()
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback)
         try session.setActive(true)
+        guard turn.mayGoOn(inHeadphones: Self.isInHeadphones) else {
+            silence()
+            throw PhoneError.Failed(reason: "The headphones are gone.")
+        }
+    }
+
+    private static var isInCall: Bool {
+        CXCallObserver().calls.contains { !$0.hasEnded }
+    }
+
+    /// Or anywhere else but in the phone itself.
+    private static var isInHeadphones: Bool {
+        let own: [AVAudioSession.Port] = [.builtInSpeaker, .builtInReceiver]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { !own.contains($0.portType) }
     }
 
     func play(sound: Data) throws -> Bool {
@@ -45,6 +74,7 @@ final class Speaker: SoundOutput, @unchecked Sendable {
     func stop() throws {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
+        if waiting != nil { turn.end(inHeadphones: Self.isInHeadphones) }
         waiting = nil
         // The music that was interrupted can go on.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -52,7 +82,11 @@ final class Speaker: SoundOutput, @unchecked Sendable {
 
     private func hear(_ news: LoudspeakerNews) {
         turn.hear(news)
-        guard news == .headphonesGone else { return }
-        DispatchQueue.main.async { self.onHeadphonesGone() }
+        // What only one person heard must not come out of the loudspeaker.
+        if news == .headphonesGone { silence() }
+    }
+
+    private func silence() {
+        DispatchQueue.main.async { self.onSilenced() }
     }
 }

@@ -51,7 +51,9 @@ class RunningApp(
     val overviews: OverviewStore,
     val access: AccessModel,
     val speaker: Speaker,
-)
+) {
+    val visiblePages = VisiblePages(core::setVisible)
+}
 
 fun startApp(application: Application): AppStart {
     val appearance = Appearance(BrandFolder(application.assets), WallClock)

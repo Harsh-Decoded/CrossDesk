@@ -43,4 +43,38 @@ final class LoudspeakerTurnTests: XCTestCase {
         turn.hear(.headphonesGone)
         XCTAssertEqual(turn.state, .ours)
     }
+
+    func testIOSDoesNotAlwaysSayThatACallIsOver() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        turn.hear(.taken)
+        XCTAssertFalse(turn.isLost(isInCall: false, isOtherAppPlaying: false))
+        XCTAssertEqual(turn.state, .back)
+    }
+
+    /// A call is another app that plays, too.
+    func testTheSoundComesBackAfterACall() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        turn.hear(.taken)
+        XCTAssertFalse(turn.isLost(isInCall: true, isOtherAppPlaying: true))
+    }
+
+    func testTheMusicOfThePersonGoesFirst() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        XCTAssertFalse(turn.isLost(isInCall: false, isOtherAppPlaying: true), "nobody took it")
+        turn.hear(.taken)
+        XCTAssertTrue(turn.isLost(isInCall: false, isOtherAppPlaying: true))
+    }
+
+    func testHeadphonesThatGoWhileNothingPlaysCountToo() {
+        let turn = LoudspeakerTurn()
+        XCTAssertTrue(turn.mayGoOn(inHeadphones: false), "nothing was heard yet")
+        turn.end(inHeadphones: true)
+        XCTAssertTrue(turn.mayGoOn(inHeadphones: true))
+        turn.end(inHeadphones: true)
+        XCTAssertFalse(turn.mayGoOn(inHeadphones: false))
+        XCTAssertTrue(turn.mayGoOn(inHeadphones: false), "the person switched it on again")
+    }
 }

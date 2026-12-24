@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -41,7 +43,7 @@ class Speaker(
             .build()
 
     /** The headphones were pulled out. What only one person heard must not come out of the loudspeaker. */
-    private val headphones =
+    private val pulledOut =
         object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context,
@@ -49,8 +51,21 @@ class Speaker(
             ) = silence()
         }
 
-    private var isWatchingHeadphones = false
+    /** The same while nothing plays, because Android does not send the news for [pulledOut] then. */
+    private val outputs =
+        object : AudioDeviceCallback() {
+            override fun onAudioDevicesRemoved(gone: Array<AudioDeviceInfo>) {
+                val left = phone.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                if (Headphones.areGone(gone.map { it.type }, left.map { it.type })) silence()
+            }
+        }
+
+    private var isWaitingForPulledOut = false
     private var track: AudioTrack? = null
+
+    init {
+        phone.registerAudioDeviceCallback(outputs, Handler(Looper.getMainLooper()))
+    }
 
     /** The core calls everything from here to [stop] on one thread. */
     override fun start() {
@@ -61,14 +76,17 @@ class Speaker(
     }
 
     private fun begin() {
-        val pulledOut = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        ContextCompat.registerReceiver(context, headphones, pulledOut, ContextCompat.RECEIVER_NOT_EXPORTED)
-        isWatchingHeadphones = true
+        val news = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        ContextCompat.registerReceiver(context, pulledOut, news, ContextCompat.RECEIVER_NOT_EXPORTED)
+        isWaitingForPulledOut = true
         turn.take { phone.requestAudioFocus(request) }
         track = newTrack().apply { play() }
     }
 
-    /** As small as Android allows: what waits here comes late. */
+    /**
+     * What waits here comes late. This is the smallest size that also works on a phone that refuses the fast way.
+     * Where Android allows it, `setBufferSizeInFrames` could make it smaller still.
+     */
     private fun newTrack(): AudioTrack {
         val channels = AudioFormat.CHANNEL_OUT_STEREO
         return AudioTrack
@@ -92,8 +110,8 @@ class Speaker(
         track?.release()
         track = null
         phone.abandonAudioFocusRequest(request)
-        if (isWatchingHeadphones) context.unregisterReceiver(headphones)
-        isWatchingHeadphones = false
+        if (isWaitingForPulledOut) context.unregisterReceiver(pulledOut)
+        isWaitingForPulledOut = false
         Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
     }
 

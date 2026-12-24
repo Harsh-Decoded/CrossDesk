@@ -604,6 +604,9 @@ pub async fn connect_until(
         .service
         .connect(request, out.outputs.clone(), cancel)
         .await;
+    if let Ok(session) = &result {
+        session.set_sound(true);
+    }
     (result, out)
 }
 

@@ -1,4 +1,4 @@
-# ADR-022: Sound on phones: Android records and plays, an iPhone plays
+# ADR-023: Sound on phones: Android records and plays, an iPhone plays
 
 Status: Accepted (2026-12-23, by the owner with the answer to Q-017)
 
@@ -36,8 +36,10 @@ When the app is not in front:
 - Android records with `AudioPlaybackCapture`, with the permission to share the screen that the person gave anyway. It takes the sound of media, games and apps that do not say what they play, and leaves CrossDesk itself out. No microphone is opened, so the type of the service stays `mediaProjection`.
 - "Share the sound" is off on a phone until the person switches it on. Only then Android asks. After a "no" the switch stays off, and the settings say why and open the settings of Android. The app looks at the permission again each time it comes to the front, because Android can take it back without a word.
 - New visitors may hear the phone, and a password can allow it, only while "Share the sound" is on. The core checks this, not the page.
-- On Android 17 the question for the screen has a choice for the sound of its own. CrossDesk asks for the screen with sound when "Share the sound" is on.
-- A phone that listens plays like a video app: it asks for its turn, waits during a call, and gives the turn back 5 s after the last sound. If another app takes over for good, or the headphones are pulled out, "Sound" goes off until the person switches it on again.
+- From Android 17 on an app also says that it wants the sound of the screen. CrossDesk does that when "Share the sound" is on. The documentation of Google promises a switch for it in the question; the source of Android 17 shows one only for the sound of a single app, and there recording works whatever was chosen. Not tried on a phone.
+- A phone that listens plays like a video app: it asks for its turn, waits during a call, and gives the turn back 5 s after the last sound. If another app takes over for good, "Sound" goes off until the person switches it on again. An iPhone notices this only when CrossDesk is in front again.
+- The same when the headphones are pulled out, also while the other device is quiet: what one person heard must not come out of the loudspeaker.
+- iOS may let an app play into a call. So the iPhone app asks `CallKit` whether there is one, and nothing else of `CallKit` is used.
 - While the app is not in front, nothing is sent to it. A shared Android phone goes on sending.
 - If one of two devices that show each other cannot record its sound, the other one may be heard now. Before, neither was (KI-31).
 
@@ -46,7 +48,7 @@ When the app is not in front:
 - No new library.
 - Android's permission is called "Microphone" in its settings. The words in the app say that the microphone stays off.
 - Each app on the phone decides whether it can be recorded. Netflix refuses, and calls and ringtones are never in the recording. Then the visitor hears nothing, and Android does not say why.
-- Google Play asks why an app wants to record audio (docs/RELEASE_PROCESS.md).
+- Google Play counts what this permission gives as sensitive data, and Apple may refuse apps with `CallKit` in China (docs/RELEASE_PROCESS.md).
 - Not tried on a real phone. Open questions are in docs/TESTING_STRATEGY.md, "Sound on phones".
 
 ## Security implications

@@ -184,4 +184,8 @@
 - iOS: several calls of `AVAudioEngine` and its player node end the app with an Objective-C exception that Swift cannot catch. `AudioQueue` returns error codes for the same work.
 - UniFFI: let every function of a trait that the app implements return a `Result`, with an error made from `UnexpectedUniFFICallbackError`. Otherwise an exception in Kotlin or Swift is a panic in the core.
 - Android: the permission `RECORD_AUDIO` can go away without a word ("Only this time", or in Android's settings). Look at it each time the app comes to the front.
-- Android 17: `MediaProjectionConfig` decides whether the screen is shared with its sound. Without `setAudioRequested(true)` a recording of what other apps play may fail.
+- Android 17: `setAudioRequested(true)` in `MediaProjectionConfig` only asks for a switch in the question for the screen. In the source of Android 17 that switch is there only for the sound of a single app, and recording works with any answer. The documentation says more than that. Not tried on a phone.
+- Android sends ACTION_AUDIO_BECOMING_NOISY only while something plays. An AudioDeviceCallback also tells when headphones go in between.
+- iOS lets an app play into a call, and does not always say that an interruption is over. Ask CXCallObserver, and look again when the app comes to the front.
+- Start a session silent and switch the sound on when the page is there. A phone can go to the back while it still connects, and nobody would tell the new session.
+- A test for two sides that do something at the same moment needs a barrier. Repeating it often finds the fault only sometimes.

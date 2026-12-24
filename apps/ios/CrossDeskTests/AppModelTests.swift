@@ -5,12 +5,13 @@ import XCTest
 final class AppModelTests: XCTestCase {
     private let core = FakeCore()
     private let events = CoreEvents()
+    private let speaker = Speaker()
     private let design = Design(Appearance(files: BrandFolder(folder: nil), clock: SystemClock()))
     private let workshop = Device.sample("Workshop", id: "K7QM-2XAD-4FTR", near: false)
 
     private func model() -> AppModel {
         core.devices.saved = [workshop]
-        return AppModel(core: core, design: design, pasteboard: PasteboardBridge(), events: events)
+        return AppModel(core: core, design: design, pasteboard: PasteboardBridge(), speaker: speaker, events: events)
     }
 
     func testPagesOpenAndGoBackToTheDevices() {
@@ -84,7 +85,7 @@ final class AppModelTests: XCTestCase {
         core.onConnect = { _, _ in .started(session: session) }
         model.connect(to: workshop)
         await wait(until: { session.keyframes == 1 })
-        model.silence()
+        speaker.onSilenced()
         XCTAssertEqual(session.hearsSound, false)
     }
 
@@ -147,7 +148,9 @@ final class AppModelTests: XCTestCase {
             dataDir: folder.path, deviceName: "iPhone", clipboard: nil, soundOutput: nil, appearance: appearance,
             listener: events
         )
-        let model = AppModel(core: real, design: design, pasteboard: PasteboardBridge(), events: events)
+        let model = AppModel(
+            core: real, design: design, pasteboard: PasteboardBridge(), speaker: speaker, events: events
+        )
         real.found(announcement: Announcement(
             instance: "workshop", name: "Workshop", platform: "windows",
             fingerprint: String(repeating: "ab", count: 32), addresses: ["192.168.1.24:46464"]

@@ -40,8 +40,8 @@ Needed before the first submission:
 - **Accessibility API declaration** in Play Console (App content), with a short video of the disclosure, enabling the service and a remote session. Remote control is not an accessibility tool: do not set `isAccessibilityTool`.
 - **Justify `canRetrieveWindowContent`.** It is used only to find the focused text field for typed text.
 - **Foreground service declaration** for `mediaProjection`, with a video of starting screen sharing.
-- **Data safety form** and a **privacy policy URL**. Say there that the sound of the phone goes to the connected device only, encrypted, and is never kept.
-- **A reason for `RECORD_AUDIO`.** It is used only for `AudioPlaybackCapture`, after the person switched on "Share the sound" (`SoundRecorder.kt`). The microphone is never opened, so there is no `FOREGROUND_SERVICE_MICROPHONE`. Show the switch and Android's question in the video.
+- **Data safety form** and a **privacy policy URL**. Say there that the sound of the phone goes to the connected device only, encrypted, and is never kept. A brand has its own address for it (`privacy` in `brand.json`).
+- **The sound of the phone (`RECORD_AUDIO`).** It is used only for `AudioPlaybackCapture`, after the person switched on "Share the sound" (`SoundRecorder.kt`). The microphone is never opened, so there is no `FOREGROUND_SERVICE_MICROPHONE`. We found no declaration of its own for it; look again before the first submission. The rules for user data ask for an explanation in the app directly before Android's question, and for audio in the data safety form. Whether the words under "Share the sound" are enough is open.
 
 Restricted settings (Android 13+): when the APK is installed from a browser or file manager, Android blocks turning on the accessibility service until the user allows it in App info → ⋮ → Allow restricted settings. Installs from Google Play are not restricted. An app cannot lift this itself; for sideloaded installs, explain the steps and open App info for the user.
 
@@ -52,6 +52,8 @@ SmartScreen warns about unsigned installers. Buy an OV/EV certificate or use Azu
 ### iOS
 
 Apple Developer Program membership, App Store Connect record `com.crossdesk.ios`, signing via Xcode automatic signing or Fastlane match. The Release workflow does not build iOS: archive in Xcode (`cd apps/ios && ./scripts/build-core.sh && xcodegen generate`, then Product → Archive) and send it to TestFlight.
+
+The app uses `CallKit` only to know whether there is a call (`Speaker.swift`). Apps with `CallKit` were reported as refused in the App Store of China: look at Apple's rules before offering CrossDesk there.
 
 ### Private repository limits
 

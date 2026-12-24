@@ -24,5 +24,6 @@ class AppModels(
     val brand = app.brand
     val overviews = app.overviews
     val access = app.access
+    val visiblePages = app.visiblePages
     val navigation = Navigation(core, brand.words, sessions::connect)
 }

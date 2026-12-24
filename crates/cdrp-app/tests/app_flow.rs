@@ -3,8 +3,8 @@
 
 mod support;
 
-use std::sync::Barrier;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Duration;
 
@@ -620,4 +620,39 @@ async fn a_device_that_cannot_record_its_sound_hears_the_other_one() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!laptop.told.heard.load(Ordering::Relaxed));
     assert!(desk.told.heard.load(Ordering::Relaxed));
+}
+
+/// Then both begin to send at the same moment, and the one with the larger key has to stop.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_devices_that_can_record_again_at_once_do_not_hear_each_other() {
+    let desk = Device::new("Front desk PC");
+    let laptop = Device::new("Ana's laptop");
+    for device in [&desk, &laptop] {
+        device.told.cannot_record.store(true, Ordering::Relaxed);
+        device
+            .app
+            .set_access(Access::OnlyPassword, password())
+            .unwrap();
+    }
+    let (_there, at_the_desk) = desk.connect(&laptop.address(), Some(PASSWORD)).await;
+    let (_back, at_the_laptop) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
+    for screen in [&at_the_desk, &at_the_laptop] {
+        let no_sound = |news: &_| matches!(news, SessionNews::NoSound(Some(_)));
+        eventually(|| screen.news.lock().unwrap().iter().any(no_sound)).await;
+    }
+
+    let together = Arc::new(Barrier::new(2));
+    for device in [&desk, &laptop] {
+        *device.told.records_with.lock().unwrap() = Some(together.clone());
+        device.told.cannot_record.store(false, Ordering::Relaxed);
+    }
+    let who_hears =
+        || [&desk, &laptop].map(|device| device.told.heard.swap(false, Ordering::Relaxed));
+    eventually(|| who_hears() != [false, false]).await;
+    // Until the sound that was on its way has arrived.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    who_hears();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let [desk_hears, laptop_hears] = who_hears();
+    assert_ne!(desk_hears, laptop_hears);
 }

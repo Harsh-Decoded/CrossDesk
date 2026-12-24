@@ -185,7 +185,7 @@ enum SoundProblem {
   SOUND_PROBLEM_SLOW_NETWORK = 4;
 }
 
-// Host to viewer: the first answer to every "on", and again after each change.
+// Host to viewer: the first answer when the sound goes on, and again after each change.
 message SoundStatus {
   SoundProblem problem = 1;
 }

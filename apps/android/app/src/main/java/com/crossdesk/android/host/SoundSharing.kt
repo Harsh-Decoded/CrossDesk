@@ -26,13 +26,23 @@ class SoundSharing(
     /** Each time, Android has to ask its question. */
     val questions: Flow<Unit> = _questions.receiveAsFlow()
 
+    /** Android answers a second question with "no" at once, while the person still looks at the first one. */
+    private var isAsking = false
+
     fun share(on: Boolean) {
         _isRefused.value = false
-        if (on && !isAllowed()) _questions.trySend(Unit) else turn(on)
+        when {
+            !on || isAllowed() -> turn(on)
+            !isAsking -> {
+                isAsking = true
+                _questions.trySend(Unit)
+            }
+        }
     }
 
     /** Android's answer. */
     fun answered(isYes: Boolean) {
+        isAsking = false
         _isRefused.value = !isYes
         if (isYes) turn(true)
     }
@@ -42,6 +52,7 @@ class SoundSharing(
      * so, and the app looks each time it comes to the front.
      */
     fun lookAgain() {
+        isAsking = false
         val isAllowed = isAllowed()
         if (_isRefused.value && isAllowed) {
             answered(isYes = true)
