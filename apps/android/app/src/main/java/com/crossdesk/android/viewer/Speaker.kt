@@ -24,7 +24,7 @@ import uniffi.crossdesk_ffi.SoundOutput
 
 /** Plays the sound of the other device like a video app does: with the volume keys, and one app at a time. */
 class Speaker(
-    private val context: Context,
+    context: Context,
 ) : SoundOutput {
     private val _silenced = Channel<Unit>(Channel.CONFLATED)
 
@@ -51,19 +51,30 @@ class Speaker(
             ) = silence()
         }
 
-    /** The same while nothing plays, because Android does not send the news for [pulledOut] then. */
+    /** Between [start] and [stop]. */
+    @Volatile
+    private var hasStarted = false
+
+    /**
+     * The same while nothing plays, because Android may not send the news for [pulledOut] then. While something plays
+     * that news is better: Android does not send it when the person changes from one pair of headphones to another.
+     */
     private val outputs =
         object : AudioDeviceCallback() {
             override fun onAudioDevicesRemoved(gone: Array<AudioDeviceInfo>) {
+                if (hasStarted) return
                 val left = phone.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                if (Headphones.areGone(gone.map { it.type }, left.map { it.type })) silence()
+                // A microphone can have the same type.
+                val goneOutputs = gone.filter { it.isSink }
+                if (Headphones.areGone(goneOutputs.map { it.type }, left.map { it.type })) silence()
             }
         }
 
-    private var isWaitingForPulledOut = false
     private var track: AudioTrack? = null
 
     init {
+        val news = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        ContextCompat.registerReceiver(context, pulledOut, news, ContextCompat.RECEIVER_NOT_EXPORTED)
         phone.registerAudioDeviceCallback(outputs, Handler(Looper.getMainLooper()))
     }
 
@@ -76,10 +87,8 @@ class Speaker(
     }
 
     private fun begin() {
-        val news = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        ContextCompat.registerReceiver(context, pulledOut, news, ContextCompat.RECEIVER_NOT_EXPORTED)
-        isWaitingForPulledOut = true
         turn.take { phone.requestAudioFocus(request) }
+        hasStarted = true
         track = newTrack().apply { play() }
     }
 
@@ -110,8 +119,7 @@ class Speaker(
         track?.release()
         track = null
         phone.abandonAudioFocusRequest(request)
-        if (isWaitingForPulledOut) context.unregisterReceiver(pulledOut)
-        isWaitingForPulledOut = false
+        hasStarted = false
         Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
     }
 

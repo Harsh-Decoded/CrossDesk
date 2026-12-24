@@ -113,7 +113,7 @@ impl SoundSender {
         }
     }
 
-    /// The viewer gets an answer each time it asks, and hears about every change.
+    /// The viewer gets an answer after it switched the sound on, and again after every change.
     async fn tell_problems(
         &self,
         mut problem: watch::Receiver<Option<SoundProblem>>,

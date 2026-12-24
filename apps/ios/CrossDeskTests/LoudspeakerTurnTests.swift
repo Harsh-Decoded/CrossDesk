@@ -19,8 +19,9 @@ final class LoudspeakerTurnTests: XCTestCase {
         XCTAssertEqual(interruption(.began), .taken)
         XCTAssertEqual(interruption(.ended), .back)
         XCTAssertEqual(news(AVAudioSession.mediaServicesWereResetNotification), .back)
-        XCTAssertEqual(change(.oldDeviceUnavailable), .headphonesGone)
-        XCTAssertNil(change(.newDeviceAvailable), "headphones that are plugged in change nothing")
+        XCTAssertEqual(change(.oldDeviceUnavailable), .headphonesChanged)
+        XCTAssertEqual(change(.newDeviceAvailable), .headphonesChanged)
+        XCTAssertNil(change(.categoryChange), "the sound still comes out in the same place")
         XCTAssertNil(news(AVAudioSession.interruptionNotification), "news without its details")
     }
 
@@ -33,14 +34,6 @@ final class LoudspeakerTurnTests: XCTestCase {
         turn.hear(.back)
         XCTAssertEqual(turn.state, .back)
         turn.begin()
-        XCTAssertEqual(turn.state, .ours)
-    }
-
-    /// The switch "Sound" goes off for it. Whoever turns it on again wants to hear the loudspeaker.
-    func testWithoutHeadphonesItIsStillOurTurn() {
-        let turn = LoudspeakerTurn()
-        turn.begin()
-        turn.hear(.headphonesGone)
         XCTAssertEqual(turn.state, .ours)
     }
 
@@ -68,13 +61,52 @@ final class LoudspeakerTurnTests: XCTestCase {
         XCTAssertTrue(turn.isLost(isInCall: false, isOtherAppPlaying: true))
     }
 
+    func testWhatDoesNotPlayIsNotLost() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        turn.hear(.taken)
+        turn.end()
+        XCTAssertFalse(turn.isLost(isInCall: false, isOtherAppPlaying: true))
+    }
+
+    func testWithoutHeadphonesTheSoundGoesOffOnce() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: false), "it was never heard in headphones")
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: true), "headphones were plugged in")
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: true), "other headphones")
+        XCTAssertTrue(turn.hasLostHeadphones(isInHeadphones: false))
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: false), "the person switched it on again")
+    }
+
     func testHeadphonesThatGoWhileNothingPlaysCountToo() {
         let turn = LoudspeakerTurn()
-        XCTAssertTrue(turn.mayGoOn(inHeadphones: false), "nothing was heard yet")
-        turn.end(inHeadphones: true)
-        XCTAssertTrue(turn.mayGoOn(inHeadphones: true))
-        turn.end(inHeadphones: true)
-        XCTAssertFalse(turn.mayGoOn(inHeadphones: false))
-        XCTAssertTrue(turn.mayGoOn(inHeadphones: false), "the person switched it on again")
+        turn.begin()
+        _ = turn.hasLostHeadphones(isInHeadphones: true)
+        turn.end()
+        turn.begin()
+        XCTAssertTrue(turn.hasLostHeadphones(isInHeadphones: false))
+    }
+
+    func testWhoeverSwitchesTheSoundOnWantsToHearIt() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        _ = turn.hasLostHeadphones(isInHeadphones: true)
+        turn.end()
+        turn.forgetHeadphones()
+        turn.begin()
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: false))
+    }
+
+    /// The sound was heard in the loudspeaker before the call, so it may go on there.
+    func testHeadphonesThatAreUsedOnlyForACallDoNotCount() {
+        let turn = LoudspeakerTurn()
+        turn.begin()
+        _ = turn.hasLostHeadphones(isInHeadphones: false)
+        turn.hear(.taken)
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: true))
+        turn.hear(.back)
+        turn.begin()
+        XCTAssertFalse(turn.hasLostHeadphones(isInHeadphones: false))
     }
 }

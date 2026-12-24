@@ -112,8 +112,7 @@ final class AppModel: ObservableObject {
     private func connect(to target: SessionTarget) {
         // A second quick touch must not start a second connection.
         guard session == nil else { return }
-        speaker.forgetHeadphones()
-        let session = SessionModel(core: core, target: target, pasteboard: pasteboard)
+        let session = SessionModel(core: core, target: target, pasteboard: pasteboard, speaker: speaker)
         self.session = session
         session.connect()
     }

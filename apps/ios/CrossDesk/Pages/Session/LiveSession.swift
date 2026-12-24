@@ -38,14 +38,17 @@ final class LiveSession: ObservableObject {
     private let core: CrossDeskCore
     private let session: RemoteSession
     private let pasteboard: PasteboardBridge
+    private let speaker: Speaker
 
     init(
-        core: CrossDeskCore, session: RemoteSession, rights: Rights?, video: VideoRenderer, pasteboard: PasteboardBridge
+        core: CrossDeskCore, session: RemoteSession, rights: Rights?, video: VideoRenderer,
+        pasteboard: PasteboardBridge, speaker: Speaker
     ) {
         self.core = core
         self.session = session
         self.video = video
         self.pasteboard = pasteboard
+        self.speaker = speaker
         remote = session.remote()
         code = session.code()
         self.rights = rights ?? remote.rights
@@ -125,6 +128,7 @@ final class LiveSession: ObservableObject {
     /// Off: the other device sends its sound no more.
     func hearSound(_ isOn: Bool) {
         hearsSound = isOn
+        if isOn { speaker.forgetHeadphones() }
         session.setSound(on: isOn)
     }
 

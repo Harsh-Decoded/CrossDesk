@@ -20,6 +20,7 @@ final class SessionModel: ObservableObject {
 
     private let core: CrossDeskCore
     private let pasteboard: PasteboardBridge
+    private let speaker: Speaker
     /// News and answers of an earlier try do not count any more.
     private var attempt = 0
     /// News can come before the answer that the session has started.
@@ -27,9 +28,10 @@ final class SessionModel: ObservableObject {
     private var noSound: String?
     private var hasEnded = false
 
-    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge) {
+    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge, speaker: Speaker) {
         self.core = core
         self.pasteboard = pasteboard
+        self.speaker = speaker
         self.target = target
         stage = .note(core.connectingNote(target: target.id))
     }
@@ -43,6 +45,7 @@ final class SessionModel: ObservableObject {
         hasEnded = false
         // What was copied since the last session is not shared. It may be the password.
         pasteboard.share(false)
+        speaker.forgetHeadphones()
         stage = .note(core.connectingNote(target: target.id))
 
         let video = VideoRenderer()
@@ -82,7 +85,8 @@ final class SessionModel: ObservableObject {
         switch answer {
         case .success(.started(let session)):
             let live = LiveSession(
-                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard
+                core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard,
+                speaker: speaker
             )
             live.changeNoSound(noSound)
             let remote = live.remote

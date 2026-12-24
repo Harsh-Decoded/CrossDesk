@@ -6,15 +6,15 @@ enum LoudspeakerNews: Equatable {
     case taken
     /// They are ours again, but iOS ended what was playing.
     case back
-    /// The headphones were pulled out, or are out of reach.
-    case headphonesGone
+    /// Headphones were plugged in or pulled out.
+    case headphonesChanged
 
     static let names = [
         AVAudioSession.interruptionNotification, AVAudioSession.routeChangeNotification,
         AVAudioSession.mediaServicesWereResetNotification
     ]
 
-    /// Nothing for news that changes nothing here, such as headphones that were plugged in.
+    /// Nothing for news that changes nothing here.
     init?(_ notification: Notification) {
         func number(_ key: String) -> UInt? { notification.userInfo?[key] as? UInt }
 
@@ -26,9 +26,11 @@ enum LoudspeakerNews: Equatable {
             default: return nil
             }
         case AVAudioSession.routeChangeNotification:
-            let gone = AVAudioSession.RouteChangeReason.oldDeviceUnavailable
-            guard number(AVAudioSessionRouteChangeReasonKey) == gone.rawValue else { return nil }
-            self = .headphonesGone
+            let reason = number(AVAudioSessionRouteChangeReasonKey)
+            switch reason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) {
+            case .newDeviceAvailable, .oldDeviceUnavailable: self = .headphonesChanged
+            default: return nil
+            }
         case AVAudioSession.mediaServicesWereResetNotification:
             self = .back
         default:
@@ -47,7 +49,7 @@ final class LoudspeakerTurn: @unchecked Sendable {
 
     private let lock = NSLock()
     private var current = State.back
-    private var endedInHeadphones = false
+    private var wasInHeadphones = false
 
     var state: State {
         lock.withLock { current }
@@ -58,13 +60,17 @@ final class LoudspeakerTurn: @unchecked Sendable {
         lock.withLock { current = .ours }
     }
 
+    /// What does not play cannot be interrupted.
+    func end() {
+        lock.withLock { current = .back }
+    }
+
     func hear(_ news: LoudspeakerNews) {
         lock.withLock {
             switch news {
             case .taken: current = .taken
             case .back: current = .back
-            // The sound goes on in the loudspeaker, unless someone switches it off.
-            case .headphonesGone: break
+            case .headphonesChanged: break
             }
         }
     }
@@ -80,17 +86,20 @@ final class LoudspeakerTurn: @unchecked Sendable {
         }
     }
 
-    /// Where the sound was heard when it ended.
-    func end(inHeadphones: Bool) {
-        lock.withLock { endedInHeadphones = inHeadphones }
+    /// Asked when the sound starts, and when headphones come or go. True if the sound has to go off: what one person
+    /// heard in headphones must not come out of the loudspeaker. It says so once: whoever then switches the sound on
+    /// again wants to hear the loudspeaker.
+    func hasLostHeadphones(isInHeadphones: Bool) -> Bool {
+        lock.withLock {
+            // During a call it is the call that is heard there.
+            guard current == .ours else { return false }
+            defer { wasInHeadphones = isInHeadphones }
+            return wasInHeadphones && !isInHeadphones
+        }
     }
 
-    /// False if the headphones went away since `end`. It says so once: whoever then switches the sound on again
-    /// wants to hear the loudspeaker.
-    func mayGoOn(inHeadphones: Bool) -> Bool {
-        lock.withLock {
-            defer { endedInHeadphones = false }
-            return inHeadphones || !endedInHeadphones
-        }
+    /// The person wants to hear the sound, wherever it comes out now.
+    func forgetHeadphones() {
+        lock.withLock { wasInHeadphones = false }
     }
 }

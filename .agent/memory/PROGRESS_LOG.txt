@@ -8,9 +8,12 @@ old progress file and stays unchanged: later December entries go to PROGRESS_LOG
 DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-023
 DONE: Part 2 of hearing the other device, the phones: Android records and plays, an iPhone plays. The
   core decides when, the apps only record and play (ADR-023). Four readers looked at the whole change
-  and four others checked what they found; it is fixed. Among it: a session starts silent and the page
-  switches the sound on, two devices that both begin to record at the same moment do not hear each
-  other, headphones that go while the other device is quiet, and no sound into a call on an iPhone.
+  and four others checked what they found; it is fixed. Among it: a session starts silent, and the
+  core of the phones switches the sound on only if the app is in front (`Viewing::finish` in cdrp-ffi;
+  on the desktop the command `connect` does it); two devices that both begin to record at the same
+  moment do not hear each other; headphones that go while the other device is quiet; no sound into a
+  call on an iPhone. Three more readers looked at these fixes and found eleven faults in them, mostly
+  about headphones and calls; they are fixed, too.
   Checks: in the pull request of part 2.
   Not tried: any phone. The container can compile neither Kotlin nor Swift, so GitHub did it. No
   pictures of the new rows on the phones were made.

@@ -11,16 +11,21 @@ final class Speaker: SoundOutput, @unchecked Sendable {
     private var waiting: WaitingSound?
     private var observers: [NSObjectProtocol] = []
 
-    /// A new session. Where the one before was heard does not count any more.
+    /// For Siri or an alarm that is just ending when the app is in front again.
+    private static let moment = DispatchTimeInterval.milliseconds(1500)
+
+    /// The person starts a session or switches the sound on. Where they heard it before does not count any more.
     func forgetHeadphones() {
-        turn.end(inHeadphones: false)
+        turn.forgetHeadphones()
     }
 
     /// The app is in front again.
     func lookAgain() {
         guard turn.state == .taken else { return }
-        let isOtherAppPlaying = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
-        if turn.isLost(isInCall: Self.isInCall, isOtherAppPlaying: isOtherAppPlaying) { silence() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.moment) {
+            let isOtherAppPlaying = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+            if self.turn.isLost(isInCall: Self.isInCall, isOtherAppPlaying: isOtherAppPlaying) { self.silence() }
+        }
     }
 
     func start() throws {
@@ -41,7 +46,7 @@ final class Speaker: SoundOutput, @unchecked Sendable {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback)
         try session.setActive(true)
-        guard turn.mayGoOn(inHeadphones: Self.isInHeadphones) else {
+        if turn.hasLostHeadphones(isInHeadphones: Self.isInHeadphones) {
             silence()
             throw PhoneError.Failed(reason: "The headphones are gone.")
         }
@@ -74,7 +79,7 @@ final class Speaker: SoundOutput, @unchecked Sendable {
     func stop() throws {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
-        if waiting != nil { turn.end(inHeadphones: Self.isInHeadphones) }
+        turn.end()
         waiting = nil
         // The music that was interrupted can go on.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -82,8 +87,8 @@ final class Speaker: SoundOutput, @unchecked Sendable {
 
     private func hear(_ news: LoudspeakerNews) {
         turn.hear(news)
-        // What only one person heard must not come out of the loudspeaker.
-        if news == .headphonesGone { silence() }
+        guard news == .headphonesChanged else { return }
+        if turn.hasLostHeadphones(isInHeadphones: Self.isInHeadphones) { silence() }
     }
 
     private func silence() {

@@ -7,7 +7,7 @@ final class SessionModelTests: XCTestCase {
 
     private func model() -> SessionModel {
         let target = SessionTarget(id: "192.168.1.24", name: "192.168.1.24", platform: "unknown")
-        return SessionModel(core: core, target: target, pasteboard: PasteboardBridge())
+        return SessionModel(core: core, target: target, pasteboard: PasteboardBridge(), speaker: Speaker())
     }
 
     func testTheNoteFollowsTheTryUntilThereIsAnAnswer() async {
@@ -134,7 +134,7 @@ final class SessionModelTests: XCTestCase {
             return .started(session: FakeSession(.computer))
         }
         let target = SessionTarget(id: "192.168.1.24", name: "192.168.1.24", platform: "unknown")
-        let model = SessionModel(core: core, target: target, pasteboard: pasteboard)
+        let model = SessionModel(core: core, target: target, pasteboard: pasteboard, speaker: Speaker())
         model.connect()
         await wait(until: { model.live != nil })
         XCTAssertNil(heard.clipboard)
