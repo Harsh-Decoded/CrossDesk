@@ -14,7 +14,8 @@ OWNER'S DECISIONS ABOUT THE PRODUCT (full text: instructions/ORIGINAL_PROMPT.txt
   - The complete app with all features at once, unattended access included.
   - Closed source for now, but it must stay possible to open the source later.
   - Minimum systems: Windows 10 1903, Ubuntu 24.04, Android 10, iOS 16.
-  - No relay for use over the internet before it is needed.
+  - Connections over the internet through our own relay are planned, not built (CD-025, ADR-024,
+    2026-12-24). It replaces "no relay before it is needed".
 
 STACK
   Core      Rust workspace in crates/, one core for every app. cdrp-presentation decides what a

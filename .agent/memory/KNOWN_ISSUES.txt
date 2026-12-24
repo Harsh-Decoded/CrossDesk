@@ -4,7 +4,7 @@ Limits, gaps, debt and risks. "Nobody" means that nobody is working on it.
 Format: ID | ISSUE | IMPACT | WORKAROUND | OWNER
 
 LIMITS OF THE APP
-KI-01 | Local network only: no rendezvous or relay (not needed yet, by the blueprint). A device ID is found only among devices on the network and saved ones. | No use over the internet. | none | nobody
+KI-01 | Local network only: no rendezvous or relay (planned: CD-025, ADR-024). A device ID is found only among devices on the network and saved ones. | No use over the internet. | none | nobody
 KI-02 | Phones have no button "Send a file". Since CD-021 part 2 a phone can paste files into the computer that it controls (ADR-022), but only files, not whole folders, and not into another phone. | A folder has to be put into one file first. A phone cannot give another phone a file. | Choose the files in the folder; to a phone, send from a computer. | nobody
 KI-03 | iOS is in no release: the Release workflow does not build it. It is only built and unit tested in CI; no test on a real iPhone is recorded. The app has no PrivacyInfo.xcprivacy, which Apple asks for before the first upload: it must name why the app reads the free room and the dates of files, and the owner decides what it says about collected data. | No iPhone app for users. | Build it in Xcode on a Mac. | deferred, CD-009
 KI-04 | Windows: Ctrl+Alt+Del cannot be sent (needs SendSAS). | PCs that ask for it before sign-in cannot be unlocked remotely. | none | nobody

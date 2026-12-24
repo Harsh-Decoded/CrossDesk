@@ -28,3 +28,13 @@ Note              The one message before or after a session ("Karim's PC did not
 Notice            A message drawn by the system: a notification, or a line below a control.
 Rig               scripts/headless-gnome.sh: a real GNOME without a screen, for tests.
 Draft             A GitHub release that is built but not published.
+
+Planned, not built (ADR-024):
+Relay             A server that both devices can reach. It helps them to find each other and passes sealed
+                  packets on where there is no direct path. It cannot read them.
+PIN               6 letters and digits on the screen of the shared device, for one use.
+Second step       A code from an authenticator app, asked in addition to the permanent password.
+Known device      Trusted, or let in before over the internet with the permanent password.
+Pass              A short note, signed by the relay: this visitor may knock at this device for 10 minutes.
+Sign-in endpoint  The connection of an app to its relay, with the device key. Sign-ins happen here.
+Session endpoint  The connection made for one visit after the sign-in, with a key of its own.
