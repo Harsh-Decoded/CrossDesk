@@ -57,6 +57,15 @@ impl PermissionSet {
         Self::all().without(Permission::FileTransfer)
     }
 
+    /// What it takes to copy files on one device and paste them on the other. Whoever has these
+    /// rights can also open CrossDesk on this device and press "Send a file".
+    pub const fn copied_files() -> Self {
+        Self::empty()
+            .with(Permission::ControlInput)
+            .with(Permission::Clipboard)
+            .with(Permission::FileTransfer)
+    }
+
     /// Builds a set from wire bits. Unknown bits are dropped so a peer cannot smuggle flags.
     pub const fn from_bits_truncate(bits: u32) -> Self {
         Self(bits & Self::VALID_BITS)
@@ -68,6 +77,10 @@ impl PermissionSet {
 
     pub const fn allows(self, permission: Permission) -> bool {
         self.0 & permission.bit() != 0
+    }
+
+    pub const fn allows_all(self, permissions: Self) -> bool {
+        self.0 & permissions.0 == permissions.0
     }
 
     #[must_use]
@@ -160,6 +173,20 @@ mod tests {
         assert!(granted.allows(Permission::Clipboard));
         assert!(!granted.allows(Permission::ControlInput));
         assert!(!granted.allows(Permission::FileTransfer));
+    }
+
+    #[test]
+    fn copied_files_need_mouse_clipboard_and_files() {
+        let needed = PermissionSet::copied_files();
+        assert!(PermissionSet::all().allows_all(needed));
+        assert!(!PermissionSet::usual().allows_all(needed));
+        for missing in [
+            Permission::ControlInput,
+            Permission::Clipboard,
+            Permission::FileTransfer,
+        ] {
+            assert!(!PermissionSet::all().without(missing).allows_all(needed));
+        }
     }
 
     #[test]

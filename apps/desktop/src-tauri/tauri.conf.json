@@ -50,6 +50,7 @@
     "linux": {
       "deb": {
         "depends": [
+          "fuse3",
           "libpipewire-0.3-0",
           "xdg-desktop-portal"
         ],

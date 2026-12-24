@@ -56,6 +56,8 @@ pub struct TransferUpdate {
     pub session_id: SessionId,
     pub transfer_id: TransferId,
     pub file_name: String,
+    /// Set for files that somebody copied and pastes: how many were copied beside this one.
+    pub pasted_with: Option<usize>,
     pub direction: TransferDirection,
     pub bytes_done: u64,
     pub bytes_total: u64,
@@ -85,6 +87,32 @@ pub trait HostObserver: Send + Sync {
     fn on_host_event(&self, event: HostEvent);
 }
 
+/// Why copied files cannot be pasted on the other device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasteProblem {
+    /// The host does not allow files.
+    NotAllowed,
+    /// The host does not share its clipboard.
+    ClipboardNotAllowed,
+    /// The person at this device switched the clipboard off.
+    ClipboardOff,
+    /// The host is older than 1.5.0.
+    OldVersion,
+    /// The host is a phone.
+    Phone,
+    /// The host is a computer where files cannot be on the clipboard.
+    NotPossible,
+    TooMany,
+    /// The system of the other device has no room for a path.
+    PathTooLong,
+    /// Something in a folder cannot be read.
+    Unreadable,
+    /// Copied before the session, or while it was not allowed.
+    CopiedBefore,
+    /// Only links and the like.
+    NothingToCopy,
+}
+
 #[derive(Debug, Clone)]
 pub enum ViewerEvent {
     /// Attended mode: waiting for the host user. Show this code to the user.
@@ -104,6 +132,7 @@ pub enum ViewerEvent {
         permissions: PermissionSet,
     },
     ClipboardReceived,
+    PasteProblem(PasteProblem),
     /// Why there is no sound although it is on, or `None` when there is some again.
     SoundChanged {
         problem: Option<SoundProblem>,

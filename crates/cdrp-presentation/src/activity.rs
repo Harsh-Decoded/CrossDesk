@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::devices::address_text;
 use crate::time::{LocalClock, Moment, short_duration};
-use crate::transfers::size_text;
+use crate::transfers::{size_text, with_thousands};
 use crate::words::{all_rights, main_rights};
 
 const DAY_SECONDS: u64 = 24 * 60 * 60;
@@ -31,7 +31,7 @@ impl ActivityKind {
         match self {
             Self::Visit => "Visit",
             Self::Failed => "Failed sign-in",
-            Self::File => "File received",
+            Self::File => "File",
             Self::Change => "Settings changed",
             Self::Trusted => "Allowed always",
         }
@@ -207,7 +207,7 @@ impl Entry<'_> {
                 ActivityKind::Visit
             }
             AuditKind::AuthenticationFailed => ActivityKind::Failed,
-            AuditKind::FileReceived => ActivityKind::File,
+            AuditKind::FileReceived | AuditKind::FileSent => ActivityKind::File,
             AuditKind::DeviceTrusted => ActivityKind::Trusted,
             AuditKind::PermissionsChanged
             | AuditKind::DeviceRevoked
@@ -222,7 +222,7 @@ impl Entry<'_> {
                 .unwrap_or_default()
         };
         let note = note(record);
-        let what = kind.label();
+        let what = files_label(record).unwrap_or(kind.label());
         let moment = Moment::new(sources.clock, record.unix_time);
         ActivityRow {
             kind,
@@ -279,7 +279,7 @@ fn note(record: &AuditRecord) -> String {
         },
         AuditKind::DeviceTrusted => "Let in without asking".to_owned(),
         AuditKind::DeviceRevoked => "Asks again".to_owned(),
-        AuditKind::FileReceived => record.bytes.map(size_text).unwrap_or_default(),
+        AuditKind::FileReceived | AuditKind::FileSent => files_note(record),
         AuditKind::SettingsChanged => record.setting.map(setting_name).unwrap_or_default(),
         AuditKind::SessionEnded | AuditKind::Other => String::new(),
     };
@@ -288,6 +288,29 @@ fn note(record: &AuditRecord) -> String {
         record.detail.clone()
     } else {
         note
+    }
+}
+
+fn has_several_files(record: &AuditRecord) -> bool {
+    record.files.is_some_and(|files| files > 1)
+}
+
+fn files_label(record: &AuditRecord) -> Option<&'static str> {
+    match (record.kind, has_several_files(record)) {
+        (AuditKind::FileReceived, false) => Some("File received"),
+        (AuditKind::FileReceived, true) => Some("Files received"),
+        (AuditKind::FileSent, false) => Some("File sent"),
+        (AuditKind::FileSent, true) => Some("Files sent"),
+        _ => None,
+    }
+}
+
+/// "84 KB" or "12 files, 48 MB"
+fn files_note(record: &AuditRecord) -> String {
+    let size = record.bytes.map(size_text).unwrap_or_default();
+    match record.files {
+        Some(files) if files > 1 => format!("{} files, {size}", with_thousands(files)),
+        _ => size,
     }
 }
 
@@ -404,6 +427,7 @@ mod tests {
     use crate::devices::tests::fingerprint;
     use crate::time::tests::{NOW, StoppedClock};
     use cdrp_application::ports::AuditEvent;
+    use cdrp_domain::transfer::TransferDirection::{Download, Upload};
     use cdrp_domain::{CloseReason, Permission, PermissionSet};
 
     const MINUTE: u64 = 60;
@@ -552,15 +576,21 @@ mod tests {
                 .remove(0)
         };
         let name = || "Front desk PC".to_owned();
-        let file = event(AuditEvent::FileReceived {
-            viewer: fingerprint(1),
-            viewer_name: name(),
-            bytes: 84_000,
-        });
-        assert_eq!(
-            (file.what.as_str(), file.note.as_str()),
-            ("File received", "84 KB")
-        );
+        let moved = |direction, files| {
+            let row = event(AuditEvent::FilesMoved {
+                viewer: fingerprint(1),
+                viewer_name: name(),
+                direction,
+                files,
+                bytes: 84_000,
+            });
+            assert_eq!(row.filter, "file");
+            row.summary
+        };
+        assert_eq!(moved(Upload, 1), "File received, 84 KB");
+        assert_eq!(moved(Upload, 34), "Files received, 34 files, 84 KB");
+        assert_eq!(moved(Download, 1), "File sent, 84 KB");
+        assert_eq!(moved(Download, 9_800), "Files sent, 9,800 files, 84 KB");
 
         let setting = event(AuditEvent::SettingsChanged {
             setting: ChangedSetting::Access,

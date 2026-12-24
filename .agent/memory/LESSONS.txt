@@ -163,6 +163,28 @@
 - OpenH264 makes a keyframe by itself when the picture is a completely new one.
 - Do not push while the checks of the last push still start: "Supply chain and secrets" then fails, because gitleaks asks for a commit that its checkout does not have. The run of the new commit is right.
 - Rust (Windows) can fail with "os error 10055" when a test opens its network port (seen once in CI on 2026-12-23). It passed when it was started again.
+- GNOME keeps the plain text of copied files (their full paths) on the clipboard after the file manager is closed. A test of the adapter alone was green while the real app still sent the paths, because the core did not ask the adapter while files were there. Test a rule across the layers where it needs both, and then in the real app.
+- A program that waits for a read from its own FUSE mount cannot be killed: it stays until the connection is aborted in `/sys/fs/fuse/connections/<n>/abort`. CrossDesk never reads its own mount, and tests paste with another program (`cat`).
+- The kernel remembers attributes of a FUSE mount: `stat` on a dead mount still works, only reading the folder says "not connected". `/proc/<pid>` exists for a zombie too, so it does not prove that the owner of a mount still runs.
+- fuser writes the names of files into its debug log. The desktop app holds its log at "info".
+- Giving up an X11 selection needs a round trip to the server, or other programs still find the files for a moment.
+- Windows: one thread owns the OLE clipboard of the program, and it must keep handling messages while it waits. Open the clipboard with an own window. `OleIsCurrentClipboard` of the `windows` crate always says yes, because S_FALSE counts as success: compare the HRESULT.
+- Tests for Windows run with Wine in the container: unset TMPDIR, set LC_ALL=C.UTF-8 (or names with umlauts break), and put the mingw DLLs into WINEPATH.
+- Tokio's paused clock does not wait for `spawn_blocking`: a test with both needs something that moves the time in small steps (`run_faster` in tests/copied_files.rs).
+- Two headless GNOME desktops at once: one network namespace, one system bus and one home for each. `Allow Remote Interaction` in GNOME's share dialog must be ticked, or the visitor only sees.
+- After a visit the old session window stays open. A script that looks for a window by its title can find that one.
+- The desktop icons of Ubuntu (extension DING) put copied files on the clipboard only as `x-special/gnome-copied-files`, without `text/uri-list`. Try a copy from the desktop, too, not only from the file manager.
+- A look at the clipboard that fails is not "nothing is there". Otherwise the text of copied files, their paths, goes to the other side in that moment.
+- Windows: a program that ends writes its copied files on the clipboard once more (`OleFlushClipboard`), and the sequence number rises although nobody copied. The owner window and the format "DataObject" tell it from a new copy.
+- The shell's own data object (`SHCreateItemFromParsingName`, then `BindToHandler` with `BHID_DataObject`) lets a test copy files as the Explorer does, also under Wine.
+- Linux does not read a file whose size is 0: the FUSE `read` never comes. What has to be checked for an empty file belongs into `open`.
+- A list from the other side is checked while it arrives, piece by piece. Checked only at the end, a changed program could fill the memory first.
+- X11: a clipboard manager (Klipper of KDE, or the owner of `CLIPBOARD_MANAGER`) takes over what a program had copied when that program ends. It looks like a new copy. The owner before it, and an empty clipboard up to two seconds earlier, tell it apart.
+- Only desktops built on Mutter keep the clipboards of Wayland and X11 the same all the time. In KDE Plasma and Sway a program for X11 sees it only while it is in front.
+- The side that sends a file has given it when the last byte is on its way, long before the other side has read it: up to 1.25 MB lie in the network parts. A break in that time looks like a second paste.
+- `apt remove` must not wait for a program that runs with the rights of a user: they can stop it, or let it look into a mount that never answers. Start it with `setsid ... &`.
+- Windows: `IsHungAppWindow` says whether a program answers. Ask before `OleGetClipboard` and `GetData`: they wait for it without a limit.
+- A task that follows events through a channel must read what is still in it before it writes the end. On a busy computer the session ended first, and a file that had left was missing in the activity log (found by Rust (Windows) in CI). `Receiver::close` makes later sends fail, so nothing slips through after that.
 - PipeWire: a wish for short blocks (`node.latency`) of one stream changes the rhythm of all apps. Two changes within about 100 ms can silence another app until the next change. A recorder must not have such a wish.
 - PipeWire: call `stream.disconnect()` inside the loop, before `quit()`. Afterwards it calls the stream back on another thread.
 - PipeWire can move a recording to a microphone, for example in a mixer, and does not say so. Look at the links in the registry, not at the properties of the own stream.

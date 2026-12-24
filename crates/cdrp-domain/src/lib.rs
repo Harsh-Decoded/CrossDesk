@@ -6,6 +6,7 @@
 
 pub mod auth;
 pub mod clipboard;
+pub mod copied_files;
 pub mod device;
 pub mod ids;
 pub mod input;

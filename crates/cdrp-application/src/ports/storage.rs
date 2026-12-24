@@ -1,7 +1,7 @@
 //! Persistence ports: trusted devices, downloads, outgoing files, audit trail.
 
 use async_trait::async_trait;
-use cdrp_domain::transfer::SafeFileName;
+use cdrp_domain::transfer::{SafeFileName, TransferDirection};
 use cdrp_domain::{
     AuthMethod, CloseReason, DeviceFingerprint, PermissionSet, SessionId, TrustedDevice,
 };
@@ -105,9 +105,12 @@ pub enum AuditEvent {
         device: DeviceFingerprint,
         name: String,
     },
-    FileReceived {
+    /// Files came from the viewer, or went to it. Never says which files.
+    FilesMoved {
         viewer: DeviceFingerprint,
         viewer_name: String,
+        direction: TransferDirection,
+        files: usize,
         bytes: u64,
     },
     SettingsChanged {
@@ -140,7 +143,9 @@ pub enum AuditKind {
     AuthenticationFailed,
     DeviceTrusted,
     DeviceRevoked,
+    /// One file or several.
     FileReceived,
+    FileSent,
     SettingsChanged,
     /// Written by another version.
     #[serde(other)]
@@ -172,6 +177,9 @@ pub struct AuditRecord {
     pub reason: Option<CloseReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bytes: Option<u64>,
+    /// How many files. Lines from before 1.5.0 do not say it: there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setting: Option<ChangedSetting>,
 }
@@ -191,6 +199,7 @@ impl AuditRecord {
             permissions: None,
             reason: None,
             bytes: None,
+            files: None,
             setting: None,
         }
     }
@@ -260,19 +269,29 @@ impl AuditRecord {
             AuditEvent::DeviceRevoked { device, name } => {
                 about(AuditKind::DeviceRevoked, device, name)
             }
-            AuditEvent::FileReceived {
+            AuditEvent::FilesMoved {
                 viewer,
                 viewer_name,
+                direction,
+                files,
                 bytes,
             } => Self {
                 bytes: Some(bytes),
-                ..about(AuditKind::FileReceived, viewer, viewer_name)
+                files: Some(files),
+                ..about(moved(direction), viewer, viewer_name)
             },
             AuditEvent::SettingsChanged { setting } => Self {
                 setting: Some(setting),
                 ..line(AuditKind::SettingsChanged)
             },
         }
+    }
+}
+
+const fn moved(direction: TransferDirection) -> AuditKind {
+    match direction {
+        TransferDirection::Upload => AuditKind::FileReceived,
+        TransferDirection::Download => AuditKind::FileSent,
     }
 }
 

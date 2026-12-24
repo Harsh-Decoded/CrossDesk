@@ -45,16 +45,18 @@ impl AppState {
             test_pattern: std::env::var(TEST_PATTERN_ENV).is_ok_and(|value| value == "1"),
             codec: codec.clone(),
         });
+        let runtime = tauri::async_runtime::handle().inner().clone();
 
         let app = App::open(AppConfig {
             paths,
             presenter,
             clipboard: platform.clipboard,
+            file_clipboard: cdrp_platform::file_clipboard(runtime.clone()),
             sound_player: cdrp_platform::sound_player(),
             device_name: None,
             sign_in_service: sign_in_service(),
             listener: Arc::new(UiListener::new(handle.clone(), changes)),
-            runtime: tauri::async_runtime::handle().inner().clone(),
+            runtime,
         })
         .map_err(|error| error.to_string())?;
 

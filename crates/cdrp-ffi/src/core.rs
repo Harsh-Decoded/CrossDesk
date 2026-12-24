@@ -71,6 +71,7 @@ impl CrossDeskCore {
             presenter: appearance.presenter(),
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
+            file_clipboard: None,
             sound_player: sound_output
                 .map(|output| Arc::new(PhonePlayer::new(output)) as Arc<dyn SoundPlayer>),
             device_name: Some(device_name),

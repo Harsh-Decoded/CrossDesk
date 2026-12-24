@@ -8,11 +8,12 @@ use crate::names::readable;
 /// Largest file a peer may offer (16 GiB).
 pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_NAME_BYTES: usize = 200;
-const WINDOWS_RESERVED: [&str; 22] = [
+pub(crate) const WINDOWS_RESERVED: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
-const FORBIDDEN_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+/// What Windows allows in no name.
+pub(crate) const FORBIDDEN_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum FileNameError {

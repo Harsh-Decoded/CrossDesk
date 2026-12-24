@@ -18,6 +18,8 @@ use cdrp_security::{
 use rustls::pki_types::CertificateDer;
 use tokio::io::{AsyncReadExt, AsyncWrite};
 
+use crate::UNREAD_LIMIT;
+
 /// Whoever opens a stream sends its first byte at once.
 const TAG_TIME: Duration = Duration::from_secs(10);
 
@@ -83,6 +85,14 @@ fn named_reason(code: quinn::VarInt) -> Option<CloseReason> {
     match pb::CloseReason::try_from(code).ok()? {
         pb::CloseReason::Unspecified => None,
         reason => Some(close_reason_from_wire(reason)),
+    }
+}
+
+/// Files wait for the picture, the keys and the clipboard, which all have the usual priority 0.
+fn set_priority(send: &quinn::SendStream, kind: StreamKind) {
+    if matches!(kind, StreamKind::File | StreamKind::CopiedFile) {
+        // Fails only for a stream that is over.
+        let _ = send.set_priority(-1);
     }
 }
 
@@ -153,6 +163,7 @@ impl PeerConnection for QuicConnection {
         kind: StreamKind,
     ) -> Result<(ByteSender, ByteReceiver), TransportError> {
         let (mut send, recv) = self.inner.open_bi().await.map_err(map_connection_error)?;
+        set_priority(&send, kind);
         write_tag(&mut send, kind).await?;
         Ok((Box::new(send), Box::new(recv)))
     }
@@ -166,11 +177,16 @@ impl PeerConnection for QuicConnection {
         Ok(Box::new(send))
     }
 
+    fn unread_limit(&self) -> u64 {
+        UNREAD_LIMIT.into()
+    }
+
     async fn accept_stream(&self) -> Result<IncomingStream, TransportError> {
         tokio::select! {
             bi = self.inner.accept_bi() => {
                 let (send, mut recv) = bi.map_err(map_connection_error)?;
                 let kind = read_tag(&mut recv).await?;
+                set_priority(&send, kind);
                 Ok(IncomingStream::Bidirectional { kind, send: Box::new(send), recv: Box::new(recv) })
             }
             uni = self.inner.accept_uni() => {

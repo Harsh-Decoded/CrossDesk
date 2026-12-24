@@ -113,6 +113,9 @@ impl PeerConnection for PipeEnd {
         })?;
         Ok(Box::new(send))
     }
+    fn unread_limit(&self) -> u64 {
+        PIPE_BYTES as u64
+    }
     async fn accept_stream(&self) -> Result<IncomingStream, TransportError> {
         let mut streams = self.from_peer.lock().await;
         tokio::select! {

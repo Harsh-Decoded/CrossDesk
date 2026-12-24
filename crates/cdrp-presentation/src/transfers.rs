@@ -2,10 +2,13 @@
 
 use std::path::Path;
 
-use cdrp_application::ports::{TransferState, TransferUpdate};
-use cdrp_domain::Platform;
+use cdrp_application::ports::{PasteProblem, TransferState, TransferUpdate};
+use cdrp_domain::copied_files::MAX_COPIED_ENTRIES;
 use cdrp_domain::transfer::TransferDirection;
+use cdrp_domain::{Platform, SessionId};
 use serde::Serialize;
+
+use crate::brand::Brand;
 
 /// Which end of the session this device is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +35,7 @@ pub enum FileAction {
 pub struct FileRow {
     pub id: String,
     pub session_id: String,
+    /// "floor-plan.pdf", or "Plans and 2 more" for a paste.
     pub name: String,
     /// "Coming in, 31 of 48 MB"
     pub note: String,
@@ -45,6 +49,9 @@ pub struct FileRow {
     /// Where a received file was saved.
     pub path: Option<String>,
     pub problem: bool,
+    /// Nobody needs the line any more, so it goes away by itself. Only the person who pasted knows
+    /// where the files are.
+    pub over: bool,
 }
 
 impl FileRow {
@@ -55,6 +62,7 @@ impl FileRow {
             (Side::Host, TransferDirection::Upload) | (Side::Viewer, TransferDirection::Download)
         );
         let done = update.state == TransferState::Completed;
+        let is_paste = update.pasted_with.is_some();
         let path = update.detail.clone().filter(|_| done && comes_in);
         let action = match update.state {
             TransferState::InProgress => FileAction::Cancel,
@@ -76,13 +84,19 @@ impl FileRow {
             }
             (TransferState::Completed, false) => format!("{}, sent", size()),
             (TransferState::Stopped, _) => "Stopped".to_owned(),
+            (TransferState::Failed, _) if is_paste => {
+                "Not everything arrived. Copy and paste it again.".to_owned()
+            }
             (TransferState::Failed, true) => "It could not be received".to_owned(),
             (TransferState::Failed, false) => "It could not be sent".to_owned(),
         };
         Self {
             id: update.transfer_id.to_string(),
             session_id: update.session_id.to_string(),
-            name: update.file_name.clone(),
+            name: match update.pasted_with {
+                None | Some(0) => update.file_name.clone(),
+                Some(more) => format!("{} and {} more", update.file_name, with_thousands(more)),
+            },
             note,
             busy: update.state == TransferState::InProgress,
             percent: if done {
@@ -91,15 +105,98 @@ impl FileRow {
                 percent(update.bytes_done, update.bytes_total)
             },
             action,
-            action_label: match action {
-                FileAction::Cancel => "Cancel",
-                FileAction::Show => "Show",
-                FileAction::Close => "Close",
-            }
-            .to_owned(),
+            action_label: label_of(action),
             path,
             problem: update.state == TransferState::Failed,
+            over: done && is_paste,
         }
+    }
+
+    /// There is one line for this in a session, however often somebody tries.
+    pub fn paste_problem_id(session: SessionId) -> String {
+        format!("paste-problem-{session}")
+    }
+
+    /// Why files were not pasted on `device`, or cannot be pasted here.
+    pub(crate) fn paste_problem(
+        problem: PasteProblem,
+        session: SessionId,
+        device: &str,
+        brand: &Brand,
+    ) -> Self {
+        let why = || why_not_pasted(problem, device, brand);
+        let (name, note) = match problem {
+            PasteProblem::TooMany => ("Too many files at once", why()),
+            PasteProblem::PathTooLong => ("Folder names are too long", why()),
+            PasteProblem::Unreadable => ("Not everything can be read", why()),
+            _ => ("Files were not pasted", why()),
+        };
+        Self {
+            id: Self::paste_problem_id(session),
+            session_id: session.to_string(),
+            name: name.to_owned(),
+            note,
+            busy: false,
+            percent: 0,
+            action: FileAction::Close,
+            action_label: label_of(FileAction::Close),
+            path: None,
+            problem: true,
+            over: false,
+        }
+    }
+}
+
+fn label_of(action: FileAction) -> String {
+    match action {
+        FileAction::Cancel => "Cancel",
+        FileAction::Show => "Show",
+        FileAction::Close => "Close",
+    }
+    .to_owned()
+}
+
+fn why_not_pasted(problem: PasteProblem, device: &str, brand: &Brand) -> String {
+    match problem {
+        PasteProblem::NotAllowed => {
+            format!("{device} does not allow files. Someone there can change that.")
+        }
+        PasteProblem::ClipboardNotAllowed => {
+            format!("{device} does not share its clipboard. Someone there can change that.")
+        }
+        PasteProblem::ClipboardOff => {
+            "“Clipboard” is off in this window. Switch it on and copy them again.".to_owned()
+        }
+        PasteProblem::OldVersion => format!(
+            "{device} has an older {}. Use “Send a file”, or update it there.",
+            brand.name
+        ),
+        PasteProblem::Phone => "A phone cannot take pasted files. Use “Send a file”.".to_owned(),
+        PasteProblem::NotPossible => {
+            format!("{device} cannot take pasted files. Use “Send a file”.")
+        }
+        PasteProblem::CopiedBefore => {
+            "Copy them again: only files copied during the visit are shared.".to_owned()
+        }
+        PasteProblem::NothingToCopy => "Links cannot be copied. Copy the files.".to_owned(),
+        PasteProblem::TooMany => {
+            let most = with_thousands(MAX_COPIED_ENTRIES);
+            format!("Copy at most {most}, or put them into one ZIP file.")
+        }
+        PasteProblem::PathTooLong => {
+            "Windows has no room for them. Put the files into one ZIP file.".to_owned()
+        }
+        PasteProblem::Unreadable => {
+            "Something in the folder cannot be opened. Copy only what can.".to_owned()
+        }
+    }
+}
+
+/// "10,000"
+pub(crate) fn with_thousands(number: usize) -> String {
+    match (number / 1000, number % 1000) {
+        (0, rest) => rest.to_string(),
+        (thousands, rest) => format!("{},{rest:03}", with_thousands(thousands)),
     }
 }
 
@@ -166,6 +263,7 @@ mod tests {
             session_id: SessionId::new(),
             transfer_id: TransferId::new(),
             file_name: "floor-plan.pdf".to_owned(),
+            pasted_with: None,
             direction,
             bytes_done: 31_000_000,
             bytes_total: 48_000_000,
@@ -230,6 +328,72 @@ mod tests {
         let failed = ended(TransferState::Failed);
         assert_eq!(failed.note, "It could not be received");
         assert!(failed.problem && failed.path.is_none());
+    }
+
+    fn pasted(more: usize, state: TransferState) -> FileRow {
+        let paste = TransferUpdate {
+            file_name: "Plans".to_owned(),
+            pasted_with: Some(more),
+            ..update(TransferDirection::Upload, state)
+        };
+        shown(&paste, Side::Viewer)
+    }
+
+    #[test]
+    fn a_paste_has_one_line_for_all_files() {
+        let row = pasted(2, TransferState::InProgress);
+        assert_eq!(row.name, "Plans and 2 more");
+        assert_eq!(row.note, "Sending, 31 of 48 MB");
+        assert_eq!(row.action, FileAction::Cancel);
+        assert_eq!(pasted(0, TransferState::InProgress).name, "Plans");
+        let many = pasted(1_250, TransferState::InProgress);
+        assert_eq!(many.name, "Plans and 1,250 more");
+    }
+
+    #[test]
+    fn the_line_of_a_paste_goes_away_when_everything_is_there() {
+        assert!(pasted(2, TransferState::Completed).over);
+        for state in [TransferState::InProgress, TransferState::Stopped] {
+            assert!(!pasted(2, state).over);
+        }
+        let failed = pasted(2, TransferState::Failed);
+        assert!(failed.problem && !failed.over);
+        assert_eq!(
+            failed.note,
+            "Not everything arrived. Copy and paste it again."
+        );
+        let one_file = update(TransferDirection::Upload, TransferState::Completed);
+        assert!(!shown(&one_file, Side::Viewer).over);
+    }
+
+    #[test]
+    fn a_line_says_why_files_were_not_pasted() {
+        let brand = Brand::default();
+        let session = SessionId::new();
+        let told = |problem| FileRow::paste_problem(problem, session, "Front desk PC", &brand);
+        let not_allowed = told(PasteProblem::NotAllowed);
+        assert_eq!(not_allowed.name, "Files were not pasted");
+        assert_eq!(
+            not_allowed.note,
+            "Front desk PC does not allow files. Someone there can change that."
+        );
+        assert_eq!(
+            told(PasteProblem::OldVersion).note,
+            "Front desk PC has an older CrossDesk. Use “Send a file”, or update it there."
+        );
+        let too_many = told(PasteProblem::TooMany);
+        assert_eq!(too_many.name, "Too many files at once");
+        assert_eq!(
+            too_many.note,
+            "Copy at most 10,000, or put them into one ZIP file."
+        );
+        assert!(too_many.problem);
+        assert_eq!(
+            told(PasteProblem::PathTooLong).name,
+            "Folder names are too long"
+        );
+        // Trying again does not make a second line.
+        assert_eq!(too_many.id, not_allowed.id);
     }
 
     #[test]

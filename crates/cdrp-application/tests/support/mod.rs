@@ -2,6 +2,7 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod clipboard;
 pub mod pipes;
 
 use std::net::SocketAddr;
@@ -10,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use self::clipboard::MemoryClipboard;
 use async_trait::async_trait;
 use cdrp_application::CancellationToken;
 use cdrp_application::host::{HostDependencies, HostPolicy, HostService, HostSound};
@@ -185,30 +187,6 @@ pub struct RecordingInjector {
 impl InputInjector for RecordingInjector {
     fn inject(&self, event: &InputEvent, _monitor: &MonitorInfo) -> Result<(), SystemError> {
         self.events.lock().unwrap().push(event.clone());
-        Ok(())
-    }
-}
-
-#[derive(Default)]
-pub struct MemoryClipboard {
-    pub text: Mutex<Option<String>>,
-    pub reads: AtomicU64,
-}
-
-impl MemoryClipboard {
-    /// Simulates the local user copying text.
-    pub fn write_text_for_test(&self, text: &str) {
-        *self.text.lock().unwrap() = Some(text.to_owned());
-    }
-}
-
-impl ClipboardPort for MemoryClipboard {
-    fn read_text(&self) -> Result<Option<String>, SystemError> {
-        self.reads.fetch_add(1, Ordering::SeqCst);
-        Ok(self.text.lock().unwrap().clone())
-    }
-    fn write_text(&self, text: &str) -> Result<(), SystemError> {
-        *self.text.lock().unwrap() = Some(text.to_owned());
         Ok(())
     }
 }
@@ -430,6 +408,24 @@ pub struct Host {
     pub serving: JoinHandle<()>,
 }
 
+/// What a device has. The usual one can do everything, older versions and phones cannot.
+pub struct Equipment {
+    pub clipboard: Arc<MemoryClipboard>,
+    pub copied_files: Option<CopiedFilesPorts>,
+    pub has_sound: bool,
+}
+
+impl Default for Equipment {
+    fn default() -> Self {
+        let clipboard = Arc::new(MemoryClipboard::default());
+        Self {
+            copied_files: Some(clipboard.ports()),
+            clipboard,
+            has_sound: true,
+        }
+    }
+}
+
 pub fn start_host(policy_change: impl FnOnce(&mut HostPolicy), consent: ConsentDecision) -> Host {
     start_host_with_video(FakeVideo::default(), policy_change, consent)
 }
@@ -439,21 +435,34 @@ pub fn start_host_with_video(
     policy_change: impl FnOnce(&mut HostPolicy),
     consent: ConsentDecision,
 ) -> Host {
-    start(video, true, policy_change, consent)
+    start_host_with(video, Equipment::default(), policy_change, consent)
 }
 
 /// It cannot record its sound, like a version from before 1.5.0.
 pub fn start_host_without_sound() -> Host {
-    let video = FakeVideo::default();
-    start(video, false, |_| {}, ConsentDecision::Deny)
+    let equipment = Equipment {
+        has_sound: false,
+        ..Equipment::default()
+    };
+    start_host_with(
+        FakeVideo::default(),
+        equipment,
+        |_| {},
+        ConsentDecision::Deny,
+    )
 }
 
-fn start(
+pub fn start_host_with(
     video: FakeVideo,
-    has_sound: bool,
+    equipment: Equipment,
     policy_change: impl FnOnce(&mut HostPolicy),
     consent: ConsentDecision,
 ) -> Host {
+    let Equipment {
+        clipboard,
+        copied_files,
+        has_sound,
+    } = equipment;
     let identity = DeviceIdentity::generate().unwrap();
     let listener =
         Arc::new(QuicListener::bind_to(&identity, "127.0.0.1:0".parse().unwrap()).unwrap());
@@ -464,7 +473,6 @@ fn start(
     policy_change(&mut policy);
 
     let input = Arc::new(RecordingInjector::default());
-    let clipboard = Arc::new(MemoryClipboard::default());
     let music = Arc::new(Music::default());
     let sound = HostSound {
         recorder: music.clone(),
@@ -482,6 +490,7 @@ fn start(
             video: Arc::new(video),
             input: input.clone(),
             clipboard: Some(clipboard.clone()),
+            copied_files,
             consent: consent.clone(),
             trust: trust.clone(),
             downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
@@ -530,23 +539,41 @@ pub fn new_viewer() -> Viewer {
 /// Without sound it behaves like a version from before 1.5.0.
 pub fn viewer_with_sound(has_sound: bool) -> Viewer {
     let identity = DeviceIdentity::generate().unwrap();
-    let clipboard = Arc::new(MemoryClipboard::default());
+    let dialer = Arc::new(QuicDialer::new(&identity).unwrap());
+    let equipment = Equipment {
+        has_sound,
+        ..Equipment::default()
+    };
+    new_viewer_with(dialer, identity.fingerprint(), equipment)
+}
+
+pub fn new_viewer_with(
+    dialer: Arc<dyn Dialer>,
+    fingerprint: DeviceFingerprint,
+    equipment: Equipment,
+) -> Viewer {
+    let Equipment {
+        clipboard,
+        copied_files,
+        has_sound,
+    } = equipment;
     let loudspeaker = Arc::new(Loudspeaker::default());
     let sound = ViewerSound {
         player: loudspeaker.clone(),
-        partners: SoundPartners::new(identity.fingerprint()),
+        partners: SoundPartners::new(fingerprint),
     };
     let downloads = tempfile::tempdir().unwrap();
     let service = ViewerService::new(ViewerDependencies {
-        dialer: Arc::new(QuicDialer::new(&identity).unwrap()),
+        dialer,
         device_name: DeviceName::new("Test Viewer").unwrap(),
         clipboard: Some(clipboard.clone()),
+        copied_files,
         sound: has_sound.then_some(sound),
         downloads: Arc::new(FolderDownloadStore::new(downloads.path().to_path_buf())),
     });
     Viewer {
         service,
-        fingerprint: identity.fingerprint(),
+        fingerprint,
         clipboard,
         loudspeaker,
         identity_dir: downloads.path().to_path_buf(),
