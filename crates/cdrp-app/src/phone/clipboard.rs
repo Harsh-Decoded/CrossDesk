@@ -21,8 +21,9 @@ use crate::files::Files;
 /// The same files often come again at once, for example after "Cancel". Until then the line stays,
 /// so that it does not flicker.
 const COME_AGAIN: Duration = Duration::from_millis(400);
-/// The computer refuses files at once when somebody stops them there or takes a right away. That it
-/// was this, and not its lock screen, is told by a message that can come a moment later.
+/// The computer refuses files at once when somebody stops them there or takes a right away. Which
+/// of the two it was, and that it was not its lock screen, is told by messages that can come a
+/// moment later.
 const NEWS_OF_THE_REASON: Duration = Duration::from_millis(300);
 
 pub(crate) struct PhoneClipboard {
@@ -167,8 +168,7 @@ impl PhoneClipboard {
                 stop,
             } = job;
             let result = save(files.as_ref(), &this.downloads, &mut saved, &stop).await;
-            let is_refused = result == Err(SaveError::Stopped) && !files.is_over();
-            if is_refused && !stop.is_cancelled() {
+            if result == Err(SaveError::Stopped) && !stop.is_cancelled() {
                 tokio::time::sleep(NEWS_OF_THE_REASON).await;
             }
             this.on_board(|board| board.saving_ended(&line, files.as_ref(), saved, result));
@@ -274,5 +274,9 @@ impl PhoneClipboard {
         };
         self.choose(ChosenFiles::new(vec![photo]).unwrap());
         self.on_board(|board| board.chosen_now())
+    }
+
+    pub fn tap_save(&self) {
+        self.save(None);
     }
 }
