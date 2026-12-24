@@ -16,7 +16,8 @@ PermissionSet     What a session may do: view, hear, control, clipboard, files. 
 Port, adapter     A port is a trait in cdrp-application; an adapter implements it for one system.
 Portal            The XDG desktop portal: how Wayland apps ask for screen and input access.
 Secure desktop    The Windows lock screen and UAC prompts, reached through the SYSTEM agent.
-SYSTEM agent      Helper of crossdesk-service that works on the secure desktop (ADR-011).
+SYSTEM agent      Helper of crossdesk-service that shows the secure desktop (ADR-011) and does
+                  all remote input on Windows (ADR-016).
 Sign-in host      The host that runs on Windows while nobody is signed in (ADR-013).
 App, Overview     cdrp-app: one App per program. It gives the screens one Overview with everything
                   they show.

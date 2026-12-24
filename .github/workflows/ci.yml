@@ -50,6 +50,8 @@ jobs:
       - run: ./scripts/ci-step.sh cargo clippy --workspace --all-targets -- -D warnings
       - run: ./scripts/ci-step.sh cargo clippy -p crossdesk-desktop --all-targets -- -D warnings
       - run: ./scripts/ci-step.sh cargo test --workspace
+      - name: Windows of administrator programs
+        run: ./scripts/ci-step.sh cargo test -p crossdesk-service --test admin_windows -- --ignored --test-threads=1
 
   desktop-ui:
     name: Desktop UI

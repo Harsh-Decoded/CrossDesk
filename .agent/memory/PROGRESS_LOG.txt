@@ -27,6 +27,22 @@ NOTES: One line of the brief may not hold: "Android 17 can ask about the sound o
   always asks for.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-022
+DONE: While Task Manager or another administrator program is in front on a Windows host, a visitor
+  can control it. The cause was a rule of Windows: it drops the input of a normal program there
+  without an error. All remote input now goes through the SYSTEM agent of the service (ADR-016,
+  Q-016). Found on the way and fixed: the agent put the pointer beside the target on scaled screens,
+  so clicks on the lock screen and on UAC prompts missed as well. A new CI step on Windows (Q-020)
+  tests it with the real service and the real Task Manager; the old code fails that test.
+IN PROGRESS: nothing half done.
+NEXT STEP: After the merge of PR 36, a look on a real PC (the point about Task Manager in
+  docs/TESTING_STRATEGY.md).
+BLOCKERS / WAITING ON: a real Windows computer
+DECISIONS MADE: ADR-016
+NOTES: Measured on Windows Server 2025, not on Windows 10 or 11. The lock screen and UAC prompts on a
+  scaled screen have the same cause, but only the pointer was measured there.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-021
 DONE: Files that are copied on one computer can be pasted on the other, Windows and Linux in every
   combination, after the owner's yes (Q-015). Two rounds of review with independent readers found 38

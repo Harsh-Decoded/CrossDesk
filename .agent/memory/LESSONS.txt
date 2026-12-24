@@ -204,6 +204,12 @@
 - WASAPI loopback records what all users of a Windows PC play, also after "Switch user". Ask Windows whether the own session is the active one.
 - A rule about rights in a page protects only that page. The phones save what the core offers them, so the core must check.
 - Test the network with a relay that carries only so many kilobits per second and one that stops for seconds. On the local computer everything is fast enough.
+- Windows drops the input of a normal program while a window of an administrator program is in front, and `SendInput` still reports success. There is nothing in the log to find: ask first which window was in front, and test with the real Task Manager.
+- A Windows program that works with screen positions must ask for real pixels first (per-monitor DPI awareness), also a service without a window. Without it everything looks right at 100 % and is wrong at 125 % and 150 %.
+- Windows code can be tried on GitHub's Windows computer: it is an administrator with a real desktop, and can run a service, Task Manager, a program with normal rights and a scaled screen (`crates/crossdesk-service/tests/admin_windows`). Wine crashes in the container. A terminal of GitHub covers most of that desktop, and Task Manager does not stay on top of it: ask `WindowFromPoint` before you click, and stay away from its search box.
+- A window of the class STATIC lets clicks through to what is behind it. Use EDIT in a test.
+- When a request to another program fails, "not sent" and "no reply" are different: only the first may be done another way, or a click happens twice. A named pipe has no time limit of its own.
+- A test must fail without each fix it is for. A click close to the corner of the screen landed in the right window also at the wrong scale.
 - iOS: several calls of `AVAudioEngine` and its player node end the app with an Objective-C exception that Swift cannot catch. `AudioQueue` returns error codes for the same work.
 - UniFFI: let every function of a trait that the app implements return a `Result`, with an error made from `UnexpectedUniFFICallbackError`. Otherwise an exception in Kotlin or Swift is a panic in the core.
 - Android: the permission `RECORD_AUDIO` can go away without a word ("Only this time", or in Android's settings). Look at it each time the app comes to the front.
@@ -211,5 +217,5 @@
 - Android does not always send ACTION_AUDIO_BECOMING_NOISY: not while no app plays or holds the audio focus, not when the person changes from one pair of Bluetooth headphones to another, and on Android 10 not while an app records what the phone plays. An AudioDeviceCallback tells it always, but it comes a second later, and between two pairs there is a short gap without any.
 - iOS: a route change with the reason oldDeviceUnavailable can be a microphone. The previous route in the notification says where the sound was. If the person picks another output by hand, the reason is another one.
 - iOS lets an app play into a call, and does not always say that an interruption is over. Ask CXCallObserver, and look again when the app comes to the front.
-- Start a session silent and switch the sound on when the page is there. A phone can go to the back while it still connects, and nobody would tell the new session.
+- Start a session silent and switch the sound on when it is handed to the app. A phone can go to the back while it still connects, and nobody would tell the new session.
 - A test for two sides that do something at the same moment needs a barrier. Repeating it often finds the fault only sometimes.
