@@ -1,8 +1,9 @@
-//! App side: send work to the agent while the secure desktop is showing.
+//! App side: send work to the agent.
 
 use std::fs::{File, OpenOptions};
 use std::os::windows::io::AsRawHandle;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use cdrp_application::ports::{InputInjector, MediaError, RawFrame, ScreenCapture, SystemError};
@@ -13,37 +14,39 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 
 use super::desktop::secure_desktop_active;
 use super::{pipe_name, token};
-use crate::agent_protocol::{
-    AgentReply, AgentRequest, ScreenRect, SignInFiles, read_message, write_message,
-};
+use crate::agent_connection::{AgentConnection, AgentError};
+use crate::agent_protocol::{AgentReply, AgentRequest, ScreenRect, SignInFiles};
+use crate::windows::input::WindowsInput;
 
-/// Connection to this session's agent, opened on first use and reopened after errors.
-#[derive(Debug, Default)]
-pub(crate) struct AgentClient {
-    pipe: Mutex<Option<File>>,
-}
+/// The agent needs far less, also for a picture of a large screen.
+const AGENT_WAIT: Duration = Duration::from_secs(5);
+/// The app says "not changed" after that, which must be true. So a slow disk gets more time.
+const SIGN_IN_ACCESS_WAIT: Duration = Duration::from_secs(30);
+const AGENT_IDLE: Duration = Duration::from_secs(10);
 
-impl AgentClient {
-    fn request(&self, request: &AgentRequest) -> Result<AgentReply, String> {
-        let mut guard = self
-            .pipe
-            .lock()
-            .map_err(|_| "agent lock poisoned".to_owned())?;
-        if guard.is_none() {
-            *guard = Some(connect()?);
+/// Connection to this session's agent, opened on first use. The agent serves one connection
+/// at a time, so everything in this process shares this one.
+static AGENT: Mutex<Option<AgentConnection>> = Mutex::new(None);
+
+fn ask_agent(request: &AgentRequest, wait: Duration) -> Result<AgentReply, AgentError> {
+    let mut shared = AGENT
+        .lock()
+        .map_err(|error| AgentError::NotReached(error.to_string()))?;
+    if let Some(agent) = shared.take() {
+        match agent.ask(request, wait) {
+            // Closed because nobody used it, or the service has started its agent again.
+            Err(AgentError::NotReached(_)) => {}
+            Err(error) => return Err(error),
+            Ok(reply) => {
+                *shared = Some(agent);
+                return Ok(reply);
+            }
         }
-        let Some(pipe) = guard.as_mut() else {
-            return Err("agent not connected".to_owned());
-        };
-        let reply = write_message(pipe, &request.encode())
-            .and_then(|()| read_message(pipe))
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| AgentReply::decode(&bytes).map_err(|error| error.to_string()));
-        if reply.is_err() {
-            *guard = None;
-        }
-        reply
     }
+    let agent = AgentConnection::new(connect().map_err(AgentError::NotReached)?, AGENT_IDLE)?;
+    let reply = agent.ask(request, wait)?;
+    *shared = Some(agent);
+    Ok(reply)
 }
 
 fn connect() -> Result<File, String> {
@@ -67,7 +70,9 @@ fn connect() -> Result<File, String> {
 /// Asks the service to switch connecting before sign-in on (with the files the sign-in
 /// screen host needs) or off. Fails when the CrossDesk service is not running.
 pub fn save_sign_in_access(files: Option<SignInFiles>) -> Result<(), String> {
-    match AgentClient::default().request(&AgentRequest::SignInAccess(files))? {
+    let reply = ask_agent(&AgentRequest::SignInAccess(files), SIGN_IN_ACCESS_WAIT)
+        .map_err(|error| error.to_string())?;
+    match reply {
         AgentReply::Done => Ok(()),
         AgentReply::Failed(reason) => Err(reason),
         AgentReply::Frame { .. } => Err("unexpected agent reply".to_owned()),
@@ -77,7 +82,6 @@ pub fn save_sign_in_access(files: Option<SignInFiles>) -> Result<(), String> {
 /// Screen capture that switches to the agent while the secure desktop is showing.
 pub(crate) struct SecureAwareCapture {
     inner: Box<dyn ScreenCapture>,
-    agent: Arc<AgentClient>,
     monitor: Option<MonitorInfo>,
     last_agent_frame: Option<Instant>,
     /// The last agent error, so a broken agent is logged once and not for every frame.
@@ -91,10 +95,9 @@ impl std::fmt::Debug for SecureAwareCapture {
 }
 
 impl SecureAwareCapture {
-    pub fn new(inner: Box<dyn ScreenCapture>, agent: Arc<AgentClient>) -> Self {
+    pub fn new(inner: Box<dyn ScreenCapture>) -> Self {
         Self {
             inner,
-            agent,
             monitor: None,
             last_agent_frame: None,
             agent_error: None,
@@ -110,22 +113,25 @@ impl SecureAwareCapture {
             std::thread::sleep(wait);
         }
         self.last_agent_frame = Some(Instant::now());
-        match self
-            .agent
-            .request(&AgentRequest::Capture(ScreenRect::from(monitor)))
-        {
-            Ok(AgentReply::Failed(error)) | Err(error) => {
-                if self.agent_error.as_ref() != Some(&error) {
-                    tracing::warn!(%error, "cannot show the sign-in or lock screen");
-                    self.agent_error = Some(error);
-                }
-                None
-            }
+        match ask_agent(
+            &AgentRequest::Capture(ScreenRect::from(monitor)),
+            AGENT_WAIT,
+        ) {
+            Ok(AgentReply::Failed(error)) => self.no_picture(error),
+            Err(error) => self.no_picture(error.to_string()),
             Ok(reply) => {
                 self.agent_error = None;
                 reply.into_frame()
             }
         }
+    }
+
+    fn no_picture(&mut self, error: String) -> Option<RawFrame> {
+        if self.agent_error.as_ref() != Some(&error) {
+            tracing::warn!(%error, "cannot show the sign-in or lock screen");
+            self.agent_error = Some(error);
+        }
+        None
     }
 }
 
@@ -164,33 +170,48 @@ impl ScreenCapture for SecureAwareCapture {
     }
 }
 
-/// Input that goes through the agent while the secure desktop is showing.
-pub(crate) struct SecureAwareInput {
-    inner: Arc<dyn InputInjector>,
-    agent: Arc<AgentClient>,
+/// Input that goes through the agent, which may reach every window.
+///
+/// Windows drops the input of a normal program without an error while a window of a program that
+/// runs as administrator is in front, such as Task Manager. See ADR-016. Without the agent, the
+/// windows of normal programs can still be reached.
+#[derive(Debug, Default)]
+pub(crate) struct AgentInput {
+    agent_is_missing: AtomicBool,
 }
 
-impl SecureAwareInput {
-    pub fn new(inner: Arc<dyn InputInjector>, agent: Arc<AgentClient>) -> Self {
-        Self { inner, agent }
-    }
-}
-
-impl InputInjector for SecureAwareInput {
+impl InputInjector for AgentInput {
     fn inject(&self, event: &InputEvent, monitor: &MonitorInfo) -> Result<(), SystemError> {
-        if !secure_desktop_active() {
-            return self.inner.inject(event, monitor);
-        }
         let request = AgentRequest::Input {
             screen: ScreenRect::from(monitor),
             event: event.clone(),
         };
-        match self.agent.request(&request) {
-            Ok(AgentReply::Done) => Ok(()),
-            Ok(AgentReply::Failed(reason)) | Err(reason) => Err(SystemError::Other(reason)),
+        match ask_agent(&request, AGENT_WAIT) {
+            Ok(AgentReply::Done) => {
+                self.agent_is_missing.store(false, Ordering::Relaxed);
+                Ok(())
+            }
+            Ok(AgentReply::Failed(reason)) => Err(SystemError::Other(reason)),
             Ok(AgentReply::Frame { .. }) => {
                 Err(SystemError::Other("unexpected agent reply".to_owned()))
             }
+            Err(AgentError::NotReached(error)) => {
+                if !self.agent_is_missing.swap(true, Ordering::Relaxed) {
+                    tracing::warn!(%error, "input cannot reach windows of administrator programs");
+                }
+                WindowsInput.inject(event, monitor)
+            }
+            // A key that stays down is worse than letting go of it twice.
+            Err(AgentError::NoReply(_)) if lets_go(event) => WindowsInput.inject(event, monitor),
+            // Not done again: a click or a key twice is worse than one that is lost.
+            Err(error) => Err(SystemError::Other(error.to_string())),
         }
     }
+}
+
+fn lets_go(event: &InputEvent) -> bool {
+    matches!(
+        event,
+        InputEvent::Key { pressed: false, .. } | InputEvent::MouseButton { pressed: false, .. }
+    )
 }

@@ -1,8 +1,9 @@
-//! Messages between the CrossDesk app and the secure-desktop agent.
+//! Messages between the CrossDesk app and the SYSTEM agent.
 //!
 //! The agent runs as SYSTEM in the user's session so it can see and control the sign-in
-//! screen and UAC prompts, which a normal app cannot reach. The app asks it for one screen
-//! picture or one input event at a time over a local named pipe.
+//! screen and UAC prompts, and control the windows of programs that run as administrator. A
+//! normal app cannot reach them. The app asks it for one screen picture or one input event at a
+//! time over a local named pipe.
 //!
 //! Each message is a `u32` little-endian length followed by that many bytes.
 

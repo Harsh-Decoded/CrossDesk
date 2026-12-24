@@ -162,6 +162,7 @@
 - A slow network makes the picture late, not only rare: the QUIC stream holds 1.25 MB. The delay is that amount divided by the speed.
 - OpenH264 makes a keyframe by itself when the picture is a completely new one.
 - Do not push while the checks of the last push still start: "Supply chain and secrets" then fails, because gitleaks asks for a commit that its checkout does not have. The run of the new commit is right.
+- A test that sleeps "long enough" fails on a slow day: GitHub's Windows computer once needed four times as long as usual (app_flow, 2026-12-24). Wait for the state with `eventually`, and sleep only to see that nothing changes afterwards.
 - Rust (Windows) can fail with "os error 10055" when a test opens its network port (seen once in CI on 2026-12-23). It passed when it was started again.
 - GNOME keeps the plain text of copied files (their full paths) on the clipboard after the file manager is closed. A test of the adapter alone was green while the real app still sent the paths, because the core did not ask the adapter while files were there. Test a rule across the layers where it needs both, and then in the real app.
 - A program that waits for a read from its own FUSE mount cannot be killed: it stays until the connection is aborted in `/sys/fs/fuse/connections/<n>/abort`. CrossDesk never reads its own mount, and tests paste with another program (`cat`).
@@ -203,3 +204,9 @@
 - WASAPI loopback records what all users of a Windows PC play, also after "Switch user". Ask Windows whether the own session is the active one.
 - A rule about rights in a page protects only that page. The phones save what the core offers them, so the core must check.
 - Test the network with a relay that carries only so many kilobits per second and one that stops for seconds. On the local computer everything is fast enough.
+- Windows drops the input of a normal program while a window of an administrator program is in front, and `SendInput` still reports success. There is nothing in the log to find: ask first which window was in front, and test with the real Task Manager.
+- A Windows program that works with screen positions must ask for real pixels first (per-monitor DPI awareness), also a service without a window. Without it everything looks right at 100 % and is wrong at 125 % and 150 %.
+- Windows code can be tried on GitHub's Windows computer: it is an administrator with a real desktop, and can run a service, Task Manager, a program with normal rights and a scaled screen (`crates/crossdesk-service/tests/admin_windows`). Wine crashes in the container. A terminal of GitHub covers most of that desktop, and Task Manager does not stay on top of it: ask `WindowFromPoint` before you click, and stay away from its search box.
+- A window of the class STATIC lets clicks through to what is behind it. Use EDIT in a test.
+- When a request to another program fails, "not sent" and "no reply" are different: only the first may be done another way, or a click happens twice. A named pipe has no time limit of its own.
+- A test must fail without each fix it is for. A click close to the corner of the screen landed in the right window also at the wrong scale.

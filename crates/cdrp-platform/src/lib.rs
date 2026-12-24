@@ -6,6 +6,8 @@
 pub mod keymap;
 
 #[cfg(any(target_os = "windows", test))]
+mod agent_connection;
+#[cfg(any(target_os = "windows", test))]
 mod agent_protocol;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod clipboard;
@@ -33,7 +35,8 @@ pub use desktop_shell::{Taskbar, open_web_page, show_in_folder, taskbar};
 pub use system_clock::SystemClock;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, user_signed_in,
+    SIGN_IN_HOST_ARGUMENT, SignInAccess, run_windows_service, save_sign_in_access, see_real_pixels,
+    user_signed_in,
 };
 
 use std::path::PathBuf;
