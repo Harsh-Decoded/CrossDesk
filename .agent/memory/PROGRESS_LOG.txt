@@ -5,6 +5,29 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-024
+DONE: The Scenarios job on GitHub also runs the seven sound tests with a real PipeWire
+  (tests/pipewire_sound.rs), as the owner asked (Q-017 part 2). In the container they passed 20 times
+  out of 20, each time in a new headless GNOME with two processor cores, in 31 seconds. With the
+  recorder broken on purpose (without STREAM_CAPTURE_SINK) four of the seven fail, and so does the step.
+  On GitHub the step passed as well, seven tests in half a minute.
+  Two tests in crates/cdrp-app/tests/phone_files.rs, not part of this task, failed there once each on
+  Windows. (a) after_cancel_chosen_files_can_be_pasted_again: a mistake in the pretended clipboard of the
+  test. (b) a_lost_right_stops_files_that_are_saved: a fault in the app, also in the 1.5.0 draft. When
+  the news about the lost right came after the files had stopped, the phone kept the wrong reason. A
+  first fix only waited 0.3 seconds for the news; a review showed that this was not enough. Now the
+  board changes the reason when the news comes, for files in both directions. Short pauses in the right
+  places show that the old code fails and the new one does not, also with news a whole second late.
+  A third test there is shaky, too, but rarely, and stays as it is: KI-40.
+  Also written down: the 1.5.0 draft is built.
+IN PROGRESS: nothing half done
+NEXT STEP: none for this task. The owner goes on with the test list of 1.5.0 (CD-001).
+BLOCKERS / WAITING ON: nothing
+DECISIONS MADE: none with a number (Q-017 part 2)
+NOTES: Sound on Windows is still only tested where it needs no output: GitHub's Windows has no
+  loudspeakers. By hand: docs/TESTING_STRATEGY.md, "Sound on Windows".
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-001
 DONE: Version 1.5.0 prepared after the owner's yes (Q-021): the version in all apps and both lock files,
   the row in docs/RELEASE_PROCESS.md, and a short test list for the owner's Windows PC, Android phone

@@ -11,7 +11,7 @@
 | Adapter (Linux) | X11 capture and input under Xvfb; copied files on a real clipboard and in real mounts (needs `/dev/fuse` and `fusermount3`); the lock screen with a stand-in for logind (needs `dbus-daemon`) | `cdrp-platform` ignored unit tests (`xvfb-run cargo test -p cdrp-platform --lib -- --ignored`) | Yes |
 | Adapter (Windows) | Copied files on the real clipboard, read by a second program as the Explorer does it, and which change of the clipboard is a new copy | `crates/cdrp-platform/tests/windows_clipboard/` | Yes |
 | Windows service | A visitor clicks beside Task Manager and on it, on a screen scaled to 150 %, through the real service; without the service normal windows still work | `crates/crossdesk-service/tests/admin_windows`, as administrator: `cargo test -p crossdesk-service --test admin_windows -- --ignored --test-threads=1` | Yes (Windows job) |
-| Adapter | Recording and playing sound with a real PipeWire and with WASAPI | `crates/cdrp-platform/tests/pipewire_sound.rs`, `wasapi_sound.rs` | Only what needs no output: Windows without loudspeakers. The rest by hand, see below |
+| Adapter | Recording and playing sound with a real PipeWire and with WASAPI | `crates/cdrp-platform/tests/pipewire_sound.rs`, `wasapi_sound.rs` | PipeWire: yes (Scenarios job). WASAPI: only what needs no output, because GitHub's Windows has no loudspeakers. The rest by hand, see below |
 | Wayland portal | The real GNOME screen-sharing portal: the dialog closes when the viewer gives up, the next request shows one dialog and shares, declining, a second viewer is not asked again, two viewers at once of whom one hides the mouse pointer, two viewers on two screens, the sharing ends with the last viewer | `crates/cdrp-platform/tests/wayland_portal.rs` in a headless GNOME | Yes (Scenarios job) |
 | Scenarios | The real desktop app as host and a phone-like viewer (`crates/cdrp-ffi/examples/phone.rs`): cancel at "Allow?", cancel at the GNOME dialog, declining in either place, password, allow, ending the session on the host; the screen is checked through the accessibility bus | `scripts/desktop-host-scenarios.sh` in a headless GNOME | Yes (Scenarios job) |
 | Fuzz | Wire decoding, untrusted text, SPAKE2 peer messages | `fuzz/` (cargo-fuzz, nightly) | Weekly, 10 min per target |
@@ -35,7 +35,7 @@ scripts/headless-gnome.sh scripts/desktop-host-scenarios.sh
 
 If `python3` has no Atspi bindings, point `CROSSDESK_PYTHON` at a Python that has them (in the cloud container: `/usr/bin/python3.12`). The phone-like viewer stays open after Cancel, as the app does: a viewer that quits at once may never send its QUIC close, and the host then waits for the 30 s idle timeout.
 
-`pipewire_sound` makes its own outputs and microphones that exist only in memory, and records and plays a tone with them. CI does not run it yet, so run it by hand after a change in `crates/cdrp-platform/src/linux/sound`.
+`pipewire_sound` makes its own outputs and microphones that exist only in memory, and records and plays a tone with them. CI runs it in the Scenarios job. Run it by hand too before you push a change in `crates/cdrp-platform/src/linux/sound`.
 
 ## Sound on Windows
 

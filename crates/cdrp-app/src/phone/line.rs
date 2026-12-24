@@ -142,6 +142,14 @@ impl Line {
         self.direction() == TransferDirection::Download && self.phase == Phase::Moving
     }
 
+    /// By something on the computer, as far as this phone knows.
+    pub fn is_stopped(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::NotThere(WhyNotThere::StoppedThere | WhyNotThere::NotNow)
+        )
+    }
+
     /// Leaving the app ends the session, and these files with it.
     pub fn is_unfinished(&self) -> bool {
         let was_on_its_way = matches!(

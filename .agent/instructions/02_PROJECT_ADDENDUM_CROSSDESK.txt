@@ -88,7 +88,7 @@ Section index
   # Wayland tests in a headless GNOME (packages: docs/TESTING_STRATEGY.md)
   scripts/headless-gnome.sh cargo test -p cdrp-platform --test wayland_portal -- --ignored
 
-  # sound with PipeWire, the same way (CI does not run it)
+  # sound with PipeWire, the same way
   scripts/headless-gnome.sh cargo test -p cdrp-platform --test pipewire_sound -- --ignored
 
   # host scenarios against the real desktop app
