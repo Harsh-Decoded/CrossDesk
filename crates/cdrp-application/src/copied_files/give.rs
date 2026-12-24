@@ -1,6 +1,5 @@
 //! Lets the other device read what was copied on this one.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,8 +12,9 @@ use cdrp_protocol::{StreamKind, pb, read_message, write_message};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 
-use super::paste::{FileInPaste, FileSession, OpenList};
+use super::paste::{CopiedOnThisSide, FileInPaste, FileSession, OpenList};
 use super::{SILENCE, not_given_to_wire};
 use crate::error::SessionError;
 use crate::ports::{
@@ -95,6 +95,11 @@ impl Giver {
             .send_if_modified(|now| std::mem::replace(now, in_use) != in_use);
     }
 
+    /// Something was copied here just now, so the next look must not wait.
+    pub(crate) fn look_now(&self) {
+        self.in_use.send_modify(|_| {});
+    }
+
     /// Files on the clipboard here that were copied here. Fails when the clipboard cannot be read.
     pub(crate) async fn copied_here(&self) -> Result<Option<CopiedHere>, SystemError> {
         let clipboard = Arc::clone(&self.ports.clipboard);
@@ -136,12 +141,12 @@ impl Giver {
 
     /// `again`: the other side had a list of the same files before.
     async fn give(self: Arc<Self>, copy: u64, copied: CopiedHere, again: bool) {
-        let giver = Arc::clone(&self);
-        let listed = tokio::task::spawn_blocking(move || giver.list(&copied.paths)).await;
+        let (giver, number) = (Arc::clone(&self), copied.copy);
+        let listed = tokio::task::spawn_blocking(move || giver.list(&copied)).await;
         let files = match listed {
             Ok(Ok(files)) => files,
             Ok(Err(why)) => {
-                self.do_not_give(copied.copy, why);
+                self.do_not_give(number, why);
                 return self.send_list(copy, GivenList::Nothing(Some(why))).await;
             }
             Err(error) => {
@@ -150,17 +155,29 @@ impl Giver {
             }
         };
         let list = files.list().clone();
-        let give_again = Some(Arc::clone(&self.give_again));
+        let copied_here = Some(CopiedOnThisSide {
+            number,
+            give_again: Arc::clone(&self.give_again),
+        });
         let given = Given {
-            open: OpenList::new(&self.session, copy, &list, self.direction, give_again),
+            open: OpenList::new(&self.session, copy, &list, self.direction, copied_here),
             files,
         };
+        let closed = given.open.closed().clone();
         self.lists_now(|lists| lists.push(given));
+        self.session.tasks.spawn(Arc::clone(&self).let_go(closed));
         self.send_list(copy, GivenList::Files { list, again }).await;
     }
 
-    fn list(&self, paths: &[PathBuf]) -> Result<Arc<dyn CopiedFiles>, PasteProblem> {
-        let files = self.ports.local.list(paths).map_err(|error| match error {
+    /// Forgets files as soon as nobody can read them any more. On a phone they can take a lot of
+    /// room.
+    async fn let_go(self: Arc<Self>, closed: CancellationToken) {
+        closed.cancelled().await;
+        self.lists_now(|_| {});
+    }
+
+    fn list(&self, copied: &CopiedHere) -> Result<Arc<dyn CopiedFiles>, PasteProblem> {
+        let files = self.ports.local.list(copied).map_err(|error| match error {
             ListError::Bad(BadList::TooMany) => PasteProblem::TooMany,
             ListError::Unreadable => PasteProblem::Unreadable,
             ListError::Bad(_) | ListError::Nothing => PasteProblem::NothingToCopy,

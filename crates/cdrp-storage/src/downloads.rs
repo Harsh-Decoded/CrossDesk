@@ -3,9 +3,10 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use async_trait::async_trait;
-use cdrp_application::ports::{DownloadStore, IncomingFile, OutgoingFile, StorageError};
+use cdrp_application::ports::{DownloadStore, IncomingFile, NewFolder, OutgoingFile, StorageError};
 use cdrp_domain::transfer::SafeFileName;
 use tempfile::{PathPersistError, TempPath};
 use tokio::fs::{self, File};
@@ -52,6 +53,36 @@ impl DownloadStore for FolderDownloadStore {
             name: name.clone(),
         }))
     }
+
+    async fn new_folder(&self, name: &SafeFileName) -> Result<NewFolder, StorageError> {
+        let (parent, name) = (self.folder.clone(), name.clone());
+        let folder = tokio::task::spawn_blocking(move || make_folder(&parent, &name))
+            .await
+            .map_err(io_error)?
+            .map_err(io_error)?;
+        Ok(NewFolder {
+            path: folder.display().to_string(),
+            store: Arc::new(Self::new(folder)),
+        })
+    }
+}
+
+fn make_folder(parent: &Path, name: &SafeFileName) -> io::Result<PathBuf> {
+    std::fs::create_dir_all(parent)?;
+    let numbered = (2..MAX_DUPLICATES).map(|n| name.numbered_folder(n));
+    for candidate in std::iter::once(name.as_str().to_owned()).chain(numbered) {
+        let folder = parent.join(candidate);
+        match std::fs::create_dir(&folder) {
+            Ok(()) => return Ok(folder),
+            Err(taken) if is_taken(&taken) => {}
+            Err(cannot) => return Err(cannot),
+        }
+    }
+    Err(too_many())
+}
+
+fn too_many() -> io::Error {
+    io::Error::other("too many files with the same name")
 }
 
 fn create(path: PathBuf) -> io::Result<(std::fs::File, TempPath)> {
@@ -90,7 +121,7 @@ fn move_to_free_name(
             },
         }
     }
-    Err(io::Error::other("too many files with the same name"))
+    Err(too_many())
 }
 
 fn is_taken(error: &io::Error) -> bool {
@@ -171,6 +202,21 @@ mod tests {
             file.write(b"hi").await.unwrap();
             let path = file.commit().await.unwrap();
             assert!(path.ends_with(expected), "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn folders_get_unique_names_and_take_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderDownloadStore::new(dir.path().join("CrossDesk"));
+        let name = SafeFileName::sanitize("Plans 1.2").unwrap();
+        for expected in ["Plans 1.2", "Plans 1.2 (2)"] {
+            let folder = store.new_folder(&name).await.unwrap();
+            let there = dir.path().join("CrossDesk").join(expected);
+            assert_eq!(Path::new(&folder.path), there);
+            let file = folder.store.begin(&name).await.unwrap();
+            let file = file.commit().await.unwrap();
+            assert_eq!(Path::new(&file), there.join("Plans 1.2"));
         }
     }
 

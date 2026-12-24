@@ -10,15 +10,17 @@ pub struct FileRow {
     pub name: String,
     /// "Coming in, 31 of 48 MB"
     pub note: String,
+    /// What the person has to know meanwhile, on a line of its own.
+    pub hint: Option<String>,
     /// It is still on its way.
     pub busy: bool,
     /// How much of it is done, from 0 to 100.
     pub percent: u8,
     pub action: FileAction,
-    /// "Cancel", "Show" or "Close"
+    /// "Cancel", "Show", "Paste", "Save" or "Close"
     pub action_label: String,
-    /// Where a received file was saved.
-    pub path: Option<String>,
+    /// Where received files were saved. Of a folder, only the folder itself.
+    pub paths: Vec<String>,
     pub problem: bool,
     /// The line goes away by itself.
     pub over: bool,
@@ -30,6 +32,10 @@ pub enum FileAction {
     Cancel,
     /// Open the folder it was saved in.
     Show,
+    /// `RemoteSession.pasteFiles`
+    Paste,
+    /// `RemoteSession.saveFiles`
+    Save,
     /// Take the line away.
     Close,
 }

@@ -61,7 +61,7 @@
 - Announce a host session only after the screen is really shared; otherwise notifications and the Manage list show sessions that may never start.
 - Tauri's NSIS "Delete the application data" tick box only removes `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>`. Data under other folders (ours: `%APPDATA%\CrossDesk`) needs `NSIS_HOOK_POSTUNINSTALL` with `$DeleteAppDataCheckboxState`, guarded by `$UpdateMode <> 1`.
 - Tauri names the Debian package from productName in kebab case: `cross-desk`, not `crossdesk`. Check names in a built artifact (`dpkg-deb -f file.deb Package`) before documenting commands.
-- On Android and iOS, received files live inside the app's private folder and go away on uninstall.
+- On iOS, received files live inside the folder of the app and go away on uninstall. On Android they are in Downloads and stay (ADR-022).
 - The user's rule (2026-12-10): test every reported scenario in the container before delivering, across platforms; keep business logic in the shared core and platform code thin; no quick fixes. A problem seen on one platform may be cross-platform.
 - Ending something on another layer (closing a host prompt) must be an explicit port call made by the core (`ConsentPrompt::dismiss`), not a drop guard copied into each adapter.
 - GNOME 46: `Session.Close` does not close the portal's "Remote Desktop" dialog; `Request.Close` on the pending `Start` request does. ashpd keeps the request token private, so make that call yourself with your own `handle_token`.
@@ -115,6 +115,7 @@
 - iOS never says that the person refused the local network. The sign is a Bonjour browser that waits with the error `kDNSServiceErr_PolicyDenied` (-65570).
 - What ends a session must be awaited beside the whole loop that reads and handles messages, never as one arm of a `select!` whose other arm can wait for the peer. Otherwise a peer that reads nothing keeps the session alive.
 - Tell the screen first that a session is over, and clean up afterwards: the goodbye can take a second when the network is gone.
+- A message that must arrive, such as "the session has started", may not wait in a queue that the end of the session cuts off. When the screen failed at once, the visitor sometimes heard only the goodbye, and took it for a refusal. A test that failed once on GitHub showed it.
 - After an `await`, check again whether the reason to let somebody in still holds, and do it after the session is in the list that removing a device or changing a password goes through.
 - Write the file first, then change the memory. Otherwise a failed save leaves a screen that lies until the next start.
 - `accept` must not wait for a handshake: one slow device keeps everybody else out.
@@ -204,6 +205,17 @@
 - WASAPI loopback records what all users of a Windows PC play, also after "Switch user". Ask Windows whether the own session is the active one.
 - A rule about rights in a page protects only that page. The phones save what the core offers them, so the core must check.
 - Test the network with a relay that carries only so many kilobits per second and one that stops for seconds. On the local computer everything is fast enough.
+- The headless GNOME has no keyboard. The first key of a new virtual one arrives without its Ctrl, so Ctrl+V types "v". Keep one virtual keyboard open during the whole test, as a real computer has one. It also starts with the overview open, which takes all keys: `Main.overview.hide()`.
+- Before a fault is blamed on the system, look at the keys that a small GTK window really gets.
+- UniFFI gives every Kotlin object a method `close()`. A method of a callback trait must not have that name: Kotlin then refuses the bindings ("conflicting overloads"). No Rust test and no Swift build notices it.
+- Two git worktrees must not share a `CARGO_TARGET_DIR`: cargo takes a crate of the other one for its own, and a build fails with "no method named ..." or tests old code. Give each its own, and copy the finished packages of others with `cp -al` to save room and time.
+- News and results that come from two tasks have no order. Late news of something that has ended must not wake it: ask in what state it is before anything else.
+- Android 11 and newer: an entry in MediaStore has no file until it is opened. Two entries with the same name and folder, made at the same moment, are the same entry. Make the entry and open its file under one lock.
+- iOS can delete its own copy of a chosen file after about a minute, also while the app is open (reported by developers, not measured here). Move it into a folder of the app at once.
+- iOS remembers the values that a `URL` was asked for (`resourceValues`), such as the free room. Call `removeAllCachedResourceValues()` before asking again.
+- The app of the iPhone runs on Linux with stand-ins for Apple's frameworks and the real core: a Swift toolchain, small modules named SwiftUI, UIKit and Combine, and XCTest. It finds wrong calls and wrong logic, but not a mistake in the stand-ins: CI has the last word.
+- `ContentResolver.update` answers -1 when the other app died meanwhile (Android's list of files, for example). "Not 0" is no success: compare with the number of rows that must change.
+- Android tells a screen reader only about a change in a place that was there before (Compose, `liveRegion`). A line that appears together with its text is never said. Keep one lasting place for news, outside the sheets.
 - Windows drops the input of a normal program while a window of an administrator program is in front, and `SendInput` still reports success. There is nothing in the log to find: ask first which window was in front, and test with the real Task Manager.
 - A Windows program that works with screen positions must ask for real pixels first (per-monitor DPI awareness), also a service without a window. Without it everything looks right at 100 % and is wrong at 125 % and 150 %.
 - Windows code can be tried on GitHub's Windows computer: it is an administrator with a real desktop, and can run a service, Task Manager, a program with normal rights and a scaled screen (`crates/crossdesk-service/tests/admin_windows`). Wine crashes in the container. A terminal of GitHub covers most of that desktop, and Task Manager does not stay on top of it: ask `WindowFromPoint` before you click, and stay away from its search box.

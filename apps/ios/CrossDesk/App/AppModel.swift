@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
     let design: Design
     private let core: CrossDeskCore
     private let pasteboard: PasteboardBridge
+    private let folders: PhoneFolders
     private let speaker: Speaker
 
     private enum Page {
@@ -28,10 +29,14 @@ final class AppModel: ObservableObject {
         case device(id: String)
     }
 
-    init(core: CrossDeskCore, design: Design, pasteboard: PasteboardBridge, speaker: Speaker, events: CoreEvents) {
+    init(
+        core: CrossDeskCore, design: Design, pasteboard: PasteboardBridge, folders: PhoneFolders, speaker: Speaker,
+        events: CoreEvents
+    ) {
         self.core = core
         self.design = design
         self.pasteboard = pasteboard
+        self.folders = folders
         self.speaker = speaker
         overview = core.overview(addresses: [])
         events.onChange = { [weak self] in self?.renew() }
@@ -112,7 +117,9 @@ final class AppModel: ObservableObject {
     private func connect(to target: SessionTarget) {
         // A second quick touch must not start a second connection.
         guard session == nil else { return }
-        let session = SessionModel(core: core, target: target, pasteboard: pasteboard, speaker: speaker)
+        let session = SessionModel(
+            core: core, target: target, pasteboard: pasteboard, folders: folders, speaker: speaker
+        )
         self.session = session
         session.connect()
     }

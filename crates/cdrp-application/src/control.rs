@@ -105,10 +105,15 @@ pub(crate) struct WriterTask {
 }
 
 impl WriterTask {
-    pub(crate) fn start(writer: ControlWriter, outgoing: mpsc::Receiver<Body>) -> Self {
+    /// `first` gets out also when it is over at once.
+    pub(crate) fn start(
+        writer: ControlWriter,
+        first: Option<Body>,
+        outgoing: mpsc::Receiver<Body>,
+    ) -> Self {
         let stop = CancellationToken::new();
         Self {
-            task: tokio::spawn(send_queued(writer, outgoing, stop.clone())),
+            task: tokio::spawn(send_queued(writer, first, outgoing, stop.clone())),
             stop: stop.drop_guard(),
         }
     }
@@ -136,14 +141,46 @@ impl WriterTask {
 /// Returns the writer when it is stopped between two messages.
 async fn send_queued(
     mut writer: ControlWriter,
+    first: Option<Body>,
     mut outgoing: mpsc::Receiver<Body>,
     stop: CancellationToken,
 ) -> Option<ControlWriter> {
-    while let Some(Some(body)) = stop.run_until_cancelled(outgoing.recv()).await {
-        if let Err(error) = writer.send(body).await {
+    let mut next = first;
+    loop {
+        if let Some(body) = next
+            && let Err(error) = writer.send(body).await
+        {
             tracing::debug!(%error, "the other side takes no messages any more");
             return None;
         }
+        next = stop.run_until_cancelled(outgoing.recv()).await.flatten();
+        if next.is_none() {
+            return Some(writer);
+        }
     }
-    Some(writer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_first_message_gets_out_when_it_is_over_at_once() {
+        let (here, there) = tokio::io::duplex(1024);
+        let (_outgoing, queue) = mpsc::channel(1);
+        let first = Body::SessionStarted(pb::SessionStarted::default());
+        let writing = WriterTask::start(ControlWriter::new(Box::new(here)), Some(first), queue);
+
+        assert!(writing.say_goodbye(CloseReason::HostDisconnected).await);
+
+        let mut reader = ControlReader::new(Box::new(there));
+        let received = [reader.next().await, reader.next().await];
+        assert!(matches!(
+            received,
+            [
+                Ok(Some(Body::SessionStarted(_))),
+                Ok(Some(Body::Goodbye(_)))
+            ]
+        ));
+    }
 }

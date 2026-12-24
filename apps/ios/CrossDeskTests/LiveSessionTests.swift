@@ -9,7 +9,8 @@ final class LiveSessionTests: XCTestCase {
 
     private func live(_ session: FakeSession, video: VideoRenderer = VideoRenderer()) -> LiveSession {
         LiveSession(
-            core: core, session: session, rights: nil, video: video, pasteboard: pasteboard, speaker: Speaker()
+            core: core, session: session, rights: nil, video: video, pasteboard: pasteboard, folders: .sample(),
+            speaker: Speaker()
         )
     }
 
@@ -126,19 +127,5 @@ final class LiveSessionTests: XCTestCase {
     private func read(after text: String) -> String? {
         UIPasteboard.general.string = text
         return pasteboard.readText()
-    }
-
-    func testAFileKeepsItsLineUntilItIsClosed() {
-        let session = FakeSession(.computer)
-        let live = live(session)
-        live.show(.sample(id: "a", percent: 10))
-        live.show(.sample(id: "b", percent: 0))
-        live.show(.sample(id: "a", percent: 100))
-        XCTAssertEqual(live.files.map(\.percent), [100, 0])
-        live.stop(live.files[1])
-        XCTAssertEqual(session.stoppedFiles, ["b"])
-        live.close(live.files[0])
-        XCTAssertEqual(live.files.map(\.id), ["b"])
-        XCTAssertEqual(core.closedFiles, ["a"])
     }
 }

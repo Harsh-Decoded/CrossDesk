@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 
 use cdrp_app::{
     Answer, App, AppConfig, AppListener, CancellationToken, Change, ConnectFailure, Connected,
-    HostPorts, HostScreen, Overview, SessionNews, SessionScreen, SignInService,
+    FileClipboard, HostPorts, HostScreen, Overview, SessionNews, SessionScreen, SignInService,
 };
 use cdrp_application::ports::{
-    InputInjector, MediaError, SoundError, SoundPlayer, SoundRecorder, SystemError, VideoSink,
-    VideoSource, VideoSourceFactory,
+    ClipboardPort, InputInjector, MediaError, SoundError, SoundPlayer, SoundRecorder, SystemError,
+    VideoSink, VideoSource, VideoSourceFactory,
 };
 use cdrp_application::sound::{SoundBuffer, SoundIntake};
 use cdrp_domain::sound::PACKET_SAMPLES;
@@ -23,6 +23,8 @@ use cdrp_presentation::{
 use cdrp_storage::AppPaths;
 use tempfile::TempDir;
 use zeroize::Zeroizing;
+
+pub mod clipboard;
 
 pub const PASSWORD: &str = "long enough pw";
 
@@ -90,10 +92,13 @@ impl VideoSource for Pictures {
     }
 }
 
-struct NoInput;
+/// Everything that others do with the mouse and keyboard of a device.
+#[derive(Default)]
+pub struct Input(pub Mutex<Vec<InputEvent>>);
 
-impl InputInjector for NoInput {
-    fn inject(&self, _: &InputEvent, _: &MonitorInfo) -> Result<(), SystemError> {
+impl InputInjector for Input {
+    fn inject(&self, event: &InputEvent, _: &MonitorInfo) -> Result<(), SystemError> {
+        self.0.lock().unwrap().push(event.clone());
         Ok(())
     }
 }
@@ -192,8 +197,33 @@ pub struct Device {
     pub told: Arc<Told>,
     /// Whether the newest visitor sees the mouse pointer of this device.
     pub pointer: Arc<AtomicBool>,
+    pub input: Arc<Input>,
     pub port: u16,
     pub folder: TempDir,
+}
+
+/// What is special about a device.
+pub struct Setup {
+    /// It can already hold files of an earlier version.
+    pub folder: TempDir,
+    pub brand: Brand,
+    pub platform: Platform,
+    pub clipboard: Option<Arc<dyn ClipboardPort>>,
+    pub file_clipboard: FileClipboard,
+    pub sign_in_service: Option<Arc<dyn SignInService>>,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            folder: tempfile::tempdir().unwrap(),
+            brand: Brand::default(),
+            platform: Platform::Linux,
+            clipboard: None,
+            file_clipboard: FileClipboard::None,
+            sign_in_service: None,
+        }
+    }
 }
 
 impl Device {
@@ -203,22 +233,31 @@ impl Device {
     }
 
     pub fn with_brand(name: &str, brand: Brand) -> Self {
-        Self::in_folder(tempfile::tempdir().unwrap(), name, brand, None)
+        Self::with(
+            name,
+            Setup {
+                brand,
+                ..Setup::default()
+            },
+        )
     }
 
-    /// `folder` can already hold files of an earlier version.
-    pub fn in_folder(
-        folder: TempDir,
-        name: &str,
-        brand: Brand,
-        sign_in_service: Option<Arc<dyn SignInService>>,
-    ) -> Self {
+    pub fn with(name: &str, setup: Setup) -> Self {
+        let Setup {
+            folder,
+            brand,
+            platform,
+            clipboard,
+            file_clipboard,
+            sign_in_service,
+        } = setup;
         let told = Arc::new(Told::default());
         let app = App::open(AppConfig {
             paths: AppPaths::in_folder(folder.path()),
-            presenter: Arc::new(Presenter::new(brand, Platform::Linux, Arc::new(FixedClock))),
-            clipboard: None,
-            file_clipboard: None,
+            presenter: Arc::new(Presenter::new(brand, platform, Arc::new(FixedClock))),
+            clipboard,
+            file_clipboard,
+            downloads: None,
             sound_player: Some(Arc::new(Speaker(told.clone()))),
             device_name: Some(name.to_owned()),
             sign_in_service,
@@ -229,11 +268,12 @@ impl Device {
         let port = free_port();
         app.change(Change::Port(port.to_string())).unwrap();
         let pointer = Arc::new(AtomicBool::new(true));
+        let input = Arc::new(Input::default());
         app.share_with(HostPorts {
             video: Arc::new(Pictures {
                 pointer: Arc::clone(&pointer),
             }),
-            input: Arc::new(NoInput),
+            input: input.clone(),
             sound: Some(Arc::new(Tone(told.clone()))),
             screen: told.clone(),
         });
@@ -241,6 +281,7 @@ impl Device {
             app: Arc::new(app),
             told,
             pointer,
+            input,
             port,
             folder,
         }

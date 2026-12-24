@@ -1,8 +1,19 @@
+import Combine
 import Foundation
 
 /// A tool of a running session, in the order of the design.
 enum SessionTool {
     case mode, keyboard, keys, zoom, more
+}
+
+/// A page of iOS over the session. Only one can be open: iOS drops a second one.
+enum SystemPage: Identifiable, Hashable {
+    /// The list of the files on this phone.
+    case chooseFiles
+    /// Where received files can go.
+    case share(FileRow)
+
+    var id: Self { self }
 }
 
 /// A session that shows the screen of the other device: what its tools are set to, and what they do.
@@ -16,10 +27,13 @@ final class LiveSession: ObservableObject {
     let video: VideoRenderer
     /// Never blocks: the core puts the event in a queue, so clicks stay in order.
     let send: (FfiInputEvent) -> Void
+    /// What VoiceOver says about files: a start, an end or a problem, but not how far they are.
+    let fileNews = PassthroughSubject<String, Never>()
 
     @Published private(set) var rights: Rights
     /// The size of the picture that arrives, once there is one.
     @Published private(set) var pictureSize: CGSize?
+    /// The lines about files, the oldest first.
     @Published private(set) var files: [FileRow] = []
     @Published private(set) var quality = Quality.balanced
     @Published private(set) var screenId: UInt32?
@@ -34,21 +48,26 @@ final class LiveSession: ObservableObject {
     @Published var isTyping = false
     @Published private(set) var showsKeys = false
     @Published private(set) var showsMore = false
+    @Published var systemPage: SystemPage?
 
     private let core: CrossDeskCore
     private let session: RemoteSession
+    private let sessionId: String
     private let pasteboard: PasteboardBridge
+    private let folders: PhoneFolders
     private let speaker: Speaker
 
     init(
         core: CrossDeskCore, session: RemoteSession, rights: Rights?, video: VideoRenderer,
-        pasteboard: PasteboardBridge, speaker: Speaker
+        pasteboard: PasteboardBridge, folders: PhoneFolders, speaker: Speaker
     ) {
         self.core = core
         self.session = session
         self.video = video
         self.pasteboard = pasteboard
+        self.folders = folders
         self.speaker = speaker
+        sessionId = session.id()
         remote = session.remote()
         code = session.code()
         self.rights = rights ?? remote.rights
@@ -66,9 +85,14 @@ final class LiveSession: ObservableObject {
         // A picture that came before this was ready may be lost.
         renewPicture()
         followClipboard()
+        // News of files can come before the page is there.
+        core.filesOf(sessionId: sessionId).forEach(show)
     }
 
     var canControl: Bool { rights.control }
+
+    /// Files of this phone can be pasted there: not on a phone, and not by somebody who only watches.
+    var canPasteFiles: Bool { canControl && !remote.isPhone }
 
     var codeText: String { canControl ? "Code \(code)" : "Only watching, code \(code)" }
 
@@ -158,9 +182,40 @@ final class LiveSession: ObservableObject {
         session.end()
     }
 
-    /// A file that is on its way, or has just arrived.
+    /// The person wants to paste files of this phone.
+    func chooseFiles() {
+        closeMore()
+        // If it is not possible, a line that comes by itself says why.
+        if session.canOfferFiles() { systemPage = .chooseFiles }
+    }
+
+    /// The person chose files. iOS made a copy of each for this app.
+    func offer(_ copies: [URL]) {
+        // Reading what they are can take a while.
+        DispatchQueue.global(qos: .userInitiated).async { [session, folder = folders.chosen] in
+            session.offerFiles(files: copies.map { ChosenFile(copy: $0, folder: folder) })
+        }
+    }
+
+    func pasteFiles() {
+        session.pasteFiles()
+    }
+
+    /// Saves what was copied on the other device.
+    func saveFiles() {
+        DispatchQueue.global(qos: .userInitiated).async { [session, folders] in
+            session.saveFiles(freeBytes: folders.freeBytes())
+        }
+    }
+
+    /// A line about files that is new, or has changed.
     func show(_ file: FileRow) {
-        if let index = files.firstIndex(where: { $0.id == file.id }) {
+        guard file.sessionId == sessionId else { return }
+        let index = files.firstIndex { $0.id == file.id }
+        if let news = file.news(after: index.map { files[$0] }) { fileNews.send(news) }
+        if file.over {
+            files.removeAll { $0.id == file.id }
+        } else if let index {
             files[index] = file
         } else {
             files.append(file)
@@ -171,8 +226,27 @@ final class LiveSession: ObservableObject {
         session.stopFile(fileId: file.id)
     }
 
+    /// Takes a line away, and takes back the files that nobody has pasted yet.
     func close(_ file: FileRow) {
         files.removeAll { $0.id == file.id }
         core.closeFile(fileId: file.id)
+    }
+}
+
+private extension FileRow {
+    /// What VoiceOver says when this line takes the place of the old one. While files are on their
+    /// way, their line changes all the time. That is no news.
+    func news(after old: FileRow?) -> String? {
+        let all = "\(name). \(note)"
+        if over {
+            // Of the lines that go away, only one that was busy has an end that nobody has heard of.
+            guard let old, old.busy else { return nil }
+            // How far the files were is not true any more.
+            return note == old.note ? name : all
+        }
+        guard let old, old.busy == busy else { return all }
+        // The person tried it again, and it is still not possible.
+        if problem && old == self { return all }
+        return !busy && (old.name, old.note) != (name, note) ? all : nil
     }
 }

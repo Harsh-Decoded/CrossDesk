@@ -2,27 +2,34 @@ package com.crossdesk.android.viewer
 
 import com.crossdesk.android.EVERYTHING
 import com.crossdesk.android.FakeCore
+import com.crossdesk.android.LateWorker
 import com.crossdesk.android.ONLY_WATCH
+import com.crossdesk.android.fileRow
+import com.crossdesk.android.files.ChosenBytes
 import com.crossdesk.android.note
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.crossdesk_ffi.ChosenFile
 import uniffi.crossdesk_ffi.Connection
+import uniffi.crossdesk_ffi.FileAction
+import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.SessionNews
 import uniffi.crossdesk_ffi.SessionScreen
-import kotlin.coroutines.CoroutineContext
 
 class SessionModelTest {
     private val core = FakeCore()
     private val session = FakeSession()
     private val headphones = Headphones()
-    private val model = modelWith(Dispatchers.Unconfined)
+    private val fileNews = MutableSharedFlow<FileRow>(extraBufferCapacity = 1)
+    private val model = newModel(Dispatchers.Unconfined)
     private val desk = Target("AAAA", "Front desk", "windows")
 
     private val shownNote get() = (model.view.value as SessionView.Message).note
@@ -30,9 +37,14 @@ class SessionModelTest {
         (model.view.value as SessionView.Live)
             .session.tools.value
     private val shownRights get() = shownTools.rights
+    private val shownLines get() =
+        (model.view.value as SessionView.Live)
+            .session.files.lines.value
 
-    private fun modelWith(worker: CoroutineDispatcher) =
-        SessionModel(core, InputModeChoice(InputMode.MOUSE) {}, headphones, CoroutineScope(Dispatchers.Unconfined), worker)
+    private fun newModel(worker: CoroutineDispatcher): SessionModel {
+        val inputModes = InputModeChoice(InputMode.MOUSE) {}
+        return SessionModel(core, inputModes, headphones, fileNews, { 4096u }, CoroutineScope(Dispatchers.Unconfined), worker)
+    }
 
     /** Starts a session, and gives back the way for news about it. */
     private fun startSession(): SessionScreen {
@@ -188,7 +200,7 @@ class SessionModelTest {
     @Test
     fun anAttemptThatIsLeftBeforeItsTurnIsNotMade() {
         val worker = LateWorker()
-        val model = modelWith(worker)
+        val model = newModel(worker)
 
         model.connect(desk)
         model.close()
@@ -210,17 +222,94 @@ class SessionModelTest {
         assertEquals(listOf("end"), session.calls)
     }
 
-    /** Has something else to do first. */
-    private class LateWorker : CoroutineDispatcher() {
-        private val waiting = mutableListOf<Runnable>()
+    @Test
+    fun aNewSessionHasTheLinesThatAreThereAlready() {
+        core.files = listOf(fileRow("plan"))
 
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            waiting += block
+        startSession()
+
+        assertEquals(listOf(fileRow("plan")), shownLines)
+    }
+
+    @Test
+    fun newsAboutFilesGoesToTheSessionOnTheScreen() {
+        fileNews.tryEmit(fileRow("before"))
+        startSession()
+
+        fileNews.tryEmit(fileRow("plan"))
+        assertEquals(listOf(fileRow("plan")), shownLines)
+
+        model.close()
+        fileNews.tryEmit(fileRow("after"))
+        assertNull(model.view.value)
+    }
+
+    @Test
+    fun offersWhatThePersonChoseWithoutWaitingForIt() {
+        val worker = LateWorker()
+        val model = newModel(worker)
+        core.answer = { Connection.Started(session) }
+        model.connect(desk)
+        worker.doIt()
+        val file = ChosenFile("plan.pdf", 3u, null, ChosenBytes { null })
+
+        model.offerFiles { listOf(file) }
+        assertTrue(session.offered.isEmpty())
+
+        worker.doIt()
+        assertEquals(listOf(file), session.offered)
+    }
+
+    @Test
+    fun theNewestChoiceCountsAlsoIfAnOlderOneTakesLonger() {
+        val worker = LateWorker()
+        val model = newModel(worker)
+        core.answer = { Connection.Started(session) }
+        model.connect(desk)
+        worker.doIt()
+        val local = ChosenFile("plan.pdf", 3u, null, ChosenBytes { null })
+        val inACloud = ChosenFile("roof.pdf", 3u, null, ChosenBytes { null })
+
+        model.offerFiles {
+            // The person sees nothing happen, and chooses something else.
+            model.offerFiles { listOf(local) }
+            listOf(inACloud)
+        }
+        worker.doIt()
+
+        assertEquals(listOf(local), session.offered)
+    }
+
+    @Test
+    fun whatIsChosenAfterTheSessionIsNotEvenLookedAt() {
+        model.offerFiles { error("Nobody needs the files.") }
+
+        assertTrue(session.offered.isEmpty())
+    }
+
+    @Test
+    fun everyButtonOfALineDoesWhatItSays() {
+        startSession()
+        val shown = mutableListOf<String>()
+        val press = { action: FileAction, paths: List<String> ->
+            model.press(fileRow("plan", action, paths = paths)) { shown += it }
         }
 
-        fun doIt() = waiting.forEach { it.run() }
+        press(FileAction.CANCEL, emptyList())
+        press(FileAction.PASTE, emptyList())
+        press(FileAction.SAVE, emptyList())
+        press(FileAction.SHOW, listOf("Download/CrossDesk/plan.pdf", "Download/CrossDesk/Plans"))
+        press(FileAction.CLOSE, emptyList())
+
+        assertEquals(listOf("stop plan", "paste", "save 4096"), session.calls)
+        assertEquals(listOf("Download/CrossDesk"), shown)
+        assertEquals("close file plan", core.calls.last())
+    }
+
+    @Test
+    fun aFileWithoutAPlaceCannotBeShown() {
+        startSession()
+
+        model.press(fileRow("plan", FileAction.SHOW)) { error("There is no folder.") }
     }
 }

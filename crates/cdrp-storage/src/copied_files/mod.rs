@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use cdrp_application::ports::{
-    CopiedFileError, CopiedFileReader, CopiedFiles, ListError, LocalFilesPort,
+    CopiedFileError, CopiedFileReader, CopiedFiles, CopiedHere, ListError, LocalFilesPort,
 };
 use cdrp_domain::copied_files::CopiedList;
 
@@ -32,8 +32,8 @@ use reader::LocalFileReader;
 pub struct LocalFiles;
 
 impl LocalFilesPort for LocalFiles {
-    fn list(&self, paths: &[PathBuf]) -> Result<Arc<dyn CopiedFiles>, ListError> {
-        let found = walk::find(paths)?;
+    fn list(&self, copied: &CopiedHere) -> Result<Arc<dyn CopiedFiles>, ListError> {
+        let found = walk::find(&copied.paths)?;
         if found.is_empty() {
             return Err(ListError::Nothing);
         }

@@ -25,6 +25,8 @@ pub struct MemoryClipboard {
     pub is_busy: AtomicBool,
     /// Copied files are on a drive that does not answer as long as this is set.
     pub is_slow: AtomicBool,
+    /// It is a phone: copied files leave the text on the clipboard as it is.
+    pub is_phone: AtomicBool,
     files: Arc<Mutex<FilesThere>>,
     copies: AtomicU64,
     /// Everything that was ever copied here, by its made-up path.
@@ -95,11 +97,23 @@ impl MemoryClipboard {
     /// Somebody presses Ctrl+C on the same files once more.
     pub fn copy_again(&self) {
         let (path, _) = self.disk.lock().unwrap().last().unwrap().clone();
-        *self.text.lock().unwrap() = None;
+        self.replace_text();
         *self.files.lock().unwrap() = FilesThere::CopiedHere(CopiedHere {
             copy: self.next_number(),
             paths: vec![path],
         });
+    }
+
+    /// Files take the place of the text.
+    fn replace_text(&self) {
+        if !self.is_apart_from_text() {
+            *self.text.lock().unwrap() = None;
+        }
+    }
+
+    /// The files leave the clipboard of a phone, because the person does not need them any more.
+    pub fn close_files(&self) {
+        *self.files.lock().unwrap() = FilesThere::None;
     }
 
     /// The files leave the clipboard. GNOME keeps the text of the copy: the paths.
@@ -132,6 +146,9 @@ fn paths_as_text(copied: &CopiedHere) -> String {
 impl ClipboardPort for MemoryClipboard {
     fn read_text(&self) -> Result<Option<String>, SystemError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.is_apart_from_text() {
+            return Ok(self.text.lock().unwrap().clone());
+        }
         let mut seen_paths = self.seen_paths.lock().unwrap();
         if let FilesThere::CopiedHere(copied) = &*self.files.lock().unwrap() {
             *seen_paths = Some(paths_as_text(copied));
@@ -159,7 +176,7 @@ impl FileClipboardPort for MemoryClipboard {
 
     fn offer(&self, files: Arc<dyn CopiedFiles>) -> Result<Box<dyn OfferedFiles>, SystemError> {
         let number = self.next_number();
-        *self.text.lock().unwrap() = None;
+        self.replace_text();
         *self.files.lock().unwrap() = FilesThere::FromAnotherDevice { number, files };
         Ok(Box::new(Offered {
             number,
@@ -169,6 +186,10 @@ impl FileClipboardPort for MemoryClipboard {
 
     fn is_locked(&self) -> bool {
         self.is_locked.load(Ordering::SeqCst)
+    }
+
+    fn is_apart_from_text(&self) -> bool {
+        self.is_phone.load(Ordering::SeqCst)
     }
 }
 
@@ -203,13 +224,13 @@ impl Drop for Offered {
 }
 
 impl LocalFilesPort for MemoryClipboard {
-    fn list(&self, paths: &[PathBuf]) -> Result<Arc<dyn CopiedFiles>, ListError> {
+    fn list(&self, copy: &CopiedHere) -> Result<Arc<dyn CopiedFiles>, ListError> {
         while self.is_slow.load(Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         let disk = self.disk.lock().unwrap();
         let copied = |path: &Path| disk.iter().find(|(there, _)| there == path);
-        match &copied(paths.first().unwrap()).unwrap().1 {
+        match &copied(copy.paths.first().unwrap()).unwrap().1 {
             Copy::Files(files) => Ok(files.clone()),
             Copy::TooMany => Err(ListError::Bad(BadList::TooMany)),
             Copy::OnlyLinks => Err(ListError::Nothing),

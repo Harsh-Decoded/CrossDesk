@@ -93,7 +93,7 @@ impl App {
                 }),
                 consent: asking.clone(),
                 trust: self.trust.clone(),
-                downloads: self.downloads.clone(),
+                downloads: Arc::clone(&self.received),
                 audit: self.audit.clone(),
                 observer: Arc::new(Visitors {
                     presenter: Arc::clone(&self.presenter),

@@ -727,12 +727,58 @@ def extra_keys():
     )
 
 
+def file_line():
+    """Files between this phone and a computer. It lies over the picture, so nothing moves."""
+    small = {"height": 44, "padding": "6px 16px"}
+    close = fill(
+        '<button type="button" aria-label="Close" onClick="{{ closeLine }}" style="$bare; '
+        'flex: none; width: 44px; height: 44px; display: grid; place-items: center">$cross</button>',
+        cross=icon("close", 20, stroke=1.6),
+    )
+    progress = fill(
+        """
+        <div role="progressbar" aria-label="{{ line.title }}" style="height: 4px;
+          margin: 10px 16px 0 0; border-radius: 2px; background: {{ c.rest }}; overflow: hidden">
+          <div style="width: 64%; height: 4px; background: {{ c.lit }}"></div></div>
+        <p style="margin: 8px 16px 0 0; $size; $muted">Keep {{ b.company }} open until this is
+          done.</p>""",
+        size=SMALL,
+    )
+    return when(
+        "hasLine",
+        fill(
+            """
+            <section role="status" aria-label="Files" style="position: absolute; right: 12px;
+              bottom: 12px; width: min(390px, calc(100% - 24px)); box-sizing: border-box;
+              padding: 12px 0 12px 16px; border-radius: {{ round }}; background: {{ c.sheet }};
+              color: {{ c.ink }}; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35)">
+              <div style="display: flex; align-items: center; gap: 4px;
+                padding-right: {{ line.side }}">
+                <p style="flex: 1 1 0; min-width: 0; margin: 0 8px 0 0">
+                  <span style="display: block">{{ line.title }}</span>
+                  <span style="display: block; $size; color: {{ line.ink }}">{{ line.text }}</span>
+                </p>
+                $button $cancel $close
+              </div>
+              $progress
+            </section>""",
+            size=SMALL,
+            button=when("line.next", button("{{ line.next }}", "closeLine", "main", **small)),
+            cancel=when("line.moves", button("Cancel", "closeLine", **small)),
+            close=when("line.waits", close),
+            progress=when("line.moves", progress),
+        ),
+    )
+
+
 def picture():
     """The other device's screen."""
     return fill(
         '<main style="flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; '
         'background: #26292b">$picture</main>',
-        picture=when("isPc", computer_picture(), shown=True) + when("isPhone", phone_picture()),
+        picture=when("isPc", computer_picture(), shown=True)
+        + when("isPhone", phone_picture())
+        + file_line(),
     )
 
 

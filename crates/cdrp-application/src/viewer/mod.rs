@@ -10,6 +10,7 @@ use std::sync::{Arc, RwLock};
 use cdrp_domain::{CloseReason, DeviceName, Permission};
 
 pub use connect::{ConnectError, ConnectRequest, ViewerCredentials};
+pub use paste_check::PASTE_KEYS;
 pub use session::{ViewerOutputs, ViewerSession};
 pub use sound::ViewerSound;
 
@@ -49,6 +50,27 @@ impl ViewerService {
         Self {
             device_name: Arc::new(RwLock::new(deps.device_name.clone())),
             deps: Arc::new(deps),
+        }
+    }
+
+    /// The same device with other clipboards. A phone has new ones for every session.
+    #[must_use]
+    pub fn with_clipboards(
+        &self,
+        clipboard: Option<Arc<dyn ClipboardPort>>,
+        copied_files: Option<CopiedFilesPorts>,
+    ) -> Self {
+        let deps = ViewerDependencies {
+            dialer: Arc::clone(&self.deps.dialer),
+            device_name: self.deps.device_name.clone(),
+            clipboard,
+            copied_files,
+            sound: self.deps.sound.clone(),
+            downloads: Arc::clone(&self.deps.downloads),
+        };
+        Self {
+            deps: Arc::new(deps),
+            device_name: Arc::clone(&self.device_name),
         }
     }
 

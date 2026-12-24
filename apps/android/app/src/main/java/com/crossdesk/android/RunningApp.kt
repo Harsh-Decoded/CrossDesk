@@ -3,6 +3,7 @@ package com.crossdesk.android
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import com.crossdesk.android.core.AndroidClipboard
 import com.crossdesk.android.core.BrandFolder
@@ -11,6 +12,9 @@ import com.crossdesk.android.core.NetworkAddresses
 import com.crossdesk.android.core.OverviewStore
 import com.crossdesk.android.core.WallClock
 import com.crossdesk.android.core.takeOverOldTheme
+import com.crossdesk.android.files.AndroidDownloads
+import com.crossdesk.android.files.ReceivedFiles
+import com.crossdesk.android.files.folderName
 import com.crossdesk.android.host.AccessModel
 import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.ScreenShareService
@@ -20,10 +24,13 @@ import com.crossdesk.android.viewer.Speaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import uniffi.crossdesk_ffi.Appearance
 import uniffi.crossdesk_ffi.CrossDeskCore
+import uniffi.crossdesk_ffi.DownloadPlace
 import uniffi.crossdesk_ffi.FfiException
+import uniffi.crossdesk_ffi.FileRow
 import java.io.File
 
 /** What there is once the app has started. */
@@ -50,6 +57,8 @@ class RunningApp(
     val brand: Brand,
     val overviews: OverviewStore,
     val access: AccessModel,
+    /** News of the lines about files, also those of people at this phone. */
+    val fileNews: Flow<FileRow>,
     val speaker: Speaker,
 ) {
     val visiblePages = VisiblePages(core::setVisible)
@@ -59,6 +68,7 @@ fun startApp(application: Application): AppStart {
     val appearance = Appearance(BrandFolder(application.assets), WallClock)
     val brand = loadBrand(appearance, File(application.cacheDir, "fonts"))
     val mark = ChangeMark()
+    val received = receivedFiles(application, brand)
     val speaker = Speaker(application)
     val core =
         try {
@@ -69,6 +79,7 @@ fun startApp(application: Application): AppStart {
                 speaker,
                 appearance,
                 mark,
+                DownloadPlace.Phone(received),
             )
         } catch (error: FfiException) {
             return AppStart.Failed(brand, error.message.orEmpty())
@@ -78,11 +89,18 @@ fun startApp(application: Application): AppStart {
     val overviews = OverviewStore(core, mark, Dispatchers.IO) { NetworkAddresses.current(application) }
     val scope = MainScope()
     scope.launch { overviews.follow() }
+    scope.launch(Dispatchers.IO) { received.deleteLeftovers() }
     scope.launch { RemoteControlService.isOn.collect(core::setCanBeControlled) }
     NetworkAddresses.onChange(application, mark::changed)
     val access = accessModel(application, core, appearance, overviews, scope)
-    return AppStart.Ready(RunningApp(core, appearance, brand, overviews, access, speaker))
+    return AppStart.Ready(RunningApp(core, appearance, brand, overviews, access, mark.files, speaker))
 }
+
+/** "Download/CrossDesk", with the name of the company. */
+private fun receivedFiles(
+    context: Context,
+    brand: Brand,
+) = ReceivedFiles(AndroidDownloads(context), "${Environment.DIRECTORY_DOWNLOADS}/${folderName(brand.words.company)}")
 
 private fun loadBrand(
     appearance: Appearance,

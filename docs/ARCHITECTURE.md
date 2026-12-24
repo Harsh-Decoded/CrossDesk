@@ -41,12 +41,12 @@ CrossDesk is one Rust core shared by every app, plus thin native shells and oper
 | `VideoSourceFactory`, `VideoSource` | Encoded frames of one monitor | Capture + Cisco OpenH264, fetched by the installer or on first use (desktop), MediaProjection + MediaCodec (Android) |
 | `InputInjector` | Inject mouse, keys and text | SendInput, XTEST, RemoteDesktop portal, Android accessibility |
 | `ClipboardPort` | Read and write clipboard text | arboard, Android and iOS bridges |
-| `FileClipboardPort` | Notice copied files, and offer the files of the other side to the programs here (ADR-020) | OLE clipboard (Windows), own X11 selection and FUSE folder (Linux). Phones: none |
+| `FileClipboardPort` | Notice copied files, and offer the files of the other side to the programs here (ADR-020) | OLE clipboard (Windows), own X11 selection and FUSE folder (Linux). On a phone, buttons in the app take its place (`cdrp-app::phone`, ADR-022) |
 | `LocalFilesPort` | List and read the files that were copied here | `LocalFiles` |
 | `SoundRecorder` | What the device plays, never a microphone | PipeWire, WASAPI loopback, AudioPlaybackCapture (Android, through `SoundSource` in `cdrp-ffi`) |
 | `SoundPlayer` | Play the sound of another device on the standard output | PipeWire, WASAPI, AudioTrack and AudioQueue (Android and iOS, through `SoundOutput` in `cdrp-ffi`) |
 | `TrustStore` | Enrolled devices and their permissions | `JsonTrustStore` |
-| `DownloadStore` | Where received files are written | `FolderDownloadStore` |
+| `DownloadStore` | Where received files are written | `FolderDownloadStore`; on Android the list of downloads, through `PhoneDownloads` in `cdrp-ffi` |
 | `AuditLog` | Security events | `JsonlAuditLog` |
 | `ConsentPrompt` | Ask the person at the host; `dismiss` closes the question when the core stops waiting | Desktop dialog, Android dialog |
 | `HostObserver`, `ViewerObserver`, `VideoSink` | Push events and frames | `cdrp-app`, which tells the apps through `AppListener`, `HostScreen` and `SessionScreen` |

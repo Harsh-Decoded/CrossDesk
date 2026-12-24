@@ -30,7 +30,7 @@ Updates never delete anything. On Windows and Ubuntu, files you received stay in
 - **Windows, `.msi`**: an uninstall from Settings has no options, so your data stays; the service's copies are always removed. To remove your data as well: `msiexec /x CrossDesk_<version>_x64_en-US.msi DELETEAPPDATA=1`.
 - **Ubuntu, `.deb`**: `sudo apt remove cross-desk` keeps settings for a reinstall. `sudo apt purge cross-desk` removes everything CrossDesk saved, for every user on the computer.
 - **Ubuntu, AppImage**: delete the file, then `~/.local/share/crossdesk`.
-- **Android and iOS**: uninstalling removes all of CrossDesk's data, files you received included: save the ones you need elsewhere first. Nothing is kept in backups, so a reinstall starts fresh. On an iPhone or iPad you find received files in the Files app, under On My iPhone (or iPad) → CrossDesk.
+- **Android and iOS**: uninstalling removes all of CrossDesk's data. Nothing is kept in backups, so a reinstall starts fresh. On Android, files you received stay in Downloads, folder CrossDesk. On an iPhone or iPad they go with the app: save the ones you need elsewhere first. You find them in the Files app, under On My iPhone (or iPad) → CrossDesk.
 
 ## Repository
 

@@ -4,11 +4,11 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cdrp_app::{Answer, App, AppConfig, Change, HostPorts, NewPassword, Overview};
-use cdrp_application::ports::{ClipboardPort, SoundPlayer};
+use cdrp_app::{Answer, App, AppConfig, Change, FileClipboard, HostPorts, NewPassword, Overview};
+use cdrp_application::ports::{ClipboardPort, DownloadStore, SoundPlayer};
 use cdrp_discovery::DiscoveryEvent;
-use cdrp_presentation::{Access, Note, Right, Rights, Theme};
-use cdrp_storage::{AppPaths, move_received_files};
+use cdrp_presentation::{Access, FileRow, Note, Right, Rights, Theme};
+use cdrp_storage::{AppPaths, hand_over_received_files, move_received_files};
 use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
 
@@ -20,6 +20,7 @@ use crate::callbacks::{
 };
 use crate::ensure_platform_thread;
 use crate::error::FfiError;
+use crate::files::{DownloadPlace, ForeignDownloads};
 use crate::shared_screen::SharedScreen;
 use crate::sound::{PhonePlayer, PhoneRecorder, SoundOutput, SoundSource};
 use crate::types::{Announcement, Found};
@@ -46,11 +47,11 @@ impl CrossDeskCore {
     /// Opens (or creates) everything this phone keeps in `data_dir`. If that fails, the message
     /// is the one of `Appearance.cannotStart`, and the reason is in the log.
     ///
-    /// Received files go into `data_dir` too, unless there is a `download_folder` where the
-    /// person finds them (iOS). Files that are already in `data_dir` move there.
+    /// Received files go into `data_dir` too, unless `download_place` names a place where the
+    /// person finds them. Files that are already in `data_dir` move there.
     ///
     /// Without a `sound_output`, other devices are never heard.
-    #[uniffi::constructor(default(download_folder = None))]
+    #[uniffi::constructor(default(download_place = None))]
     pub fn new(
         data_dir: String,
         device_name: String,
@@ -58,7 +59,7 @@ impl CrossDeskCore {
         sound_output: Option<Arc<dyn SoundOutput>>,
         appearance: Arc<Appearance>,
         listener: Arc<dyn AppListener>,
-        download_folder: Option<String>,
+        download_place: Option<DownloadPlace>,
     ) -> Result<Arc<Self>, FfiError> {
         let cannot_start = || FfiError::Failed(appearance.cannot_start());
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -66,12 +67,25 @@ impl CrossDeskCore {
             .build()
             .inspect_err(|error| tracing::warn!(%error, "no threads for the core"))
             .map_err(|_| cannot_start())?;
+        let (folder, downloads) = match download_place {
+            Some(DownloadPlace::Folder { path }) => (Some(path), None),
+            Some(DownloadPlace::Phone { downloads }) => (None, Some(downloads)),
+            None => (None, None),
+        };
+        let paths = app_paths(&data_dir, folder);
+        let downloads = downloads
+            .map(|downloads| Arc::new(ForeignDownloads(downloads)) as Arc<dyn DownloadStore>);
+        if let Some(downloads) = downloads.clone() {
+            let old = paths.default_downloads.clone();
+            runtime.spawn(async move { hand_over_received_files(&old, downloads.as_ref()).await });
+        }
         let app = App::open(AppConfig {
-            paths: app_paths(&data_dir, download_folder),
+            paths,
             presenter: appearance.presenter(),
             clipboard: clipboard
                 .map(|clipboard| Arc::new(ForeignClipboard(clipboard)) as Arc<dyn ClipboardPort>),
-            file_clipboard: None,
+            file_clipboard: FileClipboard::Phone,
+            downloads,
             sound_player: sound_output
                 .map(|output| Arc::new(PhonePlayer::new(output)) as Arc<dyn SoundPlayer>),
             device_name: Some(device_name),
@@ -291,9 +305,18 @@ impl CrossDeskCore {
         self.app.stop_file(&file_id);
     }
 
-    /// Takes the line of a file that is no longer on its way off the screen.
+    /// The lines about files of one session, for a page that opens. Later ones come as news.
+    pub fn files_of(&self, session_id: String) -> Vec<FileRow> {
+        self.app.files_of(&session_id)
+    }
+
+    /// Takes the line of a file that is no longer on its way off the screen. Chosen files that
+    /// nobody pasted yet can then not be pasted any more.
     pub fn close_file(&self, file_id: String) {
-        self.app.close_file(&file_id);
+        let session = self.viewing.session();
+        if !session.is_some_and(|session| session.close_file(&file_id)) {
+            self.app.close_file(&file_id);
+        }
     }
 }
 

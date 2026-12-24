@@ -25,6 +25,7 @@ import com.crossdesk.android.look.color
 import com.crossdesk.android.ui.parts.LocalIsBehindASheet
 import com.crossdesk.android.ui.parts.LocalRoom
 import com.crossdesk.android.ui.parts.Room
+import com.crossdesk.android.ui.parts.SpokenNews
 import com.crossdesk.android.ui.people.AskSheet
 import com.crossdesk.android.ui.people.ConnectedLine
 import com.crossdesk.android.ui.session.VideoView
@@ -82,6 +83,7 @@ private fun Layers(
             // The next question is a new one: nothing that was ticked before counts for it.
             key(ask.id) { AskSheet(ask) { app.core.answer(ask.id, it) } }
         }
+        (view as? SessionView.Live)?.let { SpokenNews(it.session.files.news) }
     }
     SystemBarsFor(view)
 }

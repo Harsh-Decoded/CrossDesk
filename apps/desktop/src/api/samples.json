@@ -3171,11 +3171,12 @@
           "action": "cancel",
           "actionLabel": "Cancel",
           "busy": true,
+          "hint": null,
           "id": "01010101-0101-0101-0101-010101010101",
           "name": "site-photos.zip",
           "note": "Coming in, 31 of 48 MB",
           "over": false,
-          "path": null,
+          "paths": [],
           "percent": 64,
           "problem": false,
           "sessionId": "00000000-0000-0006-0000-00006b2a3f58"
@@ -3184,11 +3185,14 @@
           "action": "show",
           "actionLabel": "Show",
           "busy": false,
+          "hint": null,
           "id": "02020202-0202-0202-0202-020202020202",
           "name": "price-list.xlsx",
           "note": "84 KB, saved in Downloads",
           "over": false,
-          "path": "/home/sam/Downloads/price-list.xlsx",
+          "paths": [
+            "/home/sam/Downloads/price-list.xlsx"
+          ],
           "percent": 100,
           "problem": false,
           "sessionId": "00000000-0000-0006-0000-00006b2a3f58"

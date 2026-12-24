@@ -161,6 +161,7 @@ impl Report<'_> {
             transfer_id: self.transfer_id,
             file_name: self.file_name.clone(),
             pasted_with: None,
+            copied_here: None,
             direction: self.context.direction,
             bytes_done,
             bytes_total: self.bytes_total,

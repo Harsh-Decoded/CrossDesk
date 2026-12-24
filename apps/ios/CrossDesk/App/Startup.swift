@@ -17,9 +17,11 @@ enum Startup {
             let core = try CrossDeskCore(
                 dataDir: folders.data.path, deviceName: UIDevice.current.name,
                 clipboard: pasteboard, soundOutput: speaker, appearance: appearance, listener: events,
-                downloadFolder: folders.received.path
+                downloadPlace: .folder(path: folders.received.path)
             )
-            let model = AppModel(core: core, design: design, pasteboard: pasteboard, speaker: speaker, events: events)
+            let model = AppModel(
+                core: core, design: design, pasteboard: pasteboard, folders: folders, speaker: speaker, events: events
+            )
             let browser = NearbyBrowser(
                 onFound: core.found, onLost: core.lost, onRefused: { [weak model] in model?.isNetworkRefused = $0 }
             )

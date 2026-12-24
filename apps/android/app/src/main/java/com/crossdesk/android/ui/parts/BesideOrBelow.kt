@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
@@ -41,6 +45,24 @@ fun BesideOrBelow(
             below(wordsPart.measure(loose), endPlace, constraints.maxWidth)
         }
     }
+}
+
+/** For the part of the words that ends with "…" if it is too long. It needs no room for a whole word, and file names are one. */
+fun Modifier.mayBeCutOff(): Modifier = then(MayBeCutOff)
+
+private object MayBeCutOff : LayoutModifier {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val place = measurable.measure(constraints)
+        return layout(place.width, place.height) { place.placeRelative(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = 0
 }
 
 private fun MeasureScope.beside(

@@ -1,6 +1,6 @@
 //! Files on their way in the sessions that are running, in both directions.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -29,23 +29,25 @@ struct Lines {
     rows: Vec<FileRow>,
     /// Only their files have a line. The last news of a file can come after its session ended.
     running: HashSet<SessionId>,
+    /// What the screen was not told yet, the oldest first.
+    untold: VecDeque<FileRow>,
+    /// Somebody is telling the screen now. That one tells it everything, so that the order is right.
+    is_telling: bool,
 }
 
 impl Lines {
-    /// Returns whether a screen has to know.
-    fn show(&mut self, session: SessionId, row: &FileRow) -> bool {
+    fn put(&mut self, session: SessionId, row: FileRow) {
         if !self.running.contains(&session) {
-            return false;
+            return;
         }
         if row.over {
             self.rows.retain(|known| known.id != row.id);
-            return true;
+        } else if let Some(known) = self.rows.iter_mut().find(|known| known.id == row.id) {
+            *known = row.clone();
+        } else {
+            self.rows.push(row.clone());
         }
-        match self.rows.iter_mut().find(|known| known.id == row.id) {
-            Some(known) => *known = row.clone(),
-            None => self.rows.push(row.clone()),
-        }
-        true
+        self.untold.push_back(row);
     }
 }
 
@@ -68,7 +70,7 @@ impl Files {
         if self.is_new_paste(update) {
             self.take_away_problem(update.session_id);
         }
-        self.show(update.session_id, &self.presenter.file(update, side));
+        self.show(update.session_id, self.presenter.file(update, side));
     }
 
     fn is_new_paste(&self, update: &TransferUpdate) -> bool {
@@ -82,27 +84,49 @@ impl Files {
     pub fn paste_problem(&self, problem: PasteProblem, session: SessionId, device: &str) {
         self.show(
             session,
-            &self.presenter.paste_problem(problem, session, device),
+            self.presenter.paste_problem(problem, session, device),
         );
     }
 
     /// A paste works now, so nobody needs to read why the last one did not.
-    fn take_away_problem(&self, session: SessionId) {
+    pub fn take_away_problem(&self, session: SessionId) {
         let id = FileRow::paste_problem_id(session);
         if let Some(problem) = self.list().into_iter().find(|row| row.id == id) {
             let over = true;
-            self.show(session, &FileRow { over, ..problem });
+            self.show(session, FileRow { over, ..problem });
         }
     }
 
-    fn show(&self, session: SessionId, row: &FileRow) {
-        if self
-            .lines
-            .lock()
-            .is_ok_and(|mut lines| lines.show(session, row))
-        {
-            self.listener.file(row);
+    fn show(&self, session: SessionId, row: FileRow) {
+        self.put(session, row);
+        self.tell();
+    }
+
+    /// Changes a line. The screen hears it with the next [`Self::tell`].
+    pub fn put(&self, session: SessionId, row: FileRow) {
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.put(session, row);
         }
+    }
+
+    /// Never call this while something is locked: the screen can do anything then.
+    pub fn tell(&self) {
+        let mut is_first = true;
+        while let Some(row) = self.next_untold(is_first) {
+            is_first = false;
+            self.listener.file(&row);
+        }
+    }
+
+    /// `is_first`: nobody else may be telling the screen.
+    fn next_untold(&self, is_first: bool) -> Option<FileRow> {
+        let mut lines = self.lines.lock().ok()?;
+        if is_first && lines.is_telling {
+            return None;
+        }
+        let row = lines.untold.pop_front();
+        lines.is_telling = row.is_some();
+        row
     }
 
     pub fn list(&self) -> Vec<FileRow> {
@@ -117,6 +141,7 @@ impl Files {
             lines.running.remove(&session);
             let session = session.to_string();
             lines.rows.retain(|row| row.session_id != session);
+            lines.untold.retain(|row| row.session_id != session);
         }
     }
 
@@ -128,6 +153,13 @@ impl Files {
 }
 
 impl App {
+    /// The lines of one session. The whole [`crate::Overview`] would read the activity from the disk.
+    pub fn files_of(&self, session_id: &str) -> Vec<FileRow> {
+        let mut files = self.files.list();
+        files.retain(|row| row.session_id == session_id);
+        files
+    }
+
     /// Takes the line of a file that is no longer on its way off the screen.
     pub fn close_file(&self, file_id: &str) {
         self.files.close(file_id);
@@ -138,7 +170,7 @@ impl App {
     pub fn received_file(&self, file_id: &str) -> Option<PathBuf> {
         let rows = self.files.list();
         let row = rows.into_iter().find(|row| row.id == file_id)?;
-        row.path.map(PathBuf::from)
+        row.paths.into_iter().next().map(PathBuf::from)
     }
 
     /// Sends a file to a person who is connected to this device. Ends when the file is there.
@@ -227,6 +259,7 @@ mod tests {
             transfer_id: TransferId::from_uuid(Uuid::nil()),
             file_name: "Plans".to_owned(),
             pasted_with: Some(2),
+            copied_here: None,
             direction: TransferDirection::Upload,
             bytes_done: 1,
             bytes_total: 2,

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cdrp_application::ports::{CopiedFiles, ListError, LocalFilesPort};
+use cdrp_application::ports::{CopiedFiles, CopiedHere, ListError, LocalFilesPort};
 use tempfile::TempDir;
 
 use super::LocalFiles;
@@ -41,8 +41,8 @@ impl Disk {
 }
 
 fn list<P: AsRef<Path>>(paths: &[P]) -> Result<Arc<dyn CopiedFiles>, ListError> {
-    let paths: Vec<PathBuf> = paths.iter().map(|path| path.as_ref().into()).collect();
-    LocalFiles.list(&paths)
+    let paths = paths.iter().map(|path| path.as_ref().into()).collect();
+    LocalFiles.list(&CopiedHere { copy: 1, paths })
 }
 
 /// Every entry in the order of the list, with the folders it is in: `Plans/ground.pdf`.

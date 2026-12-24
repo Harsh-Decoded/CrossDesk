@@ -13,7 +13,7 @@ use cdrp_application::CancellationToken;
 use cdrp_application::host::{HostDependencies, HostService};
 use cdrp_application::ports::{
     ConsentDecision, ConsentPrompt, ConsentRequest, DownloadStore, HostEvent, HostObserver,
-    IncomingFile, StorageError,
+    IncomingFile, NewFolder, StorageError,
 };
 use cdrp_discovery::{Advertisement, LanDiscovery};
 use cdrp_domain::transfer::SafeFileName;
@@ -59,10 +59,15 @@ struct NoDownloads;
 #[async_trait]
 impl DownloadStore for NoDownloads {
     async fn begin(&self, _name: &SafeFileName) -> Result<Box<dyn IncomingFile>, StorageError> {
-        Err(StorageError::Io(
-            "files cannot be received at the sign-in screen".to_owned(),
-        ))
+        Err(nobody_here())
     }
+    async fn new_folder(&self, _name: &SafeFileName) -> Result<NewFolder, StorageError> {
+        Err(nobody_here())
+    }
+}
+
+fn nobody_here() -> StorageError {
+    StorageError::Io("files cannot be received at the sign-in screen".to_owned())
 }
 
 fn failed(error: impl std::fmt::Display) -> String {

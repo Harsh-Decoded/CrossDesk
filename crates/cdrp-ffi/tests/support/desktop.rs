@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use cdrp_app::{App, AppConfig, CancellationToken, Change, HostPorts, HostScreen, NewPassword};
+use cdrp_app::{
+    App, AppConfig, CancellationToken, Change, FileClipboard, HostPorts, HostScreen, NewPassword,
+};
 use cdrp_application::ports::{
     InputInjector, MediaError, SystemError, VideoSource, VideoSourceFactory,
 };
@@ -14,6 +16,7 @@ use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
 
+use super::clipboard::Clipboard;
 use super::{ALL_RIGHTS, Clock, PASSWORD, Told, free_port};
 
 pub struct Desktop {
@@ -22,7 +25,8 @@ pub struct Desktop {
     pub runtime: Runtime,
     /// Whether the mouse pointer is in the pictures of the newest session.
     pub pointer: Arc<AtomicBool>,
-    _folder: TempDir,
+    pub clipboard: Arc<Clipboard>,
+    pub folder: TempDir,
 }
 
 impl Desktop {
@@ -30,11 +34,13 @@ impl Desktop {
         let folder = tempfile::tempdir().unwrap();
         let runtime = Runtime::new().unwrap();
         let presenter = Presenter::new(Brand::default(), Platform::Linux, Arc::new(Clock));
+        let clipboard = Arc::new(Clipboard::default());
         let app = App::open(AppConfig {
             paths: cdrp_storage::AppPaths::in_folder(folder.path()),
             presenter: Arc::new(presenter),
-            clipboard: None,
-            file_clipboard: None,
+            clipboard: Some(clipboard.clone()),
+            file_clipboard: FileClipboard::System(clipboard.clone()),
+            downloads: None,
             sound_player: None,
             device_name: Some("Desktop".to_owned()),
             sign_in_service: None,
@@ -46,7 +52,8 @@ impl Desktop {
             app,
             runtime,
             pointer: Arc::default(),
-            _folder: folder,
+            clipboard,
+            folder,
         }
     }
 

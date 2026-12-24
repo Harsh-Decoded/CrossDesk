@@ -13,7 +13,7 @@ import com.crossdesk.android.RunningApp
 import uniffi.crossdesk_ffi.Notice
 import uniffi.crossdesk_ffi.People
 
-/** What Android shows for the app: the lasting notice, someone who asks, and the end of the sharing. */
+/** What Android shows for the app: the lasting notice, someone who asks, the end of the sharing, and that files are chosen. */
 class ShareNotices(
     private val context: Context,
     private val app: RunningApp,
@@ -24,6 +24,7 @@ class ShareNotices(
     init {
         createChannel(SHARING, R.string.channel_sharing, NotificationManager.IMPORTANCE_LOW)
         createChannel(REQUESTS, R.string.channel_requests, NotificationManager.IMPORTANCE_HIGH)
+        createChannel(CHOOSING, R.string.channel_choosing, NotificationManager.IMPORTANCE_LOW)
     }
 
     private fun createChannel(
@@ -74,6 +75,12 @@ class ShareNotices(
 
     fun removeStoppedByAndroid() = manager.cancel(STOPPED_ID)
 
+    /** It stays as long as Android's list of files is open. */
+    fun choosingFiles(device: String): Notification {
+        val notice = app.appearance.choosingFilesNotice(device)
+        return builder(CHOOSING, notice).setOngoing(true).build()
+    }
+
     private fun builder(
         channel: String,
         notice: Notice,
@@ -98,8 +105,12 @@ class ShareNotices(
         const val LASTING_ID = 1
         private const val REQUEST_ID = 2
         private const val STOPPED_ID = 3
+        const val CHOOSING_ID = 4
         private const val SHARING = "sharing"
         private const val REQUESTS = "requests"
+        private const val CHOOSING = "choosing"
+
+        /** Without these, nobody sees what others do with this phone. */
         val CHANNELS = listOf(SHARING, REQUESTS)
     }
 }

@@ -1,6 +1,7 @@
 package com.crossdesk.android
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
@@ -22,6 +23,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.crossdesk.android.files.ChoosingFilesService
+import com.crossdesk.android.files.ChosenFiles
 import com.crossdesk.android.host.ScreenShareService
 import com.crossdesk.android.look.AppLook
 import com.crossdesk.android.look.BrandTheme
@@ -34,11 +37,13 @@ import com.crossdesk.android.ui.parts.MeasuredRoom
 import com.crossdesk.android.ui.parts.Room
 import com.crossdesk.android.ui.session.RemoteVideo
 
+/** Every kind of file. */
+private const val EVERY_KIND = "*/*"
 private const val ANDROID_17 = 37
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
-    private val phone by lazy { ThisActivity(this) { askForNotices() } }
+    private val phone by lazy { ThisActivity(this, { askForNotices() }, { device -> openFileList(device) }) }
 
     private val askToShare =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -51,6 +56,13 @@ class MainActivity : ComponentActivity() {
         }
 
     private val askForNotices = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val chooseFiles =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { chosen ->
+            ChoosingFilesService.stop(this)
+            val files = ChosenFiles(applicationContext.contentResolver)
+            if (chosen.isNotEmpty()) model.models?.sessions?.offerFiles { files.lookAt(chosen) }
+        }
 
     private val askForSound =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
@@ -149,6 +161,16 @@ class MainActivity : ComponentActivity() {
                 .setAudioRequested(true)
                 .build()
         return projection.createScreenCaptureIntent(withSound)
+    }
+
+    private fun openFileList(device: String) {
+        ChoosingFilesService.start(this, device)
+        try {
+            chooseFiles.launch(arrayOf(EVERY_KIND))
+        } catch (_: ActivityNotFoundException) {
+            // No phone is without this list, but a changed Android can be.
+            ChoosingFilesService.stop(this)
+        }
     }
 
     /** Without them nobody sees who asks to connect while another app is open. */

@@ -42,6 +42,7 @@ class LiveSession(
     val code = session.code()
     val input = RemoteInputController(::send, inputModes.mode.value)
     val keys = SpecialKeys(::send)
+    val files = SessionFiles(core, session)
 
     private val _tools =
         MutableStateFlow(SessionTools(remote.rights, screenId = remote.firstScreen, showsPointer = remote.showsPointer))

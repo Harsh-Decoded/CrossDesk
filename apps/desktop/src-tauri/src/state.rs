@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cdrp_app::{App, AppConfig, HostPorts};
+use cdrp_app::{App, AppConfig, FileClipboard, HostPorts};
 use cdrp_platform::{CodecLibrary, PlatformConfig};
 use cdrp_presentation::Presenter;
 use cdrp_storage::AppPaths;
@@ -51,7 +51,9 @@ impl AppState {
             paths,
             presenter,
             clipboard: platform.clipboard,
-            file_clipboard: cdrp_platform::file_clipboard(runtime.clone()),
+            file_clipboard: cdrp_platform::file_clipboard(runtime.clone())
+                .map_or(FileClipboard::None, FileClipboard::System),
+            downloads: None,
             sound_player: cdrp_platform::sound_player(),
             device_name: None,
             sign_in_service: sign_in_service(),

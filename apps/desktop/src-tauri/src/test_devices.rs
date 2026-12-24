@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use cdrp_app::{
-    Answer, App, AppConfig, AppListener, CancellationToken, Change, Connected, HostPorts,
-    HostScreen, SessionNews, SessionScreen,
+    Answer, App, AppConfig, AppListener, CancellationToken, Change, Connected, FileClipboard,
+    HostPorts, HostScreen, SessionNews, SessionScreen,
 };
 use cdrp_application::ports::{
     InputInjector, MediaError, SystemError, VideoSink, VideoSource, VideoSourceFactory,
@@ -45,7 +45,8 @@ impl Device {
                 Arc::new(SystemClock),
             )),
             clipboard: None,
-            file_clipboard: None,
+            file_clipboard: FileClipboard::None,
+            downloads: None,
             sound_player: None,
             sign_in_service: None,
             device_name: Some(name.to_owned()),

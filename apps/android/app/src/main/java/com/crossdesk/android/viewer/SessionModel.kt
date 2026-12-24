@@ -1,16 +1,22 @@
 package com.crossdesk.android.viewer
 
+import com.crossdesk.android.files.folderOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.crossdesk_ffi.ChosenFile
 import uniffi.crossdesk_ffi.Connection
 import uniffi.crossdesk_ffi.CrossDeskCore
 import uniffi.crossdesk_ffi.FfiException
 import uniffi.crossdesk_ffi.FfiFrame
+import uniffi.crossdesk_ffi.FileAction
+import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.Note
 import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.Rights
@@ -41,6 +47,8 @@ class SessionModel(
     private val core: CrossDeskCore,
     private val inputModes: InputModeChoice,
     private val headphones: Headphones,
+    private val fileNews: Flow<FileRow>,
+    private val freeBytes: () -> ULong?,
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
 ) {
@@ -51,6 +59,16 @@ class SessionModel(
 
     /** The newest one. What an older one still has to say does not count. */
     private var attempt: Attempt? = null
+
+    /** What the person chose last, while it is looked at. */
+    private var choice: Job? = null
+
+    /** The session on the screen, if there is one. */
+    private val live get() = (_view.value as? SessionView.Live)?.session
+
+    init {
+        scope.launch { fileNews.collect { live?.files?.show(it) } }
+    }
 
     /** Without a password, the person there is asked. */
     fun connect(
@@ -72,7 +90,29 @@ class SessionModel(
 
     /** Ends the session. The other side of it is a message that says how long it was. */
     fun disconnect() {
-        (_view.value as? SessionView.Live)?.session?.end()
+        live?.end()
+    }
+
+    /** [look] finds out what was chosen. That can take long: the files can be in a cloud. A newer choice does not wait for it. */
+    fun offerFiles(look: () -> List<ChosenFile>) {
+        val files = live?.files ?: return
+        choice?.cancel()
+        choice = scope.launch { files.offer(withContext(worker) { look() }) }
+    }
+
+    /** The button of a line about files. [show] opens a folder, "Download/CrossDesk". */
+    fun press(
+        row: FileRow,
+        show: (folder: String) -> Unit,
+    ) {
+        val files = live?.files ?: return
+        when (row.action) {
+            FileAction.CANCEL -> files.stop(row)
+            FileAction.PASTE -> files.paste()
+            FileAction.SAVE -> scope.launch(worker) { files.save(freeBytes()) }
+            FileAction.SHOW -> folderOf(row.paths)?.let(show)
+            FileAction.CLOSE -> files.close(row)
+        }
     }
 
     /** Leaves the page, whatever it shows: an attempt is stopped, and a session ends. */
@@ -86,7 +126,7 @@ class SessionModel(
 
     /** Headphones were pulled out, or another app plays now. The person can switch the sound on again. */
     fun silence() {
-        (_view.value as? SessionView.Live)?.session?.hearSound(false)
+        live?.hearSound(false)
     }
 
     private fun isNewest(mine: Attempt) = synchronized(this) { attempt === mine }
@@ -127,7 +167,7 @@ class SessionModel(
                     val live = LiveSession(core, answer.session, pictures, inputModes, headphones)
                     val isShown = whileNewest(this) { if (!hasEnded) start(live) }
                     // Without a page, nobody could end it.
-                    if (!isShown) live.end()
+                    if (isShown) live.files.showEarlier() else live.end()
                 }
                 is Connection.Refused -> whileNewest(this) { show(answer.note) }
                 Connection.Cancelled -> Unit
@@ -161,12 +201,12 @@ class SessionModel(
 
         private fun changeRights(rights: Rights) {
             newRights = rights
-            (_view.value as? SessionView.Live)?.session?.changeRights(rights)
+            live?.changeRights(rights)
         }
 
         private fun changeNoSound(reason: String?) {
             noSound = reason
-            (_view.value as? SessionView.Live)?.session?.changeNoSound(reason)
+            live?.changeNoSound(reason)
         }
     }
 }

@@ -20,6 +20,7 @@ required-features = ["cli"]
 cli = ["uniffi/cli"]
 
 [dependencies]
+async-trait.workspace = true
 cdrp-app.workspace = true
 cdrp-application.workspace = true
 cdrp-discovery.workspace = true

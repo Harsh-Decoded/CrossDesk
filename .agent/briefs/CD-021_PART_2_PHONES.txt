@@ -1,6 +1,6 @@
 FEATURE BRIEF: CD-021, PART 2: COPY AND PASTE FILES WITH A PHONE
 
-Status: draft of 2026-12-23, waits for the owner. Nothing is built before the approval.
+Status: approved by the owner on 2026-12-23 ("Build it as described", Q-015 part 2).
 
 WHY
   The owner said on 2026-12-23: "Cover phone if possible". It is possible while the phone controls a
@@ -96,6 +96,23 @@ TEST PLAN
   - Automatic: the rules between two real cores (cdrp-ffi) and with the real Linux app; the lines and
     buttons in the unit tests of both apps.
   - By hand on a real Android phone and iPhone: every picture of the preview, 1 GB, an iCloud file.
+
+ADDED WHILE BUILDING (not in the approved text)
+  - Android: while the list of files is open, a silent notice says "Connected to Front desk PC" and
+    "Choose the files to paste there." Android demands it for the short service that keeps the visit.
+  - Words for one file ("1 file is ready", "The file did not arrive") and for more reasons: "It was
+    stopped on Front desk PC.", "A file was changed on Front desk PC. Tap Save again.", "This phone
+    cannot save more. Make room, then tap Save again.", "Front desk PC did not take all of them."
+    (somebody skipped a file there), "Front desk PC does not give them now. Unlock it, then tap Save
+    again.", and "copy the files again" instead of "tap Save again" once there is no button any more.
+  - "Files were not pasted" also when the computer has taken the right to control away: "Front desk
+    PC does not let you control it. Someone there can change that."
+  - Two taps on "Paste" within two seconds count as one.
+  - Files with the same names but other contents, copied on the computer while the first ones are
+    being saved, get a line of their own when the first ones are there.
+  - If only folders were copied, the line counts them: "2 folders copied".
+  - The lines cover at most the lower half of the picture. With large text or several lines, they
+    scroll.
 
 SIZE ESTIMATE: large, after part 1. Main uncertainty: the two things that were not tried yet.
 

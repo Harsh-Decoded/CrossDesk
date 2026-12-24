@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 use async_trait::async_trait;
-use cdrp_application::ports::{DownloadStore, IncomingFile, StorageError};
+use cdrp_application::ports::{DownloadStore, IncomingFile, NewFolder, StorageError};
 use cdrp_domain::transfer::SafeFileName;
 use cdrp_storage::FolderDownloadStore;
 
@@ -38,5 +38,11 @@ impl Downloads {
 impl DownloadStore for Downloads {
     async fn begin(&self, name: &SafeFileName) -> Result<Box<dyn IncomingFile>, StorageError> {
         FolderDownloadStore::new(self.folder()).begin(name).await
+    }
+
+    async fn new_folder(&self, name: &SafeFileName) -> Result<NewFolder, StorageError> {
+        FolderDownloadStore::new(self.folder())
+            .new_folder(name)
+            .await
     }
 }

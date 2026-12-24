@@ -557,7 +557,9 @@ fn received_files_go_where_the_phone_shows_them() {
         None,
         Appearance::new(Arc::new(NoFiles), Arc::new(Clock)),
         Arc::new(Told::default()),
-        Some(visible.display().to_string()),
+        Some(DownloadPlace::Folder {
+            path: visible.display().to_string(),
+        }),
     )
     .unwrap();
     core.use_theme(Theme::Dark).unwrap();

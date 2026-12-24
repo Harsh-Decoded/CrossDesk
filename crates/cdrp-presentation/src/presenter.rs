@@ -16,6 +16,7 @@ use crate::look::Look;
 use crate::notes::{Note, NoteKind, NoteNames};
 use crate::notices::{AndroidHints, Notice, TrayMenu};
 use crate::people::{People, Person};
+use crate::phone_files::{PhoneFiles, PhoneFilesState};
 use crate::remote::{RemoteScreen, Right, Rights};
 use crate::time::LocalClock;
 use crate::transfers::{FileRow, Side};
@@ -156,6 +157,17 @@ impl Presenter {
         kind.note(names, connected_seconds)
     }
 
+    /// A session of this phone that ended because the network dropped, before all files were there.
+    pub fn lost_with_files_note(&self, device: &str) -> Note {
+        Note {
+            text: format!(
+                "Not all files arrived. Keep {} open until they are there.",
+                self.brand.name
+            ),
+            ..self.note(NoteKind::Lost, device, None)
+        }
+    }
+
     /// Someone at the other device is being asked, and must see this same code. The password is
     /// only offered as another way in if that device has one.
     pub fn waiting_note(&self, device: &str, code: String, has_password: bool) -> Note {
@@ -193,7 +205,12 @@ impl Presenter {
     }
 
     pub fn file(&self, update: &TransferUpdate, side: Side) -> FileRow {
-        FileRow::new(update, side, self.here)
+        FileRow::new(update, side, &self.brand, self.here)
+    }
+
+    /// Files that a person on this phone copies or pastes, while they are not on their way.
+    pub fn phone_files(&self, files: PhoneFiles<'_>, state: PhoneFilesState) -> FileRow {
+        FileRow::on_phone(files, state, &self.brand, self.here)
     }
 
     /// Why files were not pasted on `device`, or cannot be pasted here.
@@ -203,7 +220,7 @@ impl Presenter {
         session: SessionId,
         device: &str,
     ) -> FileRow {
-        FileRow::paste_problem(problem, session, device, &self.brand)
+        FileRow::paste_problem(problem, session, device, &self.brand, self.here)
     }
 
     // ------------------------------------------------------------ outside the app
@@ -238,6 +255,10 @@ impl Presenter {
 
     pub fn stopped_by_android_notice(&self) -> Notice {
         Notice::stopped_by_android(&self.brand)
+    }
+
+    pub fn choosing_files_notice(&self, device: &str) -> Notice {
+        Notice::choosing_files(device)
     }
 
     pub fn android_hints(&self) -> AndroidHints {

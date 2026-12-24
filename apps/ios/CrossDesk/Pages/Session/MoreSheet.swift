@@ -20,20 +20,13 @@ struct MoreSheet: View {
     private var keys: some View {
         VStack(spacing: 0) {
             ForEach(live.remote.keys, id: \.id) { action in
-                Button {
+                MoreRow(title: action.label, keys: action.keys) {
                     live.press(action)
                     live.closeMore()
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(action.label).textStyle(.body)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(action.keys).textStyle(.small).foregroundColor(style.color(\.muted))
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 44)
                 }
-                .buttonStyle(Pressable())
+                if action.id == "paste" && live.canPasteFiles {
+                    MoreRow(title: "Paste files from this phone…", action: live.chooseFiles)
+                }
             }
         }
     }
@@ -89,5 +82,29 @@ struct MoreSheet: View {
 
     private func pickScreen(_ id: String) {
         if let screen = UInt32(id) { live.pickScreen(screen) }
+    }
+}
+
+/// Something to do on the other device, and the keys that do the same on a keyboard.
+private struct MoreRow: View {
+    let title: String
+    var keys = ""
+    let action: () -> Void
+    @Environment(\.style) private var style
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title).textStyle(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !keys.isEmpty {
+                    Text(keys).textStyle(.small).foregroundColor(style.color(\.muted))
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(Pressable())
     }
 }

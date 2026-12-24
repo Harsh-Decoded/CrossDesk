@@ -42,6 +42,13 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- Ends with the app's task: then nobody will say any more that the list of files is closed. -->
+        <service
+            android:name=".files.ChoosingFilesService"
+            android:exported="false"
+            android:foregroundServiceType="shortService"
+            android:stopWithTask="true" />
+
         <service
             android:name=".host.RemoteControlService"
             android:exported="false"

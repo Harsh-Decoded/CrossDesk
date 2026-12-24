@@ -1,10 +1,17 @@
 //! Takes the received files along when they get another folder.
 
-use std::fs::{self, File};
+use std::fs::{self, File, FileType};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use cdrp_application::ports::{DownloadStore, StorageError};
 use cdrp_domain::transfer::SafeFileName;
+use tokio::io::AsyncReadExt;
+
+use crate::json_file::io_error;
+
+/// Read and written at once.
+const PIECE_BYTES: usize = 256 * 1024;
 
 /// Moves every received file from `old` to `new`, and removes what is left of files that never
 /// arrived completely. Nothing in `new` is replaced: a file whose name is taken gets a number.
@@ -23,13 +30,51 @@ pub fn move_received_files(old: &Path, new: &Path) {
     let _ = fs::remove_dir(old);
 }
 
+/// The same for a store that is no folder of its own, such as the Downloads of Android.
+pub async fn hand_over_received_files(old: &Path, downloads: &dyn DownloadStore) {
+    let folder = old.to_path_buf();
+    let looking = tokio::task::spawn_blocking(move || {
+        remove_half_files(&folder);
+        files_in(&folder)
+    });
+    for file in looking.await.unwrap_or_default() {
+        if hand_over(&file, downloads).await.is_err() {
+            // The reason can have the name of the file in it.
+            tracing::warn!("a received file could not be handed over");
+        }
+    }
+    let _ = tokio::fs::remove_dir(old).await;
+}
+
+async fn hand_over(file: &Path, downloads: &dyn DownloadStore) -> Result<(), StorageError> {
+    let name = SafeFileName::closest(name_of(file).unwrap_or_default());
+    let mut old = tokio::fs::File::open(file).await.map_err(io_error)?;
+    let mut new = downloads.begin(&name).await?;
+    let mut piece = vec![0; PIECE_BYTES];
+    loop {
+        let length = old.read(&mut piece).await.map_err(io_error)?;
+        match piece.get(..length) {
+            Some(bytes) if !bytes.is_empty() => new.write(bytes).await?,
+            _ => break,
+        }
+    }
+    new.commit().await?;
+    // Only now is it safe in its new place.
+    tokio::fs::remove_file(file).await.map_err(io_error)
+}
+
 /// If the app was ended while a file was coming in, its first part is still there, hidden.
+///
+/// Copied folders have such files, too.
 fn remove_half_files(folder: &Path) {
     for file in files_in(folder).iter().filter(|file| is_half(file)) {
         if let Err(error) = fs::remove_file(file) {
             tracing::warn!(%error, "a file that did not arrive completely could not be removed");
         }
     }
+    folders_in(folder)
+        .iter()
+        .for_each(|folder| remove_half_files(folder));
 }
 
 /// As `FolderDownloadStore` names them. The name of a complete file never starts with a dot.
@@ -42,10 +87,19 @@ fn is_half(file: &Path) -> bool {
 }
 
 fn files_in(folder: &Path) -> Vec<PathBuf> {
+    paths_in(folder, |kind| kind.is_file())
+}
+
+/// Without links to folders, which can lead anywhere.
+fn folders_in(folder: &Path) -> Vec<PathBuf> {
+    paths_in(folder, |kind| kind.is_dir())
+}
+
+fn paths_in(folder: &Path, is_wanted: impl Fn(FileType) -> bool) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     entries
+        .filter(|entry| entry.file_type().is_ok_and(&is_wanted))
         .map(|entry| entry.path())
-        .filter(|path| path.is_file())
         .collect()
 }
 
@@ -80,7 +134,6 @@ fn name_of(file: &Path) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use cdrp_application::ports::DownloadStore;
     use tempfile::TempDir;
 
     use super::*;
@@ -168,7 +221,8 @@ mod tests {
     async fn what_never_arrived_completely_is_removed() {
         let folders = Folders::new();
         let name = SafeFileName::sanitize("film.mp4").unwrap();
-        for folder in [&folders.old, &folders.new] {
+        let plans = folders.new.join("Plans");
+        for folder in [&folders.old, &folders.new, &plans] {
             let store = FolderDownloadStore::new(folder.clone());
             let mut file = store.begin(&name).await.unwrap();
             file.write(b"half").await.unwrap();
@@ -179,6 +233,37 @@ mod tests {
         fs::write(folders.new.join(".hidden"), "of somebody else").unwrap();
         folders.move_files();
         assert_eq!(texts(&folders.new), is(&[(".hidden", "of somebody else")]));
+        assert!(files_in(&plans).is_empty());
         assert!(!folders.old.exists());
+    }
+
+    #[tokio::test]
+    async fn received_files_can_be_handed_over() {
+        let folders = Folders::new();
+        let long = "plan ".repeat(PIECE_BYTES / 4);
+        fs::write(folders.old.join("plan.txt"), &long).unwrap();
+        fs::write(folders.old.join("empty.txt"), "").unwrap();
+        fs::write(folders.new.join("plan.txt"), "first").unwrap();
+        let downloads = FolderDownloadStore::new(folders.new.clone());
+        hand_over_received_files(&folders.old, &downloads).await;
+        assert_eq!(
+            texts(&folders.new),
+            is(&[
+                ("empty.txt", ""),
+                ("plan (2).txt", &long),
+                ("plan.txt", "first")
+            ])
+        );
+        assert!(!folders.old.exists());
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_handed_over_is_kept() {
+        let folders = Folders::new();
+        fs::write(folders.old.join("plan.pdf"), "plan").unwrap();
+        let in_the_way = folders.root.path().join("a file");
+        fs::write(&in_the_way, "").unwrap();
+        hand_over_received_files(&folders.old, &FolderDownloadStore::new(in_the_way)).await;
+        assert_eq!(texts(&folders.old), is(&[("plan.pdf", "plan")]));
     }
 }

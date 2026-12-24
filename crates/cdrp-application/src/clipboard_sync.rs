@@ -44,6 +44,8 @@ struct Shared {
     newest_from_there: tokio::sync::Mutex<u64>,
     giver: Option<Arc<Giver>>,
     taker: Option<Arc<Taker>>,
+    /// Files here say nothing about the text on the clipboard.
+    files_are_apart: bool,
 }
 
 impl ClipboardSync {
@@ -55,6 +57,9 @@ impl ClipboardSync {
         let switched_on = watch::Sender::new(true);
         let copies: Arc<AtomicU64> = Arc::default();
         let sharing = Sharing::new(Permission::Clipboard, permissions, switched_on.subscribe());
+        let files_are_apart = files
+            .as_ref()
+            .is_some_and(|files| files.ports.clipboard.is_apart_from_text());
         let (giver, taker) = files.map_or((None, None), |files| {
             files.start(
                 sharing.needing(PermissionSet::copied_files()),
@@ -71,6 +76,7 @@ impl ClipboardSync {
                 newest_from_there: tokio::sync::Mutex::default(),
                 giver,
                 taker,
+                files_are_apart,
             }),
         }
     }
@@ -246,6 +252,10 @@ impl Shared {
             Some(files) => files.look().await?,
             None => FilesHere::None,
         };
+        if self.files_are_apart && files != FilesHere::None {
+            // The text can wait: it would take the place of the files on the other side.
+            return Ok(None);
+        }
         if files == FilesHere::New {
             // So that the clipboard knows their paths when only these are left there.
             self.read_local().await;
@@ -265,7 +275,11 @@ impl Shared {
         }
     }
 
+    /// Files took the place of the text on the clipboard here.
     fn forget_text(&self) {
+        if self.files_are_apart {
+            return;
+        }
         if let Ok(mut guard) = self.guard.lock() {
             *guard = ClipboardLoopGuard::new();
         }

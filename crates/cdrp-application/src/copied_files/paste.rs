@@ -57,6 +57,16 @@ pub(crate) struct FileSession {
     pub tasks: TaskTracker,
 }
 
+/// Known only on the side where the files were copied.
+#[derive(Clone, Default)]
+pub(crate) struct CopiedOnThisSide {
+    /// See [`CopiedHere`](crate::ports::CopiedHere).
+    pub number: u64,
+    /// Set when a file has changed, and when somebody presses Cancel: that ends the paste, but the
+    /// files are still on the clipboard.
+    pub give_again: Arc<AtomicBool>,
+}
+
 /// A list that can be read, by us or by the other side.
 #[derive(Clone)]
 pub(crate) struct OpenList {
@@ -96,15 +106,12 @@ enum Event {
 }
 
 impl OpenList {
-    /// `give_again`: only on the side where the files were copied. It is set when a file has changed,
-    /// and when somebody presses Cancel: that ends the paste, but the files are still on the
-    /// clipboard there.
     pub(crate) fn new(
         session: &FileSession,
         copy: u64,
         list: &CopiedList,
         direction: TransferDirection,
-        give_again: Option<Arc<AtomicBool>>,
+        copied_here: Option<CopiedOnThisSide>,
     ) -> Self {
         let (events, receiver) = mpsc::unbounded_channel();
         let open = Self {
@@ -116,7 +123,7 @@ impl OpenList {
         let watcher = Watcher {
             session: session.clone(),
             copy,
-            give_again,
+            copied_here,
             direction,
             title: list.title(),
             list: list.clone(),
@@ -232,7 +239,7 @@ struct Watcher {
     session: FileSession,
     copy: u64,
     /// `None` when the files were copied on the other side.
-    give_again: Option<Arc<AtomicBool>>,
+    copied_here: Option<CopiedOnThisSide>,
     direction: TransferDirection,
     /// The first name, and how many more there are.
     title: (String, usize),
@@ -308,7 +315,7 @@ impl Watcher {
         if tell_the_other_side {
             let stopped = pb::PasteStopped {
                 copy: self.copy,
-                mine: self.give_again.is_some(),
+                mine: self.copied_here.is_some(),
             };
             let _ = self.session.control.try_send(Body::PasteStopped(stopped));
         }
@@ -319,8 +326,8 @@ impl Watcher {
 
         let by_a_person = matches!(end, End::StoppedHere | End::StoppedThere);
         if by_a_person && !self.is_replaced {
-            match &self.give_again {
-                Some(give_again) => give_again.store(true, Ordering::Relaxed),
+            match &self.copied_here {
+                Some(copied) => copied.give_again.store(true, Ordering::Relaxed),
                 None => self.until_offered_again(&mut events).await,
             }
         }
@@ -378,7 +385,7 @@ impl Watcher {
 
     /// What was read just before the end belongs into the activity log, too.
     async fn hear_the_rest(&mut self, events: &mut mpsc::UnboundedReceiver<Event>) {
-        let gives = self.give_again.is_some();
+        let gives = self.copied_here.is_some();
         if gives {
             // Now `FileInPaste::read` fails, so nothing leaves that is not counted.
             events.close();
@@ -469,8 +476,8 @@ impl Watcher {
     fn file_closed(&mut self, place: usize, error: Option<CopiedFileError>) {
         if error == Some(CopiedFileError::Changed) && !self.is_replaced {
             // The next list has the new size.
-            if let Some(give_again) = &self.give_again {
-                give_again.store(true, Ordering::Relaxed);
+            if let Some(copied) = &self.copied_here {
+                copied.give_again.store(true, Ordering::Relaxed);
             }
         }
         let Some(paste) = &mut self.paste else {
@@ -566,6 +573,7 @@ impl Watcher {
             transfer_id: paste.id,
             file_name: first.clone(),
             pasted_with: Some(*more),
+            copied_here: self.copied_here.as_ref().map(|copied| copied.number),
             direction: self.direction,
             bytes_done: paste.progress.bytes_done(),
             bytes_total: paste.progress.bytes_total(),
@@ -639,7 +647,13 @@ mod tests {
             modified: None,
         };
         let list = CopiedList::new(vec![file]).unwrap();
-        let open = OpenList::new(&session, 1, &list, DOWNLOAD, Some(Arc::default()));
+        let open = OpenList::new(
+            &session,
+            1,
+            &list,
+            DOWNLOAD,
+            Some(CopiedOnThisSide::default()),
+        );
         Copied {
             session,
             open,

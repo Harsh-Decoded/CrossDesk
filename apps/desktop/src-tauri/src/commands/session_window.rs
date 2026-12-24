@@ -117,7 +117,9 @@ pub async fn connect(
         state.app.connect(&target, password, screen, &cancel).await
     };
     Ok(match connecting.await {
-        Ok(Connected { session, remote }) => {
+        Ok(Connected {
+            session, remote, ..
+        }) => {
             session.set_sound(true);
             let started = StartedSession {
                 session_id: session.session_id().to_string(),

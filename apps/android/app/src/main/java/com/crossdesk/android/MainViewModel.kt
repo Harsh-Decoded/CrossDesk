@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.crossdesk.android.core.Subject
 import com.crossdesk.android.core.Tasks
+import com.crossdesk.android.files.freeBytes
 import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.SoundSharing
 import com.crossdesk.android.host.noticeCheck
@@ -30,14 +31,24 @@ class MainViewModel(
     }
 
     private fun modelsFor(app: RunningApp): AppModels {
-        val inputModes = savedInputMode(getApplication<Application>())
-        val sessions = SessionModel(app.core, inputModes, app.speaker.headphones, viewModelScope, Dispatchers.IO)
+        val application = getApplication<Application>()
+        val inputModes = savedInputMode(application)
+        val sessions =
+            SessionModel(
+                app.core,
+                inputModes,
+                app.speaker.headphones,
+                app.fileNews,
+                { freeBytes(application) },
+                viewModelScope,
+                Dispatchers.IO,
+            )
         viewModelScope.launch { app.speaker.silenced.collect { sessions.silence() } }
         val tasks = Tasks(viewModelScope, Dispatchers.IO)
         return AppModels(
             app = app,
             canBeControlled = RemoteControlService.isOn,
-            notices = noticeCheck(getApplication<Application>()),
+            notices = noticeCheck(application),
             soundSharing = soundSharing(app, tasks),
             inputModes = inputModes,
             sessions = sessions,

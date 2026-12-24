@@ -20,6 +20,7 @@ final class SessionModel: ObservableObject {
 
     private let core: CrossDeskCore
     private let pasteboard: PasteboardBridge
+    private let folders: PhoneFolders
     private let speaker: Speaker
     /// News and answers of an earlier try do not count any more.
     private var attempt = 0
@@ -28,9 +29,13 @@ final class SessionModel: ObservableObject {
     private var noSound: String?
     private var hasEnded = false
 
-    init(core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge, speaker: Speaker) {
+    init(
+        core: CrossDeskCore, target: SessionTarget, pasteboard: PasteboardBridge, folders: PhoneFolders,
+        speaker: Speaker
+    ) {
         self.core = core
         self.pasteboard = pasteboard
+        self.folders = folders
         self.speaker = speaker
         self.target = target
         stage = .note(core.connectingNote(target: target.id))
@@ -86,7 +91,7 @@ final class SessionModel: ObservableObject {
         case .success(.started(let session)):
             let live = LiveSession(
                 core: core, session: session, rights: earlyRights, video: video, pasteboard: pasteboard,
-                speaker: speaker
+                folders: folders, speaker: speaker
             )
             live.changeNoSound(noSound)
             let remote = live.remote

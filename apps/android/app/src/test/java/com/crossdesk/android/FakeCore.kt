@@ -4,6 +4,7 @@ import uniffi.crossdesk_ffi.Access
 import uniffi.crossdesk_ffi.Connection
 import uniffi.crossdesk_ffi.CrossDeskCore
 import uniffi.crossdesk_ffi.FfiException
+import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.Found
 import uniffi.crossdesk_ffi.FrameSourceFactory
 import uniffi.crossdesk_ffi.HostScreen
@@ -30,6 +31,7 @@ class FakeCore(
     var passwordRights: Rights? = null
     var problem: String? = null
     var found: Found = Found.Several(emptyList())
+    var files: List<FileRow> = emptyList()
     var answer: (SessionScreen) -> Connection = { Connection.Cancelled }
 
     override fun overview(addresses: List<String>): Overview = overview
@@ -85,6 +87,12 @@ class FakeCore(
         shown: Boolean,
     ) {
         calls += "pointer $shown"
+    }
+
+    override fun filesOf(sessionId: String): List<FileRow> = files.filter { it.sessionId == sessionId }
+
+    override fun closeFile(fileId: String) {
+        calls += "close file $fileId"
     }
 
     override fun disconnect() {

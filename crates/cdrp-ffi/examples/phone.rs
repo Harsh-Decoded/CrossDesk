@@ -5,16 +5,18 @@
 //!   phone connect <address> [password]            connects like the Connect button
 //!
 //! While connected it prints what the app would show, one line each: `awaiting <code>`,
-//! `live`, `picture`, `ended <title>`, `failed <title>`, `cancelled`. It reads `cancel`
-//! (the Cancel and Disconnect buttons) from standard input, and stays open, like the app,
-//! until standard input closes.
+//! `live`, `picture`, `ended <title>`, `failed <title>`, `cancelled`, and for each line about
+//! files `file <name> | <note> | <button>`, or `file gone`. It stays open, like the app, until
+//! standard input closes, and reads these buttons from there: `cancel` (Cancel and Disconnect),
+//! `offer <path>` (chooses a file), `paste` and `save`. Saved files go to `$PHONE_DOWNLOADS`.
 #![allow(clippy::print_stdout)]
 
 use std::error::Error;
-use std::io::BufRead;
+use std::fs::File;
+use std::io::{BufRead, Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cdrp_app::SessionNews;
@@ -22,8 +24,8 @@ use cdrp_presentation::{FileRow, LocalTime};
 use cdrp_security::PasswordVerifier;
 use cdrp_storage::{AppPaths, SettingsStore};
 use crossdesk_ffi::{
-    AppListener, Appearance, Connection, CrossDeskCore, FfiFrame, PhoneClock, PhoneFiles,
-    SessionScreen,
+    AppListener, Appearance, ChosenContents, ChosenFile, ClipboardBridge, Connection,
+    CrossDeskCore, DownloadPlace, FfiFrame, PhoneClock, PhoneFiles, RemoteSession, SessionScreen,
 };
 
 /// Prints what the phone app would show.
@@ -77,9 +79,64 @@ impl PhoneClock for PlainPhone {
     }
 }
 
+impl ClipboardBridge for PlainPhone {
+    fn read_text(&self) -> Option<String> {
+        None
+    }
+    fn write_text(&self, _text: String) {}
+}
+
 impl AppListener for PlainPhone {
     fn changed(&self) {}
-    fn file(&self, _row: FileRow) {}
+
+    fn file(&self, row: FileRow) {
+        if row.over {
+            println!("file gone");
+        } else {
+            println!("file {} | {} | {}", row.name, row.note, row.action_label);
+        }
+    }
+}
+
+/// A file on this computer that counts as one of the phone.
+struct ChosenHere(File);
+
+impl ChosenContents for ChosenHere {
+    fn read(&self, start: u64, length: u32) -> Option<Vec<u8>> {
+        let mut file = &self.0;
+        file.seek(SeekFrom::Start(start)).ok()?;
+        let mut bytes = Vec::new();
+        file.take(length.into()).read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    }
+
+    fn let_go(&self) {
+        println!("file let go");
+    }
+}
+
+fn choose(path: &Path) -> std::io::Result<ChosenFile> {
+    let file = File::open(path)?;
+    Ok(ChosenFile {
+        name: path.file_name().unwrap_or_default().display().to_string(),
+        size: file.metadata()?.len(),
+        modified: None,
+        contents: Arc::new(ChosenHere(file)),
+    })
+}
+
+/// Presses a button of the session.
+fn press(button: &str, session: &RemoteSession) {
+    match button.split_once(' ').unwrap_or((button, "")) {
+        ("offer", path) => match choose(Path::new(path)) {
+            Ok(file) if session.can_offer_files() => session.offer_files(vec![file]),
+            Ok(_) => {}
+            Err(error) => println!("no file: {error}"),
+        },
+        ("paste", _) => session.paste_files(),
+        ("save", _) => session.save_files(None),
+        _ => println!("no such button"),
+    }
 }
 
 /// Writes the settings a host finds when it starts.
@@ -97,17 +154,23 @@ fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> 
     let phone = CrossDeskCore::new(
         folder.path().display().to_string(),
         "Phone".to_owned(),
-        None,
+        Some(Arc::new(PlainPhone)),
         None,
         Appearance::new(Arc::new(PlainPhone), Arc::new(PlainPhone)),
         Arc::new(PlainPhone),
-        None,
+        std::env::var("PHONE_DOWNLOADS")
+            .ok()
+            .map(|path| DownloadPlace::Folder { path }),
     )?;
     let buttons = Arc::clone(&phone);
+    let shown = Arc::new(OnceLock::<Arc<RemoteSession>>::new());
+    let session = Arc::clone(&shown);
     let input = std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if line.trim() == "cancel" {
-                buttons.disconnect();
+            match (line.trim(), session.get()) {
+                ("cancel", _) => buttons.disconnect(),
+                (button, Some(session)) => press(button, session),
+                _ => println!("no session yet"),
             }
         }
     });
@@ -115,6 +178,7 @@ fn connect(address: &str, password: Option<&str>) -> Result<(), Box<dyn Error>> 
     let screen = Arc::new(Screen::default());
     match phone.connect(address.to_owned(), password.map(str::to_owned), screen)? {
         Connection::Started { session } => {
+            let _ = shown.set(Arc::clone(&session));
             println!("live");
             while session.is_active() {
                 std::thread::sleep(Duration::from_millis(50));

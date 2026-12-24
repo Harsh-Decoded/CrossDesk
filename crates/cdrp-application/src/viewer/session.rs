@@ -27,7 +27,7 @@ use crate::error::SessionError;
 use crate::incoming::IncomingStreams;
 use crate::ports::{
     ByteReceiver, ClipboardPort, CopiedFilesPorts, DownloadStore, IncomingStream, OutgoingFile,
-    PeerConnection, VideoSink, ViewerEvent, ViewerObserver,
+    PasteProblem, PeerConnection, VideoSink, ViewerEvent, ViewerObserver,
 };
 use crate::transfer::{RunningTransfers, TransferContext, UpdateFn, receive_file, send_file};
 
@@ -70,6 +70,7 @@ struct Shared {
     /// `None` when the host cannot leave its mouse pointer out of the picture.
     pointer_tx: Option<watch::Sender<bool>>,
     clipboard: Option<ClipboardSync>,
+    paste_check: Option<PasteCheck>,
     sound: Option<SoundListener>,
     cancel: CancellationToken,
     events: Arc<dyn ViewerObserver>,
@@ -176,6 +177,7 @@ impl ViewerSession {
             input_tx,
             pointer_tx: can_hide_pointer.then_some(pointer_tx),
             clipboard: clipboard.clone(),
+            paste_check: paste_check.clone(),
             sound: sound.clone(),
             cancel: cancel.clone(),
             events: Arc::clone(&outputs.events),
@@ -303,6 +305,18 @@ impl ViewerSession {
         }
     }
 
+    /// Files were copied here just now. Without this, the host hears it a moment later.
+    pub fn look_at_clipboard(&self) {
+        if let Some(giver) = self.shared.giver() {
+            giver.look_now();
+        }
+    }
+
+    /// Why files that are copied here now could not be pasted at the host.
+    pub fn why_no_paste(&self) -> Option<PasteProblem> {
+        self.shared.paste_check.as_ref()?.why_no_files()
+    }
+
     pub async fn send_file(&self, file: OutgoingFile) -> Result<(), SessionError> {
         let context = TransferContext {
             session_id: self.shared.session_id,
@@ -365,7 +379,7 @@ impl Runtime {
         input_rx: mpsc::Receiver<InputEvent>,
     ) {
         let mut tasks = JoinSet::new();
-        let writing = WriterTask::start(writer, outgoing);
+        let writing = WriterTask::start(writer, None, outgoing);
         tasks.spawn(send_input(
             Arc::clone(&self.connection),
             input_rx,

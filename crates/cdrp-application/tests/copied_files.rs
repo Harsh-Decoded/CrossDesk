@@ -48,9 +48,10 @@ struct Devices {
 }
 
 struct Setup {
-    /// Not every computer can, and no phone.
+    /// Not every computer can.
     host_can: bool,
     viewer_can: bool,
+    viewer_is_phone: bool,
 }
 
 impl Default for Setup {
@@ -58,6 +59,7 @@ impl Default for Setup {
         Self {
             host_can: true,
             viewer_can: true,
+            viewer_is_phone: false,
         }
     }
 }
@@ -81,11 +83,17 @@ fn computer(can: bool) -> Equipment {
     equipment
 }
 
-/// Lets `viewer` in at the host. They talk through a pipe in this program.
+fn phone() -> Equipment {
+    let equipment = computer(true);
+    equipment.clipboard.is_phone.store(true, Ordering::SeqCst);
+    equipment
+}
+
+/// Lets a visitor in at the host. They talk through a pipe in this program.
 async fn visit(
     host: &Host,
     number: u8,
-    can: bool,
+    equipment: Equipment,
 ) -> (Viewer, ViewerSession, Outputs, Arc<PipeEnd>) {
     let fingerprint = DeviceFingerprint::from_bytes([number; 32]);
     let (viewer_end, host_end) = pipe(fingerprint);
@@ -94,7 +102,7 @@ async fn visit(
     let closing = host.closing.clone();
     tokio::spawn(async move { service.serve_until(door, closing).await });
     let dialer = Arc::new(OneHost(viewer_end.clone()));
-    let viewer = new_viewer_with(dialer, fingerprint, computer(can));
+    let viewer = new_viewer_with(dialer, fingerprint, equipment);
     let request = request(host.address, ViewerCredentials::Attended);
     let (session, out) = connect(&viewer, request).await;
     (viewer, session.unwrap(), out, viewer_end)
@@ -108,7 +116,12 @@ async fn devices(setup: Setup) -> Devices {
         |_| {},
         accept(),
     );
-    let (viewer, session, out, wire) = visit(&host, 3, setup.viewer_can).await;
+    let equipment = if setup.viewer_is_phone {
+        phone()
+    } else {
+        computer(setup.viewer_can)
+    };
+    let (viewer, session, out, wire) = visit(&host, 3, equipment).await;
     session.set_in_use(true);
     // What is on the clipboard at the beginning is not shared.
     a_while().await;
@@ -455,7 +468,7 @@ async fn files_from_before_the_visit_are_not_given() {
     run_faster();
     let host = start_host_with(FakeVideo::default(), computer(true), |_| {}, accept());
     host.clipboard.copy_files(&[file("a.txt", 10)]);
-    let (viewer, session, mut out, _) = visit(&host, 3, true).await;
+    let (viewer, session, mut out, _) = visit(&host, 3, computer(true)).await;
     viewer.clipboard.copy_files(&[file("b.txt", 10)]);
     session.set_in_use(true);
     a_while().await;
@@ -550,6 +563,7 @@ async fn a_computer_that_cannot_do_it_gets_text_but_no_files() {
         let mut devices = devices(Setup {
             host_can,
             viewer_can,
+            viewer_is_phone: false,
         })
         .await;
         for from in BOTH {
@@ -614,7 +628,7 @@ async fn a_folder_that_cannot_be_read_is_told_and_not_given() {
 #[tokio::test(start_paused = true)]
 async fn files_are_not_passed_on_to_a_third_device() {
     let first = devices(Setup::default()).await;
-    let (second, session, ..) = visit(&first.host, 4, true).await;
+    let (second, session, ..) = visit(&first.host, 4, computer(true)).await;
     session.set_in_use(true);
     a_while().await;
     first
@@ -628,7 +642,7 @@ async fn files_are_not_passed_on_to_a_third_device() {
 #[tokio::test(start_paused = true)]
 async fn files_of_the_host_go_to_every_visitor_who_may_have_them() {
     let first = devices(Setup::default()).await;
-    let (second, ..) = visit(&first.host, 4, true).await;
+    let (second, ..) = visit(&first.host, 4, computer(true)).await;
     a_while().await;
     first.allow(PermissionSet::all().without(Permission::FileTransfer));
     a_while().await;
@@ -697,6 +711,64 @@ async fn text_waits_until_it_is_clear_that_no_files_are_there() {
 
     clipboard.is_busy.store(false, Ordering::SeqCst);
     eventually(|| text_there().as_deref() == Some("text")).await;
+}
+
+/// Files and text are two things on a phone. Its text must not take the place of the files on the
+/// computer, not even when they are gone from the phone.
+#[tokio::test(start_paused = true)]
+async fn text_that_was_on_a_phone_does_not_come_after_the_files() {
+    let mut devices = devices(Setup {
+        viewer_is_phone: true,
+        ..Setup::default()
+    })
+    .await;
+    let text_at_host = |devices: &Devices| devices.host.clipboard.text.lock().unwrap().clone();
+    devices.viewer.clipboard.write_text_for_test("old");
+    eventually(|| text_at_host(&devices).as_deref() == Some("old")).await;
+
+    let there = devices
+        .copy_and_wait(From::Viewer, &[file("a.jpg", 5)])
+        .await;
+    a_while().await;
+    paste(&there).await.unwrap();
+    devices.lines(TransferState::Completed).await;
+    devices.viewer.clipboard.close_files();
+    devices.gone(From::Viewer).await;
+    a_while().await;
+    assert_eq!(text_at_host(&devices), None);
+
+    devices.copy_and_wait(From::Host, &[file("b.pdf", 5)]).await;
+    a_while().await;
+    assert_eq!(text_at_host(&devices), None);
+    assert!(devices.there(From::Host).is_some());
+
+    *devices.viewer.clipboard.text.lock().unwrap() = Some("new".to_owned());
+    eventually(|| text_at_host(&devices).as_deref() == Some("new")).await;
+}
+
+/// The person has just chosen them, so they are there without waiting for the next look.
+#[tokio::test(start_paused = true)]
+async fn files_that_are_chosen_on_a_phone_go_out_at_once() {
+    let devices = devices(Setup::default()).await;
+    let before = Instant::now();
+    devices.copy(From::Viewer, &[file("a.jpg", 5)]);
+    devices.session.look_at_clipboard();
+    devices.arrived(From::Viewer).await;
+    let took = before.elapsed();
+    assert!(took < Duration::from_millis(300), "{took:?}");
+}
+
+/// A phone asks before the person chooses files.
+#[tokio::test(start_paused = true)]
+async fn it_is_known_beforehand_that_nothing_can_be_pasted() {
+    let devices = devices(Setup::default()).await;
+    assert_eq!(devices.session.why_no_paste(), None);
+    devices.session.set_clipboard_sync(false);
+    let why = devices.session.why_no_paste();
+    assert_eq!(why, Some(PasteProblem::ClipboardOff));
+    devices.allow(PermissionSet::all().without(Permission::FileTransfer));
+    let is_not_allowed = || devices.session.why_no_paste() == Some(PasteProblem::NotAllowed);
+    eventually(is_not_allowed).await;
 }
 
 #[tokio::test(start_paused = true)]

@@ -27,6 +27,8 @@ struct ActionButton: View {
     let title: String
     var kind = ButtonKind.plain
     var isWide = true
+    /// It stands in a row with other things, where there is less room.
+    var isSlim = false
     let action: () -> Void
 
     @Environment(\.style) private var style
@@ -36,9 +38,9 @@ struct ActionButton: View {
             Text(title)
                 .textStyle(kind == .main ? .strong : .body)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .frame(maxWidth: isWide ? .infinity : nil, minHeight: 48)
+                .padding(.horizontal, isSlim ? 16 : 18)
+                .padding(.vertical, isSlim ? 6 : 8)
+                .frame(maxWidth: isWide ? .infinity : nil, minHeight: isSlim ? 44 : 48)
                 .foregroundColor(style.color(kind.colors.ink))
                 .background(style.color(kind.colors.ground))
                 .clipShape(RoundedRectangle(cornerRadius: style.round))

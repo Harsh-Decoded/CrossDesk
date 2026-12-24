@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use cdrp_domain::{InputEvent, Permission, PermissionSet, Platform};
+use cdrp_domain::{InputEvent, PermissionSet, Platform};
 use cdrp_protocol::pb;
 use tokio::sync::watch;
 
@@ -15,6 +15,8 @@ use crate::ports::{FileClipboardPort, PasteProblem, ViewerEvent, ViewerObserver}
 /// right.
 const CTRL: [u16; 2] = [29, 97];
 const V: u16 = 47;
+/// The keys that paste, for a button that presses them.
+pub const PASTE_KEYS: [u16; 2] = [CTRL[0], V];
 
 #[derive(Debug, Default)]
 pub(super) struct PasteKeys {
@@ -61,27 +63,24 @@ impl PasteCheck {
         let clipboard = Arc::clone(&self.clipboard);
         let copied = tokio::task::spawn_blocking(move || clipboard.copied_here()).await;
         let copied = copied.ok()?.ok()??;
-        let allowed = *self.permissions.borrow();
-        if !allowed.allows(Permission::FileTransfer) {
-            return Some(PasteProblem::NotAllowed);
-        }
+        self.why_no_files()
+            .or_else(|| self.sync.giver()?.why_not_given(&copied))
+    }
+
+    /// Why no files can be pasted now, whichever they are.
+    pub(super) fn why_no_files(&self) -> Option<PasteProblem> {
         let Some(giver) = self.sync.giver() else {
-            return Some(why_never(self.host, self.there));
+            return Some(why_not_there(self.host, self.there));
         };
-        if !allowed.allows(Permission::Clipboard) {
-            return Some(PasteProblem::ClipboardNotAllowed);
-        }
-        if !giver.sharing().is_switched_on() {
-            return Some(PasteProblem::ClipboardOff);
-        }
-        giver.why_not_given(&copied)
+        let allowed = *self.permissions.borrow();
+        PasteProblem::of_session(allowed, giver.sharing().is_switched_on())
     }
 }
 
 /// Why files can never be pasted on this host.
-const fn why_never(host: Platform, there: Option<pb::CopiedFilesSupport>) -> PasteProblem {
+const fn why_not_there(host: Platform, there: Option<pb::CopiedFilesSupport>) -> PasteProblem {
     match (host, there) {
-        (Platform::Android | Platform::Ios, _) => PasteProblem::Phone,
+        (phone, _) if phone.is_phone() => PasteProblem::Phone,
         (_, None) => PasteProblem::OldVersion,
         (_, Some(_)) => PasteProblem::NotPossible,
     }
@@ -118,7 +117,7 @@ mod tests {
     #[test]
     fn only_a_host_that_does_not_tell_is_an_old_one() {
         let neither = Some(pb::CopiedFilesSupport::default());
-        let why = |host, there| why_never(host, there);
+        let why = |host, there| why_not_there(host, there);
         assert_eq!(why(Platform::Linux, None), PasteProblem::OldVersion);
         assert_eq!(why(Platform::Linux, neither), PasteProblem::NotPossible);
         assert_eq!(why(Platform::Android, None), PasteProblem::Phone);

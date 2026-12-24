@@ -10,6 +10,8 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
     /// Runs on the thread that connects: the password, and the screen that hears the session.
     var onConnect: (String?, SessionScreen) throws -> Connection = { _, _ in .cancelled }
     var refusesTheme = false
+    /// The lines about files that are there already.
+    var files: [FileRow] = []
     private(set) var forgotten: [String] = []
     private(set) var closedFiles: [String] = []
     private(set) var pointers: [Bool] = []
@@ -76,6 +78,10 @@ final class FakeCore: CrossDeskCore, @unchecked Sendable {
         self.visible.append(visible)
     }
 
+    override func filesOf(sessionId: String) -> [FileRow] {
+        files.filter { $0.sessionId == sessionId }
+    }
+
     override func closeFile(fileId: String) {
         closedFiles.append(fileId)
     }
@@ -90,7 +96,12 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
     private(set) var screenId: UInt32?
     private(set) var hearsSound: Bool?
     private(set) var sharesClipboard: Bool?
+    var canOffer = true
     private(set) var stoppedFiles: [String] = []
+    private(set) var offered: [ChosenFile] = []
+    private(set) var pastes = 0
+    /// The free room that the core heard of, once for every tap on "Save".
+    private(set) var saves: [UInt64?] = []
     private(set) var isEnded = false
     private(set) var keyframes = 0
 
@@ -104,6 +115,7 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
         super.init(unsafeFromHandle: handle)
     }
 
+    override func id() -> String { "1" }
     override func remote() -> RemoteScreen { screen }
     override func code() -> String { "418 902" }
     override func requestKeyframe() { keyframes += 1 }
@@ -114,6 +126,10 @@ final class FakeSession: RemoteSession, @unchecked Sendable {
     override func setSound(on isHeard: Bool) { hearsSound = isHeard }
     override func setClipboardSync(on isShared: Bool) { sharesClipboard = isShared }
     override func stopFile(fileId: String) { stoppedFiles.append(fileId) }
+    override func canOfferFiles() -> Bool { canOffer }
+    override func offerFiles(files: [ChosenFile]) { offered += files }
+    override func pasteFiles() { pastes += 1 }
+    override func saveFiles(freeBytes: UInt64?) { saves.append(freeBytes) }
 
     override func sendInput(event: FfiInputEvent) throws -> Bool {
         input.append(event)

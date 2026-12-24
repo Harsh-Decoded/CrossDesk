@@ -162,7 +162,7 @@ A network that carries less than the sound and its share of the picture need can
 
 Files and folders that somebody copies on one side and pastes on the other (ADR-020). The list of names goes over when they are copied, the contents when they are pasted.
 
-`Hello.copied_files` and `SessionStarted.copied_files` say whether a side can give files, take files, or both. A side that can do neither, such as a phone, says that too. A side older than 1.5.0 does not send the field, and the new messages and streams are never used with it: it would end the session on a control message that it does not know.
+`Hello.copied_files` and `SessionStarted.copied_files` say whether a side can give files, take files, or both. A side that can do neither, such as a phone that is being controlled, says that too. A side older than 1.5.0 does not send the field, and the new messages and streams are never used with it: it would end the session on a control message that it does not know.
 
 All of it needs the control, clipboard and file transfer permissions together. Without them no list is sent, and every request is refused.
 

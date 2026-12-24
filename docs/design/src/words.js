@@ -137,7 +137,12 @@ const COMPUTER_KEYS = {
   "Print Screen": "PrtSc",
 };
 // On a phone there is no keyboard to press these with.
-const KEYS_ON_A_PHONE = { Copy: "Ctrl C", Paste: "Ctrl V", ...COMPUTER_KEYS };
+const KEYS_ON_A_PHONE = {
+  Copy: "Ctrl C",
+  Paste: "Ctrl V",
+  "Paste files from this phone…": "",
+  ...COMPUTER_KEYS,
+};
 const PHONE_KEYS = {
   Notifications: "",
   "Lock screen": "",

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use cdrp_app::{ConnectFailure, Connected};
+use cdrp_app::{ConnectFailure, Connected, SessionFiles};
 use cdrp_application::CancellationToken;
 use cdrp_application::viewer::ViewerSession;
 use cdrp_domain::InputEvent;
@@ -13,6 +13,7 @@ use tokio::runtime::Handle;
 
 use crate::ensure_platform_thread;
 use crate::error::FfiError;
+use crate::files::ChosenFile;
 use crate::types::FfiInputEvent;
 
 /// How connecting went.
@@ -67,10 +68,25 @@ impl RemoteSession {
     pub(crate) fn connection(&self) -> &ViewerSession {
         &self.connected.session
     }
+
+    /// `None` without a clipboard.
+    fn files(&self) -> Option<&SessionFiles> {
+        self.connected.files.as_ref()
+    }
+
+    /// `false`: this is not one of the lines about copied files.
+    pub(crate) fn close_file(&self, file_id: &str) -> bool {
+        self.files().is_some_and(|files| files.close(file_id))
+    }
 }
 
 #[uniffi::export]
 impl RemoteSession {
+    /// The `session_id` of the lines about its files.
+    pub fn id(&self) -> String {
+        self.connected.session.session_id().to_string()
+    }
+
     /// The other device, with what may be done there now.
     pub fn remote(&self) -> RemoteScreen {
         RemoteScreen {
@@ -122,8 +138,41 @@ impl RemoteSession {
         self.change_sound(|sound| sound.is_on = on);
     }
 
+    /// The switch "Share the clipboard". It is for copied files too.
     pub fn set_clipboard_sync(&self, on: bool) {
-        self.connected.session.set_clipboard_sync(on);
+        match self.files() {
+            Some(files) => files.share_clipboard(on),
+            None => self.connected.session.set_clipboard_sync(on),
+        }
+    }
+
+    // ------------------------------------------------------------ copy and paste of files
+
+    /// Ask this before the person chooses files. If they could not be pasted, a line that comes
+    /// through `AppListener.file` says why.
+    pub fn can_offer_files(&self) -> bool {
+        self.files().is_some_and(SessionFiles::can_offer)
+    }
+
+    /// The person chose these files on this phone. Their line has the button "Paste".
+    pub fn offer_files(&self, files: Vec<ChosenFile>) {
+        // Also without a clipboard: then they are closed at once.
+        let files = files.into_iter().map(|file| file.into_core(&self.runtime));
+        let files = files.collect();
+        if let Some(session) = self.files() {
+            session.offer(files);
+        }
+    }
+
+    /// The button "Paste": pastes the chosen files into the program in front on the other device.
+    pub fn paste_files(&self) {
+        self.files().inspect(|files| files.paste());
+    }
+
+    /// The button "Save": saves the files that were copied on the other device. `free_bytes` is the
+    /// room on this phone, if the app knows it.
+    pub fn save_files(&self, free_bytes: Option<u64>) {
+        self.files().inspect(|files| files.save(free_bytes));
     }
 
     /// Sends a file to the other device. Blocks until it is there; call it from a background
@@ -136,7 +185,9 @@ impl RemoteSession {
 
     /// Stops a file to or from the other device.
     pub fn stop_file(&self, file_id: String) {
-        cdrp_app::stop_file(&self.connected.session, &file_id);
+        if !self.files().is_some_and(|files| files.stop(&file_id)) {
+            cdrp_app::stop_file(&self.connected.session, &file_id);
+        }
     }
 }
 
@@ -196,6 +247,10 @@ impl Viewing {
             Err(ConnectFailure::Note(note)) => Connection::Refused { note: *note },
             Err(ConnectFailure::Cancelled) => Connection::Cancelled,
         }
+    }
+
+    pub fn session(&self) -> Option<Arc<RemoteSession>> {
+        self.current().session.clone()
     }
 
     pub fn set_visible(&self, is_visible: bool) {

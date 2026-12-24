@@ -30,13 +30,16 @@ import com.crossdesk.android.ui.parts.SheetTitle
 import com.crossdesk.android.ui.parts.SwitchRow
 import com.crossdesk.android.viewer.LiveSession
 import com.crossdesk.android.viewer.SessionTools
-import uniffi.crossdesk_ffi.KeyAction
 import uniffi.crossdesk_ffi.Quality
+
+/** The name of the core for the keys that paste. */
+private const val PASTE = "paste"
 
 /** What there is no room for beside the picture. */
 @Composable
 fun MoreSheet(
     live: LiveSession,
+    onChooseFiles: () -> Unit,
     onClose: () -> Unit,
 ) {
     val state by live.tools.collectAsState()
@@ -46,9 +49,15 @@ fun MoreSheet(
         if (state.rights.control) {
             Column {
                 live.remote.keys.forEach { action ->
-                    KeyRow(action) {
+                    ActionRow(action.label, action.keys) {
                         live.press(action)
                         onClose()
+                    }
+                    if (action.id == PASTE && live.files.canBePasted(state.rights)) {
+                        ActionRow("Paste files from this phone…") {
+                            onClose()
+                            onChooseFiles()
+                        }
                     }
                 }
             }
@@ -58,9 +67,11 @@ fun MoreSheet(
     }
 }
 
+/** [keys] are the ones that do the same on the keyboard there. */
 @Composable
-private fun KeyRow(
-    action: KeyAction,
+private fun ActionRow(
+    label: String,
+    keys: String = "",
     onClick: () -> Unit,
 ) {
     Row(
@@ -73,8 +84,8 @@ private fun KeyRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(action.label, Modifier.weight(1f))
-        Hint(action.keys)
+        Text(label, Modifier.weight(1f))
+        if (keys.isNotEmpty()) Hint(keys)
     }
 }
 

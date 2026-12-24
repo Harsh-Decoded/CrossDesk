@@ -11,7 +11,10 @@ final class AppModelTests: XCTestCase {
 
     private func model() -> AppModel {
         core.devices.saved = [workshop]
-        return AppModel(core: core, design: design, pasteboard: PasteboardBridge(), speaker: speaker, events: events)
+        return AppModel(
+            core: core, design: design, pasteboard: PasteboardBridge(), folders: .sample(), speaker: speaker,
+            events: events
+        )
     }
 
     func testPagesOpenAndGoBackToTheDevices() {
@@ -70,6 +73,16 @@ final class AppModelTests: XCTestCase {
         await wait(until: { session.keyframes == 1 })
         model.comeBack()
         XCTAssertEqual(session.keyframes, 2)
+    }
+
+    func testNewsOfFilesReachTheSessionOnTheScreen() async {
+        let model = model()
+        core.onConnect = { _, _ in .started(session: FakeSession(.computer)) }
+        model.connect(to: workshop)
+        await wait(until: { model.session?.live != nil })
+        events.file(row: .sample(id: "a", percent: 10))
+        events.file(row: .sample(id: "a", percent: 20))
+        await wait(until: { model.session?.live?.files.map(\.percent) == [20] })
     }
 
     func testTheOtherDeviceIsHeardOnlyWhileTheAppIsOnTheScreen() {
@@ -149,7 +162,8 @@ final class AppModelTests: XCTestCase {
             listener: events
         )
         let model = AppModel(
-            core: real, design: design, pasteboard: PasteboardBridge(), speaker: speaker, events: events
+            core: real, design: design, pasteboard: PasteboardBridge(), folders: .sample(), speaker: speaker,
+            events: events
         )
         real.found(announcement: Announcement(
             instance: "workshop", name: "Workshop", platform: "windows",

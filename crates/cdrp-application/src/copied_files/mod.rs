@@ -7,6 +7,7 @@ mod give;
 mod open_file;
 mod paste;
 mod remote;
+mod save;
 mod take;
 
 use std::sync::Arc;
@@ -23,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 pub use open_file::OpenFile;
+pub use save::{SaveError, Saved, save};
 
 pub(crate) use self::give::{FilesHere, Giver, LocalCopies};
 pub(crate) use self::paste::Pasted;

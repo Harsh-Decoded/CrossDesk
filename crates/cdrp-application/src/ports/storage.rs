@@ -1,5 +1,7 @@
 //! Persistence ports: trusted devices, downloads, outgoing files, audit trail.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use cdrp_domain::transfer::{SafeFileName, TransferDirection};
 use cdrp_domain::{
@@ -42,6 +44,21 @@ pub trait IncomingFile: Send {
 #[async_trait]
 pub trait DownloadStore: Send + Sync {
     async fn begin(&self, name: &SafeFileName) -> Result<Box<dyn IncomingFile>, StorageError>;
+    /// Makes a folder in this one. If the name is taken it gets a number, as with files.
+    async fn new_folder(&self, name: &SafeFileName) -> Result<NewFolder, StorageError>;
+}
+
+/// A folder in a [`DownloadStore`].
+pub struct NewFolder {
+    /// Saves files into the folder.
+    pub store: Arc<dyn DownloadStore>,
+    pub path: String,
+}
+
+impl std::fmt::Debug for NewFolder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewFolder").finish_non_exhaustive()
+    }
 }
 
 /// A local file the user chose to send.
