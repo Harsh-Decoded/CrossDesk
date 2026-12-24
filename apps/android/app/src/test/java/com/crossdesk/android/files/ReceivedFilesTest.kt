@@ -33,6 +33,16 @@ class ReceivedFilesTest {
     }
 
     @Test
+    fun aFileThatDoesNotReachTheStorageIsNotSeen() {
+        val file = received.begin("plan.pdf")
+        file.write(byteArrayOf(1))
+        shelf.problem = IOException("no space left")
+
+        assertThrows(PhoneException.Failed::class.java) { file.finish() }
+        assertTrue(shelf.shown.isEmpty())
+    }
+
+    @Test
     fun aTakenNameGetsANumber() {
         received.begin("plan.pdf").finish()
 
@@ -140,13 +150,20 @@ private class FakeShelf : DownloadShelf {
         private val folder: String,
     ) : HiddenFile {
         private val content = mutableListOf<Byte>()
+        private var isComplete = false
 
         override fun write(piece: ByteArray) {
             problem?.let { throw it }
             content += piece.toList()
         }
 
+        override fun complete() {
+            problem?.let { throw it }
+            isComplete = true
+        }
+
         override fun show(name: String): String? {
+            check(isComplete) { "The phone could lose its power now." }
             val end = "$folder/$name"
             if (end in shown || end in folders) return null
             hidden -= place

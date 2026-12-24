@@ -3,6 +3,7 @@ package com.crossdesk.android.viewer
 import com.crossdesk.android.files.folderOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,9 @@ class SessionModel(
     /** The newest one. What an older one still has to say does not count. */
     private var attempt: Attempt? = null
 
+    /** What the person chose last, while it is looked at. */
+    private var choice: Job? = null
+
     /** The session on the screen, if there is one. */
     private val live get() = (_view.value as? SessionView.Live)?.session
 
@@ -87,10 +91,11 @@ class SessionModel(
         live?.end()
     }
 
-    /** [look] finds out what was chosen. That can take long: the files can be in a cloud. */
+    /** [look] finds out what was chosen. That can take long: the files can be in a cloud. A newer choice does not wait for it. */
     fun offerFiles(look: () -> List<ChosenFile>) {
         val files = live?.files ?: return
-        scope.launch(worker) { files.offer(look()) }
+        choice?.cancel()
+        choice = scope.launch { files.offer(withContext(worker) { look() }) }
     }
 
     /** The button of a line about files. [show] opens a folder, "Download/CrossDesk". */
@@ -154,7 +159,7 @@ class SessionModel(
                     val live = LiveSession(core, answer.session, pictures, inputModes)
                     val isShown = whileNewest(this) { if (!hasEnded) start(live) }
                     // Without a page, nobody could end it.
-                    if (!isShown) live.end()
+                    if (isShown) live.files.showEarlier() else live.end()
                 }
                 is Connection.Refused -> whileNewest(this) { show(answer.note) }
                 Connection.Cancelled -> Unit

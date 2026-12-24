@@ -66,14 +66,13 @@ fun overview(
     persons: List<Person> = emptyList(),
     near: List<Device> = emptyList(),
     saved: List<Device> = emptyList(),
-    files: List<FileRow> = emptyList(),
 ) = Overview(
     here = ThisDevice("R7WD-3KUE-5BNA", "My phone", "android", "This phone, Android", emptyList()),
     access = AccessState(access, isPasswordSet, "", EVERYTHING, false, null),
     ask = null,
     people = People(persons, "${persons.size} connected", ""),
     devices = DeviceList(near, saved, emptyList(), "", ""),
-    files = files,
+    files = emptyList(),
     activity = ActivityLog(emptyList(), emptyList(), emptyList(), "", ""),
     settings = SettingsState(true, true, false, "", 46464u, Theme.SYSTEM, false),
 )

@@ -5,10 +5,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -20,9 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +56,9 @@ private val CROSS = 20.dp
 
 private const val ALL_OF_IT = 100f
 
+/** Of the picture. The person has to see the folder there that the files go to. */
+private const val HIGHEST = 0.5f
+
 /** One line for each copy of files, over the lower edge of the picture. If there is too little room, they scroll. */
 @Composable
 fun FilePanel(
@@ -71,6 +74,8 @@ fun FilePanel(
     Column(
         modifier =
             modifier
+                .fillMaxHeight(HIGHEST)
+                .wrapContentHeight(Alignment.Bottom)
                 .padding(AROUND)
                 .widthIn(max = widest)
                 .fillMaxWidth()
@@ -105,22 +110,19 @@ private fun FileLine(
     }
 }
 
-/** A screen reader says when files start, and how it ends. In between, it would say every percent. */
 @Composable
 private fun NameAndNote(row: FileRow) {
     val look = LocalLook.current
-    val isNews = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     Column {
         Text(
             text = row.name,
-            modifier = isNews.mayBeCutOff(),
+            modifier = Modifier.mayBeCutOff(),
             // In larger text, one line has no room for "Not all files arrived" on a small phone.
             maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = row.note,
-            modifier = if (row.busy) Modifier else isNews,
             color = (if (row.problem) look.roles.danger else look.roles.muted).color,
             style = look.text.small,
         )

@@ -7,13 +7,14 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
-import java.io.OutputStream
 
 private val DOWNLOADS: Uri get() = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
@@ -53,9 +54,9 @@ class AndroidDownloads(
     }
 
     /** This makes the file. Until then, Android would give the same entry to a second file with the name. */
-    private fun open(entry: Uri): OutputStream? =
+    private fun open(entry: Uri): FileOutputStream? =
         try {
-            resolver.openOutputStream(entry, "w")
+            resolver.openFileDescriptor(entry, "w")?.let { ParcelFileDescriptor.AutoCloseOutputStream(it) }
         } catch (_: IOException) {
             null
         } catch (_: RuntimeException) {
@@ -171,21 +172,26 @@ class AndroidDownloads(
     private inner class Entry(
         private val entry: Uri,
         private val folder: String,
-        private val stream: OutputStream,
+        private val stream: FileOutputStream,
     ) : HiddenFile {
         override fun write(piece: ByteArray) = stream.write(piece)
 
-        override fun show(name: String): String? {
+        override fun complete() {
+            stream.fd.sync()
             stream.close()
+        }
+
+        override fun show(name: String): String? {
             val shown = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
             synchronized(oneAtATime) {
                 if (seesNames) {
                     if (fileAt(folder, name).exists()) return null
                     shown.put(MediaColumns.DISPLAY_NAME, name)
                 }
-                if (resolver.update(entry, shown, null, null) == 0) throw IOException("no entry")
+                // Less than one: the file is gone, or Android's list stopped working meanwhile.
+                if (resolver.update(entry, shown, null, null) != 1) throw IOException("no entry")
             }
-            return placeOf(entry) ?: "$folder/$name"
+            return placeOf(entry) ?: throw IOException("no entry")
         }
 
         override fun delete() {

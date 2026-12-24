@@ -7,7 +7,6 @@ import com.crossdesk.android.ONLY_WATCH
 import com.crossdesk.android.fileRow
 import com.crossdesk.android.files.ChosenBytes
 import com.crossdesk.android.note
-import com.crossdesk.android.overview
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,7 +177,7 @@ class SessionModelTest {
 
     @Test
     fun aNewSessionHasTheLinesThatAreThereAlready() {
-        core.overview = overview(files = listOf(fileRow("plan"), fileRow("other", sessionId = "a visitor")))
+        core.files = listOf(fileRow("plan"))
 
         startSession()
 
@@ -212,6 +211,26 @@ class SessionModelTest {
 
         worker.doIt()
         assertEquals(listOf(file), session.offered)
+    }
+
+    @Test
+    fun theNewestChoiceCountsAlsoIfAnOlderOneTakesLonger() {
+        val worker = LateWorker()
+        val model = newModel(worker)
+        core.answer = { Connection.Started(session) }
+        model.connect(desk)
+        worker.doIt()
+        val local = ChosenFile("plan.pdf", 3u, null, ChosenBytes { null })
+        val inACloud = ChosenFile("roof.pdf", 3u, null, ChosenBytes { null })
+
+        model.offerFiles {
+            // The person sees nothing happen, and chooses something else.
+            model.offerFiles { listOf(local) }
+            listOf(inACloud)
+        }
+        worker.doIt()
+
+        assertEquals(listOf(local), session.offered)
     }
 
     @Test

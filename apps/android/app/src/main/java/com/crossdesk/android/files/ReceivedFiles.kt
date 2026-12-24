@@ -27,6 +27,9 @@ interface DownloadShelf {
 interface HiddenFile {
     fun write(piece: ByteArray)
 
+    /** Nothing more is written. Returns when a phone that loses its power now would still have all of it. */
+    fun complete()
+
     /** Shows the file to everybody and returns its place. Nothing, if another file has got the name meanwhile. */
     fun show(name: String): String?
 
@@ -68,7 +71,11 @@ private class ReceivedFile(
 ) : PhoneDownload {
     override fun write(piece: ByteArray) = saving { file.write(piece) }
 
-    override fun finish(): String = saving { names.firstNotNullOf(file::show) }
+    override fun finish(): String =
+        saving {
+            file.complete()
+            names.firstNotNullOf(file::show)
+        }
 
     override fun discard() = file.delete()
 }
