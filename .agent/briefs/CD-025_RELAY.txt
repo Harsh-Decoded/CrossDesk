@@ -1,9 +1,8 @@
 PLAN AND FEATURE BRIEF: CD-025, CONNECTIONS OVER THE INTERNET AND OUR RELAY
 
 Status: plan of 2026-12-24. Nothing of it is built. The owner decided its features one by one
-(Q-022 to Q-033) and said that the ways to connect may still change. Q-034 still waits for an answer;
-rule 4 has the recommended one until then. Before a stage is built, its part of this brief and its
-screens are shown to the owner once more (standard 2.7 and 17.0).
+(Q-022 to Q-034) and said that the ways to connect may still change. Before a stage is built, its part
+of this brief and its screens are shown to the owner once more (standard 2.7 and 17.0).
 How it works inside, and why: docs/adr/ADR-024-connections-over-the-internet.md.
 
 IN SHORT
@@ -85,7 +84,9 @@ PIN
   3. It is used up by the first right try, also if the answer is then Decline or nobody answers.
   4. After the right PIN the person there still presses Allow and chooses what is allowed. No code is
      compared, because the PIN has proved both sides already. The question does not offer "let in without
-     asking" on such a visit (recommended, Q-034).
+     asking" on such a visit (Q-034). When the visit is over, the person can choose it on "Who can connect",
+     which lists who came with a PIN in the last 7 days. That is new: today only the question offers it, so
+     a friend who always comes with a PIN could never become a trusted device.
   5. There is a PIN only while internet access is on and "Who can connect" lets somebody be asked.
 
 Permanent password
@@ -187,7 +188,7 @@ Over the internet
 SCREENS (previews before each stage; the wording is settled there)
   First start, "This computer" and the same page on phones (ID and PIN), the field "PIN or password", the
   field for the code, the question to allow, "Who can connect" (password, second step, known devices,
-  "Open again"), Settings (internet, relay), activity, and the messages above.
+  visitors with a PIN, "Open again"), Settings (internet, relay), activity, and the messages above.
 
 
 IN SCOPE
@@ -306,6 +307,7 @@ container, and how iroh develops.
 
 SET BY THIS PLAN, NOT ASKED (the main points; each one is cheap to change before it is built)
   - PIN: the characters, the times to choose from, and at most 60 tries a minute (rules 1, 2 and 14)
+  - "Who can connect" lists who came with a PIN in the last 7 days, to let them in without asking later (4)
   - passwords of 8 to 11 characters, and those from before, work in the local network only (6 and 7)
   - the second step is asked only over the internet, and only a visit over the internet makes a device
     known (8 and 9)

@@ -35,9 +35,9 @@ Q-030 | 2026-12-24 | What does the relay write down? | only totals and errors, a
 Q-031 | 2026-12-24 | In which form do companies get the relay? | container (Docker) / a Linux package / both | answered | Container (Docker). | 2026-12-24 | ADR-024
 Q-032 | 2026-12-24 | Is a company's relay open or does it need a key? | the company decides / always a key | answered | The company decides. | 2026-12-24 | ADR-024
 Q-033 | 2026-12-24 | After a restart, connect over the internet before anyone signs in to Windows? | only trusted devices / also with the password / not over the internet | answered | Yes, also with the password. | 2026-12-24 | ADR-024
+Q-034 | 2026-12-24 | May "let in without asking" be ticked in the question itself when somebody visits with a PIN over the internet? | not on a visit with a PIN / yes, as in the local network | answered | Not on a visit with a PIN. | 2026-12-24 | the brief, rule 4
 
 WAITING FOR AN ANSWER
-Q-034 | 2026-12-24 | May "let in without asking" be ticked in the question itself when somebody visits with a PIN over the internet? | not on a visit with a PIN / yes, as in the local network | waiting | The plan has the recommended answer until then. | - | the brief, rule 4
 Q-019 | 2026-12-23 | Copied folder with something inside that cannot be read: what happens? | copy nothing and say why, as it is built / copy the rest and say what is missing | waiting | For now as it is built: picked by the coordinator, because it is easy to change later. Not yet said by the owner. | - | ADR-020
 
 NOT ASKED YET

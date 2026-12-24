@@ -7,17 +7,16 @@ old progress file and stays unchanged: later December entries go to PROGRESS_LOG
 ------------------------------------------------------------------------------------------
 DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-025
 DONE: The plan for connections over the internet and our own relay: ADR-024 (proposed) and
-  briefs/CD-025_RELAY.txt. The owner decided the features one by one (Q-022 to Q-033; Q-034 still
-  waits). The research was checked against its sources by a second reader, and three readers checked
-  the plan: facts, the owner's decisions, attacks and over-engineering. Measured in the container:
-  load of the relay, a restart, the loss of a relay, and picture and input on lines with loss (numbers
-  in ADR-024).
+  briefs/CD-025_RELAY.txt. The owner decided the features one by one (Q-022 to Q-034). The research
+  was checked against its sources by a second reader, and three readers checked the plan: facts, the
+  owner's decisions, attacks and over-engineering. Measured in the container: load of the relay, a
+  restart, the loss of a relay, and picture and input on lines with loss (numbers in ADR-024).
   Nothing of it is built, and no code was changed.
 IN PROGRESS: nothing half done
 NEXT STEP: the owner merges the plan. Stage 1 of the brief starts only when the owner says so, after the
   test of 1.5.0 (CD-001).
-BLOCKERS / WAITING ON: the owner (the merge, Q-034)
-DECISIONS MADE: ADR-024 (proposed), Q-022 to Q-033
+BLOCKERS / WAITING ON: the owner (the merge)
+DECISIONS MADE: ADR-024 (proposed), Q-022 to Q-034
 NOTES: The ways to connect may still change, said the owner. Reports, checks and the programs of the
   measurement are in the project files, folder CD-025-relay, not in this repository.
 

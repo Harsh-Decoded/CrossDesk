@@ -10,7 +10,7 @@ CD-002 | Publish a first release | blocked | owner | 2026-12-04 | 2026-12-23 | d
 CD-005 | Correct outdated documents | todo | - | 2026-12-23 | 2026-12-23 | KNOWN_ISSUES.txt KI-11 | Documents only.
 CD-006 | Prepare for Google Play | todo | - | 2026-12-05 | 2026-12-22 | docs/RELEASE_PROCESS.md "Google Play review" | Disclosure dialog before the accessibility settings (a feature: needs a brief), declarations with videos, data safety form, privacy policy.
 CD-007 | Settle the differences from the engineering standard | todo | - | 2026-12-23 | 2026-12-23 | addendum section 7, Q-003, Q-005, Q-006, Q-009 | Next step for an agent: put these questions to the owner in one message, with a recommendation for each.
-CD-025 | Connections over the internet and our own relay | in review | Claude | 2026-12-24 | 2026-12-24 | .agent/briefs/CD-025_RELAY.txt, ADR-024, Q-022 to Q-034 | Only the plan is written; the owner asked for no build now. The ways to connect may still change. Next: the owner says when stage 1 starts, after CD-001.
+CD-025 | Connections over the internet and our own relay | in review | Claude | 2026-12-24 | 2026-12-24 | .agent/briefs/CD-025_RELAY.txt, ADR-024, Q-022 to Q-034, PR 43 | Only the plan is written; the owner asked for no build now. The ways to connect may still change. Next: the owner says when stage 1 starts, after CD-001.
 CD-013 | Adapt CI to the owner's self-hosted SonarQube (Community Build 26.12) | todo | - | 2026-12-10 | 2026-12-23 | docs/QUALITY_GATES.md, KI-10 | Only if the owner wants it. CI is written for SonarQube Cloud (sonar.organization, no SONAR_HOST_URL).
 
 DEFERRED BY THE OWNER FOR NOW (do not start; raise again only when a release needs it)
