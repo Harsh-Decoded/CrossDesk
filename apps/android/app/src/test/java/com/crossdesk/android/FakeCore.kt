@@ -81,6 +81,10 @@ class FakeCore(
         calls += "pointer $shown"
     }
 
+    override fun closeFile(fileId: String) {
+        calls += "close file $fileId"
+    }
+
     override fun disconnect() {
         calls += "disconnect"
     }

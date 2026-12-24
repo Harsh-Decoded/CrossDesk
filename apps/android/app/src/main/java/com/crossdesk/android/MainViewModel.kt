@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.crossdesk.android.core.Tasks
+import com.crossdesk.android.files.freeBytes
 import com.crossdesk.android.host.RemoteControlService
 import com.crossdesk.android.host.noticeCheck
 import com.crossdesk.android.ui.AppModels
@@ -25,13 +26,15 @@ class MainViewModel(
     }
 
     private fun modelsFor(app: RunningApp): AppModels {
-        val inputModes = savedInputMode(getApplication<Application>())
+        val application = getApplication<Application>()
+        val inputModes = savedInputMode(application)
         return AppModels(
             app = app,
             canBeControlled = RemoteControlService.isOn,
-            notices = noticeCheck(getApplication<Application>()),
+            notices = noticeCheck(application),
             inputModes = inputModes,
-            sessions = SessionModel(app.core, inputModes, viewModelScope, Dispatchers.IO),
+            sessions =
+                SessionModel(app.core, inputModes, app.fileNews, { freeBytes(application) }, viewModelScope, Dispatchers.IO),
             tasks = Tasks(viewModelScope, Dispatchers.IO),
             version = version(),
         )

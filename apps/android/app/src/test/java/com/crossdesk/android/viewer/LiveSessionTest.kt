@@ -1,6 +1,8 @@
 package com.crossdesk.android.viewer
 
+import com.crossdesk.android.EVERYTHING
 import com.crossdesk.android.FakeCore
+import com.crossdesk.android.ONLY_WATCH
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +45,15 @@ class LiveSessionTest {
 
         assertEquals(listOf("pointer false"), core.calls)
         assertEquals(false, live.tools.value.showsPointer)
+    }
+
+    @Test
+    fun filesCanOnlyBePastedOnAComputerThatMayBeControlled() {
+        val phone = LiveSession(core, FakeSession(isPhone = true), PictureFeed(), InputModeChoice(InputMode.MOUSE) {})
+
+        assertTrue(live.canPasteFiles(EVERYTHING))
+        assertFalse(live.canPasteFiles(ONLY_WATCH))
+        assertFalse(phone.canPasteFiles(EVERYTHING))
     }
 
     @Test

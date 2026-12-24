@@ -30,7 +30,7 @@ fun areNoticesShown(
 fun noticeCheck(context: Context): NoticeCheck {
     val manager = context.getSystemService(NotificationManager::class.java)
     return NoticeCheck {
-        // The channels are made when the screen is shared for the first time.
+        // The channels are made with the first notice of the app.
         val channels = ShareNotices.CHANNELS.mapNotNull { manager.getNotificationChannel(it)?.importance }
         areNoticesShown(manager.areNotificationsEnabled(), channels)
     }

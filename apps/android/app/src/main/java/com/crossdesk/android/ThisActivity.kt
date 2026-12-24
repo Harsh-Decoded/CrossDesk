@@ -2,12 +2,14 @@ package com.crossdesk.android
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,10 +17,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.crossdesk.android.ui.PhoneActions
 import com.crossdesk.android.ui.SystemBars
 
+/** The storage of the phone with the downloads in it, as Android's app for files knows it. */
+private const val STORAGE = "com.android.externalstorage.documents"
+
 /** Does for the pages what only Android can do. */
 class ThisActivity(
     private val activity: Activity,
     private val askForNotices: () -> Unit,
+    private val openFileList: (device: String) -> Unit,
 ) : PhoneActions {
     val questionGuard = QuestionGuard(activity.window)
     override val isQuestionCovered = questionGuard.isCovered
@@ -46,14 +52,29 @@ class ThisActivity(
 
     override fun openWebPage(address: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
 
+    override fun chooseFiles(device: String) = openFileList(device)
+
+    override fun showFolder(folder: String) {
+        val place = DocumentsContract.buildDocumentUri(STORAGE, "primary:$folder")
+        val folderInFiles = Intent(Intent.ACTION_VIEW).setDataAndType(place, DocumentsContract.Document.MIME_TYPE_DIR)
+        if (!hasOpened(folderInFiles)) open(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+    }
+
+    /** A phone without a browser: there is nothing to open it with, and nothing to say. */
     private fun open(intent: Intent) {
+        hasOpened(intent)
+    }
+
+    private fun hasOpened(intent: Intent): Boolean =
         try {
             activity.startActivity(intent)
+            true
         } catch (_: ActivityNotFoundException) {
-            // A phone without a browser: there is nothing to open it with, and nothing to say.
-            return
+            false
+        } catch (_: SecurityException) {
+            // The app that would open it does not do so for others.
+            false
         }
-    }
 
     override fun goToBackground() {
         // True: also if this activity was not the first one of the task.

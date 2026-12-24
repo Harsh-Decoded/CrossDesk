@@ -28,6 +28,12 @@ interface PhoneActions {
 
     fun openWebPage(address: String)
 
+    /** Opens Android's list of files. What is chosen there goes to [device]. */
+    fun chooseFiles(device: String)
+
+    /** Opens a folder of the downloads, "Download/CrossDesk", in the app that shows files. */
+    fun showFolder(folder: String)
+
     fun showBars(bars: SystemBars)
 
     /** The app stays open, but another one is in front. */

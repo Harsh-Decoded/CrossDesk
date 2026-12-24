@@ -5,6 +5,8 @@ import uniffi.crossdesk_ffi.AccessState
 import uniffi.crossdesk_ffi.ActivityLog
 import uniffi.crossdesk_ffi.Device
 import uniffi.crossdesk_ffi.DeviceList
+import uniffi.crossdesk_ffi.FileAction
+import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.Note
 import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.Overview
@@ -64,15 +66,38 @@ fun overview(
     persons: List<Person> = emptyList(),
     near: List<Device> = emptyList(),
     saved: List<Device> = emptyList(),
+    files: List<FileRow> = emptyList(),
 ) = Overview(
     here = ThisDevice("R7WD-3KUE-5BNA", "My phone", "android", "This phone, Android", emptyList()),
     access = AccessState(access, isPasswordSet, "", EVERYTHING, false, null),
     ask = null,
     people = People(persons, "${persons.size} connected", ""),
     devices = DeviceList(near, saved, emptyList(), "", ""),
-    files = emptyList(),
+    files = files,
     activity = ActivityLog(emptyList(), emptyList(), emptyList(), "", ""),
     settings = SettingsState(true, true, false, "", 46464u, Theme.SYSTEM, false),
+)
+
+/** A line in the session of FakeSession. */
+fun fileRow(
+    id: String,
+    action: FileAction = FileAction.CANCEL,
+    note: String = "",
+    sessionId: String = "session",
+    paths: List<String> = emptyList(),
+) = FileRow(
+    id = id,
+    sessionId = sessionId,
+    name = "plan.pdf",
+    note = note,
+    hint = null,
+    busy = action == FileAction.CANCEL,
+    percent = 0u,
+    action = action,
+    actionLabel = action.name,
+    paths = paths,
+    problem = false,
+    over = false,
 )
 
 fun note(

@@ -37,10 +37,14 @@ class LiveSession(
     val code = session.code()
     val input = RemoteInputController(::send, inputModes.mode.value)
     val keys = SpecialKeys(::send)
+    val files = SessionFiles(core, session)
 
     private val _tools =
         MutableStateFlow(SessionTools(remote.rights, screenId = remote.firstScreen, showsPointer = remote.showsPointer))
     val tools: StateFlow<SessionTools> = _tools.asStateFlow()
+
+    /** Files go where the person there could paste them, too. A phone has no such place. */
+    fun canPasteFiles(rights: Rights) = rights.control && !remote.isPhone
 
     /** Never waits: the core puts it in a queue. Called in order, so that clicks stay in order. */
     fun send(event: FfiInputEvent) = quietly { session.sendInput(event) }

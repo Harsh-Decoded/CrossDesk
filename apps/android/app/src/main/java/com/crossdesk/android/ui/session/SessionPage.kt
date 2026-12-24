@@ -9,9 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.crossdesk.android.ui.parts.LocalRoom
 import com.crossdesk.android.viewer.LiveSession
+import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.Rights
 
 private const val NO_BREAK = '\u00A0'
@@ -20,6 +22,8 @@ class SessionActions(
     val onDisconnect: () -> Unit,
     val onShowPeople: () -> Unit,
     val onMore: () -> Unit,
+    /** The button of a line about files. */
+    val onFile: (FileRow) -> Unit,
 )
 
 /** What both layouts of a session draw: upright, and sideways. */
@@ -53,6 +57,7 @@ fun SessionPage(
 ) {
     val state by live.tools.collectAsState()
     val view by live.input.state.collectAsState()
+    val files by live.files.lines.collectAsState()
     var isTyping by remember { mutableStateOf(false) }
     val canControl = state.rights.control
     val showsKeys = state.showsKeys && canControl && !live.remote.isPhone
@@ -64,7 +69,12 @@ fun SessionPage(
             phoneButtons = phoneButtons(live, state),
             tools = tools(live, state, view, onKeyboard = { isTyping = !isTyping }, onMore = actions.onMore),
             actions = actions,
-            picture = { modifier -> RemotePicture(live, canControl, video, modifier) },
+            picture = { modifier ->
+                Box(modifier) {
+                    RemotePicture(live, canControl, video, Modifier.fillMaxSize())
+                    FilePanel(files, actions.onFile, live.files::close, Modifier.align(Alignment.BottomEnd))
+                }
+            },
             extraKeys = if (showsKeys) ({ ExtraKeys(live.keys) }) else null,
         )
     val room = LocalRoom.current

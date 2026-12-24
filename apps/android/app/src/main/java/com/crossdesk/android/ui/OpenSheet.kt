@@ -10,6 +10,7 @@ import com.crossdesk.android.ui.device.ForgetSheet
 import com.crossdesk.android.ui.parts.OnBack
 import com.crossdesk.android.ui.people.PeopleSheet
 import com.crossdesk.android.ui.session.MoreSheet
+import com.crossdesk.android.viewer.LiveSession
 import com.crossdesk.android.viewer.SessionView
 import uniffi.crossdesk_ffi.Overview
 
@@ -61,9 +62,16 @@ fun SheetContent(
         }
         OpenSheet.More -> {
             OnBack(action = close)
-            if (view is SessionView.Live) MoreSheet(view.session, close)
+            if (view is SessionView.Live) MoreSheet(view.session, chooseFilesFor(view.session), close)
         }
     }
+}
+
+/** While files cannot be pasted, the list of files stays closed. The picture shows a line that says why. */
+@Composable
+private fun chooseFilesFor(live: LiveSession): () -> Unit {
+    val phone = LocalPhone.current
+    return { if (live.files.canChoose()) phone.chooseFiles(live.remote.name) }
 }
 
 @Composable

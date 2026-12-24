@@ -1,16 +1,21 @@
 package com.crossdesk.android.viewer
 
+import com.crossdesk.android.files.folderOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.crossdesk_ffi.ChosenFile
 import uniffi.crossdesk_ffi.Connection
 import uniffi.crossdesk_ffi.CrossDeskCore
 import uniffi.crossdesk_ffi.FfiException
 import uniffi.crossdesk_ffi.FfiFrame
+import uniffi.crossdesk_ffi.FileAction
+import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.Note
 import uniffi.crossdesk_ffi.NoteKind
 import uniffi.crossdesk_ffi.Rights
@@ -40,6 +45,8 @@ sealed interface SessionView {
 class SessionModel(
     private val core: CrossDeskCore,
     private val inputModes: InputModeChoice,
+    private val fileNews: Flow<FileRow>,
+    private val freeBytes: () -> ULong?,
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
 ) {
@@ -50,6 +57,13 @@ class SessionModel(
 
     /** The newest one. What an older one still has to say does not count. */
     private var attempt: Attempt? = null
+
+    /** The session on the screen, if there is one. */
+    private val live get() = (_view.value as? SessionView.Live)?.session
+
+    init {
+        scope.launch { fileNews.collect { live?.files?.show(it) } }
+    }
 
     /** Without a password, the person there is asked. */
     fun connect(
@@ -70,7 +84,28 @@ class SessionModel(
 
     /** Ends the session. The other side of it is a message that says how long it was. */
     fun disconnect() {
-        (_view.value as? SessionView.Live)?.session?.end()
+        live?.end()
+    }
+
+    /** [look] finds out what was chosen. That can take long: the files can be in a cloud. */
+    fun offerFiles(look: () -> List<ChosenFile>) {
+        val files = live?.files ?: return
+        scope.launch(worker) { files.offer(look()) }
+    }
+
+    /** The button of a line about files. [show] opens a folder, "Download/CrossDesk". */
+    fun press(
+        row: FileRow,
+        show: (folder: String) -> Unit,
+    ) {
+        val files = live?.files ?: return
+        when (row.action) {
+            FileAction.CANCEL -> files.stop(row)
+            FileAction.PASTE -> files.paste()
+            FileAction.SAVE -> scope.launch(worker) { files.save(freeBytes()) }
+            FileAction.SHOW -> folderOf(row.paths)?.let(show)
+            FileAction.CLOSE -> files.close(row)
+        }
     }
 
     /** Leaves the page, whatever it shows: an attempt is stopped, and a session ends. */
@@ -151,7 +186,7 @@ class SessionModel(
 
         private fun changeRights(rights: Rights) {
             newRights = rights
-            (_view.value as? SessionView.Live)?.session?.changeRights(rights)
+            live?.changeRights(rights)
         }
     }
 }

@@ -182,8 +182,9 @@ fun SessionPageOf(
     video: VideoView,
     openSheet: (OpenSheet) -> Unit,
 ) {
+    val phone = LocalPhone.current
     // A finger that starts at the edge of the picture is "Back" for Android. That must not end the session.
-    OnBack(action = LocalPhone.current::goToBackground)
+    OnBack(action = phone::goToBackground)
     SessionPage(
         live = live,
         peopleHere = people.persons.size,
@@ -192,6 +193,7 @@ fun SessionPageOf(
                 onDisconnect = app.sessions::disconnect,
                 onShowPeople = { openSheet(OpenSheet.People) },
                 onMore = { openSheet(OpenSheet.More) },
+                onFile = { row -> app.sessions.press(row, phone::showFolder) },
             ),
         video = video,
     )

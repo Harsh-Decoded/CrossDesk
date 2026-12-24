@@ -38,10 +38,10 @@ import com.crossdesk.android.look.LocalLook
 import com.crossdesk.android.look.color
 
 private val SCRIM = Color(0x80141617)
-private val WIDEST_SHEET = 390.dp
+val WIDEST_SHEET = 390.dp
 
 /** A phone that is not held sideways is never as wide as this. */
-private val WIDE_WINDOW = 600.dp
+val WIDE_WINDOW = 600.dp
 private const val HIGHEST_SHEET = 0.92f
 
 /** A sheet lies over the page, so nothing behind it can be reached. */

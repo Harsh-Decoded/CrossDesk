@@ -2,8 +2,11 @@ package com.crossdesk.android.core
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,17 +16,25 @@ import uniffi.crossdesk_ffi.CrossDeskCore
 import uniffi.crossdesk_ffi.FileRow
 import uniffi.crossdesk_ffi.Overview
 
-/** Remembers that something changed. The core calls it from any thread, also from inside a call to it. */
+/**
+ * Remembers that something changed, and passes on the lines about files. The core calls it from any thread, also from inside a
+ * call to it.
+ */
 class ChangeMark : AppListener {
     // One mark is enough, however often something changed.
     private val marks = Channel<Unit>(Channel.CONFLATED)
+
+    // Every line counts, so whoever listens gets all of them, in order. The core must not wait for that.
+    private val _files = MutableSharedFlow<FileRow>(extraBufferCapacity = Channel.UNLIMITED)
+    val files: SharedFlow<FileRow> = _files.asSharedFlow()
 
     override fun changed() {
         marks.trySend(Unit)
     }
 
-    /** The pages of a phone show no files. */
-    override fun file(row: FileRow) = Unit
+    override fun file(row: FileRow) {
+        _files.tryEmit(row)
+    }
 
     suspend fun waitForChange() = marks.receive()
 }
