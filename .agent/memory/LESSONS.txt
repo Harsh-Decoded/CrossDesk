@@ -231,3 +231,5 @@
 - iOS lets an app play into a call, and does not always say that an interruption is over. Ask CXCallObserver, and look again when the app comes to the front.
 - Start a session silent and switch the sound on when it is handed to the app. A phone can go to the back while it still connects, and nobody would tell the new session.
 - A test for two sides that do something at the same moment needs a barrier. Repeating it often finds the fault only sometimes.
+- A stand-in in a test has to do in one step what the real thing does in one step. The pretended clipboard looked whether old files were on it and took them away with two locks, so it sometimes took away new ones (phone_files, 2026-12-24).
+- To prove a race, put a short pause at the place you suspect and see the very same failure. Do it again after the fix: a test that only waited longer for the right text still failed, and so showed that the app itself kept the wrong one (a lost right to files, 2026-12-24).
