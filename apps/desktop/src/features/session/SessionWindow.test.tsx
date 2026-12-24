@@ -24,7 +24,7 @@ const FILE: FileRow = {
   problem: false,
   action: "cancel",
   actionLabel: "Cancel",
-  path: null,
+  paths: [],
   over: false,
 };
 

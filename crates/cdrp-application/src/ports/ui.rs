@@ -5,7 +5,8 @@ use std::net::SocketAddr;
 use async_trait::async_trait;
 use cdrp_domain::transfer::TransferDirection;
 use cdrp_domain::{
-    CloseReason, DeviceInfo, MonitorInfo, PermissionSet, SessionId, SoundProblem, TransferId,
+    CloseReason, DeviceInfo, MonitorInfo, Permission, PermissionSet, SessionId, SoundProblem,
+    TransferId,
 };
 
 use crate::host::ActiveSessionInfo;
@@ -58,6 +59,9 @@ pub struct TransferUpdate {
     pub file_name: String,
     /// Set for files that somebody copied and pastes: how many were copied beside this one.
     pub pasted_with: Option<usize>,
+    /// The number of the copy, if they were copied on this device: see
+    /// [`CopiedHere`](super::CopiedHere).
+    pub copied_here: Option<u64>,
     pub direction: TransferDirection,
     pub bytes_done: u64,
     pub bytes_total: u64,
@@ -94,6 +98,8 @@ pub enum PasteProblem {
     NotAllowed,
     /// The host does not share its clipboard.
     ClipboardNotAllowed,
+    /// The host does not let this person use its mouse and keyboard.
+    ControlNotAllowed,
     /// The person at this device switched the clipboard off.
     ClipboardOff,
     /// The host is older than 1.5.0.
@@ -111,6 +117,24 @@ pub enum PasteProblem {
     CopiedBefore,
     /// Only links and the like.
     NothingToCopy,
+}
+
+impl PasteProblem {
+    /// Why files cannot be copied on one device and pasted on the other now. The rights are those
+    /// of [`PermissionSet::copied_files`].
+    pub const fn of_session(allowed: PermissionSet, is_clipboard_on: bool) -> Option<Self> {
+        if !allowed.allows(Permission::FileTransfer) {
+            Some(Self::NotAllowed)
+        } else if !allowed.allows(Permission::Clipboard) {
+            Some(Self::ClipboardNotAllowed)
+        } else if !allowed.allows(Permission::ControlInput) {
+            Some(Self::ControlNotAllowed)
+        } else if !is_clipboard_on {
+            Some(Self::ClipboardOff)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

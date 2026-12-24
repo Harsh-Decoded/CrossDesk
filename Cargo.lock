@@ -767,6 +767,7 @@ dependencies = [
 name = "cdrp-ffi"
 version = "1.4.0"
 dependencies = [
+ "async-trait",
  "cdrp-app",
  "cdrp-application",
  "cdrp-discovery",

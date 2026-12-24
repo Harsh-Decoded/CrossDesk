@@ -173,6 +173,7 @@ Notices drawn by the system:
 | Computer: started at sign-in | *Company* is running | It started when you signed in. Open it from the tray. | |
 | Phone: others can reach it (stays) | Others can reach this phone | Open *company* to change who can connect. | Turn off |
 | Phone: someone is connected (stays) | Ana's laptop is connected *or* 3 connected | It can tap, type and hear. *or* It can tap and type. *or* It can watch and hear. *or* It can only watch. *or* 1 controls, 2 watch | End session *or* End all |
+| Phone: the list of files is open during a session (goes with it) | Connected to Studio | Choose the files to paste there. | |
 | Phone: Android stopped it | Nobody can connect any more | Android stopped sharing this screen. Open *company* to turn it on again. | |
 
 Some messages have no screen on the canvas:
@@ -196,12 +197,20 @@ Some messages have no screen on the canvas:
 | iPhone: iOS does not let the app look for devices | On the first page: "This iPhone may not look for others" and "Allow the local network for *Company* in the settings of the iPhone.", with "Open settings". On an iPad it says "iPad" |
 | A paste of copied files is on its way | The line of a file, with the first name and the rest: "Plans and 2 more". It goes away by itself when everything has arrived |
 | A paste did not finish | "Not everything arrived. Copy and paste it again." |
-| Ctrl+V in the picture, but the files cannot go there | One line, "Files were not pasted", and why: "Studio does not allow files. Someone there can change that.", "“Clipboard” is off in this window. Switch it on and copy them again.", "Studio has an older *Company*. Use “Send a file”, or update it there.", "A phone cannot take pasted files. Use “Send a file”.", "Studio cannot take pasted files. Use “Send a file”.", "Studio does not share its clipboard. Someone there can change that.", "Copy them again: only files copied during the visit are shared." or "Links cannot be copied. Copy the files." The line goes away when a paste works |
+| Ctrl+V in the picture, but the files cannot go there | One line, "Files were not pasted", and why: "Studio does not allow files. Someone there can change that.", "“Clipboard” is off in this window. Switch it on and copy them again.", "Studio has an older *Company*. Use “Send a file”, or update it there.", "A phone cannot take pasted files. Use “Send a file”.", "Studio cannot take pasted files. Use “Send a file”.", "Studio does not share its clipboard. Someone there can change that.", "Studio does not let you control it. Someone there can change that.", "Copy them again: only files copied during the visit are shared." or "Links cannot be copied. Copy the files." The line goes away when a paste works |
 | More than 10,000 files were copied | "Too many files at once" and "Copy at most 10,000, or put them into one ZIP file." |
 | The folders have too long names for Windows on the other side | "Folder names are too long" and "Windows has no room for them. Put the files into one ZIP file." |
 | Something in a copied folder cannot be opened | "Not everything can be read" and "Something in the folder cannot be opened. Copy only what can." |
 | A paste in the activity log | "Files received, 12 files, 48 MB" or "Files sent, 12 files, 48 MB", without names |
-| iPhone: a file has arrived | "48 MB, saved in Files": the app Files shows it |
+| Phone: the row in "More" for files | "Paste files from this phone…". Only while the person controls a computer |
+| Phone: files are chosen | "3 files are ready" and "Open a folder on Studio, then tap Paste.", with "Paste". With one file: "1 file is ready" |
+| Phone: files were copied on the computer | "3 files copied" and "On Studio, 48 MB", with "Save" |
+| Phone: files are on their way | The name of the first and the rest, "contract.pdf and 2 more", then "Sending, 12 of 48 MB" or "Coming in, 12 of 48 MB", with "Cancel". Below it: "Keep *Company* open until this is done." |
+| Phone: files have arrived | "48 MB, saved in Downloads, folder *Company*", on an iPhone "in Files, folder *Company*", with "Show" |
+| Phone: files cannot go to the computer | "Files were not pasted" and why, as in the picture on a computer. Other words than there: "Switch on “Share the clipboard” first." and "Studio has an older *Company*. Update it there first." |
+| Phone: files stopped on the way | "Not all files arrived", with one file "The file did not arrive". Why, with "Paste" or "Save" if another try can help: "Keep *Company* open until they are there.", "It was stopped on Studio.", "Studio did not take all of them." (somebody skipped a file there), "Studio does not give them now. Unlock it, then tap Save again.", "A file was changed on Studio. Tap Save again.", "site-walk.mp4 cannot be read. Choose the files again." or "… Copy the files again." Where the text says "tap Save again" and there is no button any more, because something else was copied on the computer, it says "copy the files again" |
+| Phone: no room | "Files were not saved" and "They need 1.4 GB. Only 620 MB are free here. Make room first." If it only shows while saving: "This phone cannot save more. Make room, then tap Save again." |
+| Phone: the connection was lost while files were on their way | Below the text of the page: "Not all files arrived. Keep *Company* open until they are there." |
 
 ## 5. The screens and their data
 

@@ -32,6 +32,10 @@ pub trait CopiedFiles: Send + Sync {
         place: usize,
         start: u64,
     ) -> Result<Box<dyn CopiedFileReader>, CopiedFileError>;
+    /// Nothing of them can be read any more.
+    fn is_over(&self) -> bool {
+        false
+    }
 }
 
 #[async_trait]
@@ -47,7 +51,8 @@ pub trait CopiedFileReader: Send {
 pub struct CopiedHere {
     /// Another number for every copy, also when the same files are copied again.
     pub copy: u64,
-    /// The files and folders themselves, without what is in the folders.
+    /// The files and folders themselves, without what is in the folders. A phone knows no paths: it
+    /// finds the files by the number.
     pub paths: Vec<PathBuf>,
 }
 
@@ -62,6 +67,11 @@ pub trait FileClipboardPort: Send + Sync {
 
     /// The screen of this device is locked, so nobody here sees what happens.
     fn is_locked(&self) -> bool;
+
+    /// On a phone, files do not take the place of copied text: the clipboard there has only text.
+    fn is_apart_from_text(&self) -> bool {
+        false
+    }
 }
 
 /// Files of another device that can be pasted here.
@@ -90,10 +100,10 @@ pub enum ListError {
 /// Reads the files of this device.
 pub trait LocalFilesPort: Send + Sync {
     /// Looks up everything in the folders, too. Links are left out. This can take a while.
-    fn list(&self, paths: &[PathBuf]) -> Result<Arc<dyn CopiedFiles>, ListError>;
+    fn list(&self, copied: &CopiedHere) -> Result<Arc<dyn CopiedFiles>, ListError>;
 }
 
-/// What a computer needs to copy and paste files. Phones do not have it.
+/// What a device needs to copy and paste files.
 #[derive(Clone)]
 pub struct CopiedFilesPorts {
     pub clipboard: Arc<dyn FileClipboardPort>,

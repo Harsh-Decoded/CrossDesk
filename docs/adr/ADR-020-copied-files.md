@@ -26,7 +26,7 @@ The clipboard holds a promise. The list of names goes to the other side when som
 
 - **Windows:** a data object with `CFSTR_FILEDESCRIPTORW` and `CFSTR_FILECONTENTS`, which Microsoft documents for files that do not exist yet. Only parts of the `windows` crate that is in use already.
 - **Linux:** a read-only folder for each list, only for this user, that shows the files of the other side. The clipboard gets the paths in it. GNOME's own remote desktop does the same. It needs the crate `fuser` (MIT) and the package `fuse3`, which Ubuntu's desktop has.
-- **Phones** cannot do it with these ways. They are a part of their own (`.agent/briefs/CD-021_PART_2_PHONES.txt`).
+- **Phones** cannot do it with these ways. They are a part of their own (ADR-022).
 
 What is the same on every system is in the core: which copy counts, who may have it, two files at a time in turns, 30 seconds of silence, stopping, progress and the log (`cdrp-application::copied_files`), and the rules for lists and names (`cdrp-domain::copied_files`). A system only watches its clipboard and shows the promise (`FileClipboardPort`), and reads local files (`LocalFilesPort`, `cdrp-storage`).
 

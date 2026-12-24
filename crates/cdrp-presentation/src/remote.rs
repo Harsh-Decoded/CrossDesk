@@ -3,7 +3,7 @@
 use cdrp_domain::{DeviceInfo, MonitorInfo, Permission, PermissionSet, Platform};
 use serde::{Deserialize, Serialize};
 
-use crate::words::{KeyAction, key_actions, kind_of, phone_buttons};
+use crate::words::{KeyAction, key_actions, phone_buttons};
 
 /// What a connected person may do. Seeing the screen is always part of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -109,7 +109,7 @@ impl RemoteScreen {
             device_id: host.fingerprint.device_id().to_string(),
             name: host.name.to_string(),
             platform: host.platform.as_str().to_owned(),
-            is_phone: kind_of(host.platform) == "phone",
+            is_phone: host.platform.is_phone(),
             screens: monitors
                 .iter()
                 .zip(1..)

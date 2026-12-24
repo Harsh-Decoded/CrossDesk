@@ -92,6 +92,19 @@ BOARDS = {
     "Phone-Sideways": board("Held sideways", "Phone", 844, 390, sideways=True, screen="session"),
     "Phone-Watching": phone("Only watching", screen="session", watch=True),
     "Phone-More": phone("More tools", screen="session", sheet="more"),
+    "Phone-Files-Ready": phone("Files to paste there", screen="session", line="ready"),
+    "Phone-Files-Sending": phone("Files on their way", screen="session", line="sending"),
+    "Phone-Files-Sideways": board(
+        "Files on their way, held sideways",
+        "Phone",
+        844,
+        390,
+        sideways=True,
+        screen="session",
+        line="sending",
+    ),
+    "Phone-Files-Copied": phone("Files copied there", screen="session", line="copied", dark=True),
+    "Phone-Files-Stopped": phone("Files that stopped", screen="session", line="stopped"),
     "Phone-No-Sound": phone(
         "The other computer cannot play sound", screen="session", sheet="more", silent=True
     ),
@@ -152,6 +165,8 @@ PAGES = [
             "Phone-Both Phone-Notices",
             "Android, during a session": "Phone-Waiting Phone-No-Answer Phone-Different "
             "Phone-Session Phone-Sideways Phone-More Phone-No-Sound Phone-Watching Phone-Phone Phone-Ended",
+            "Files between a phone and a computer": "Phone-Files-Ready Phone-Files-Sending "
+            "Phone-Files-Copied Phone-Files-Stopped Phone-Files-Sideways",
             "iPhone": "iPhone iPhone-Session iPhone-Settings",
         },
     ),

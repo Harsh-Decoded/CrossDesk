@@ -81,6 +81,11 @@ impl Appearance {
         self.presenter.stopped_by_android_notice()
     }
 
+    /// Android wants a notice as long as the app works while its list of files is in front.
+    pub fn choosing_files_notice(&self, device: String) -> Notice {
+        self.presenter.choosing_files_notice(&device)
+    }
+
     pub fn android_hints(&self) -> AndroidHints {
         self.presenter.android_hints()
     }

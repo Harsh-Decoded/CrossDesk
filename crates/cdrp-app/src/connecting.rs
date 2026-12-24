@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 
 use crate::App;
 use crate::files::Files;
+use crate::phone::{PhoneClipboard, SessionFiles};
 
 /// What happens in a session, for the window or page that shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,6 +46,8 @@ pub trait SessionScreen: VideoSink {
 pub struct Connected {
     pub session: ViewerSession,
     pub remote: RemoteScreen,
+    /// Only on phones: files that are copied and pasted with buttons.
+    pub files: Option<SessionFiles>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -89,9 +92,11 @@ impl App {
         let typed_password = password.is_some();
         let is_known = destination.fingerprint.is_some();
         let found = self.locate(&mut destination, cancel).await;
+        let phone = self.phone_clipboard();
         let reporter = Arc::new(Reporter {
             presenter: Arc::clone(&self.presenter),
             files: Arc::clone(&self.files),
+            phone: phone.clone(),
             screen,
             cancel: cancel.clone(),
             device: Mutex::new(destination.name.clone()),
@@ -123,6 +128,7 @@ impl App {
                         session.permissions(),
                         session.can_hide_pointer().then_some(shows_pointer),
                     ),
+                    files: phone.map(|phone| SessionFiles::new(session.clone(), phone)),
                     session,
                 })
             }
@@ -195,11 +201,17 @@ impl App {
         cancel: &CancellationToken,
     ) -> Result<ViewerSession, ConnectError> {
         let address = request.address;
+        let viewer = match &reporter.phone {
+            Some(phone) => self
+                .viewer
+                .with_clipboards(Some(phone.clone()), Some(phone.ports())),
+            None => self.viewer.clone(),
+        };
         let outputs = ViewerOutputs {
             events: reporter.clone(),
             video: reporter,
         };
-        let session = self.viewer.connect(request, outputs, cancel).await?;
+        let session = viewer.connect(request, outputs, cancel).await?;
         let host = session.host();
         let saved = self.saved.upsert(SavedHost {
             name: host.name.to_string(),
@@ -213,6 +225,18 @@ impl App {
         }
         self.listener.changed();
         Ok(session)
+    }
+
+    /// A new one for every session: on a phone, copied files belong to the session on the screen.
+    fn phone_clipboard(&self) -> Option<Arc<PhoneClipboard>> {
+        let text = self.clipboard.as_ref().filter(|_| self.is_phone)?;
+        Some(PhoneClipboard::new(
+            Arc::clone(&self.presenter),
+            Arc::clone(&self.files),
+            Arc::clone(text),
+            Arc::clone(&self.received),
+            self.runtime.clone(),
+        ))
     }
 
     fn destination(&self, target: &str) -> Destination {
@@ -248,6 +272,7 @@ fn unix_now() -> u64 {
 struct Reporter {
     presenter: Arc<Presenter>,
     files: Arc<Files>,
+    phone: Option<Arc<PhoneClipboard>>,
     screen: Arc<dyn SessionScreen>,
     cancel: CancellationToken,
     /// What the other device is called: first by this one, then by itself.
@@ -283,11 +308,16 @@ impl Reporter {
         if let Some((session, _)) = started {
             self.files.forget_session(session);
         }
-        self.presenter.note(
-            NoteKind::of_end(reason),
-            &self.device(),
-            started.map(|(_, since)| since.elapsed().as_secs()),
-        )
+        let kind = NoteKind::of_end(reason);
+        let has_lost_files = self
+            .phone
+            .as_ref()
+            .is_some_and(|phone| phone.session_ended());
+        if kind == NoteKind::Lost && has_lost_files {
+            return self.presenter.lost_with_files_note(&self.device());
+        }
+        let seconds = started.map(|(_, since)| since.elapsed().as_secs());
+        self.presenter.note(kind, &self.device(), seconds)
     }
 }
 
@@ -303,7 +333,10 @@ impl ViewerObserver for Reporter {
     fn on_viewer_event(&self, event: ViewerEvent) {
         let news = match event {
             ViewerEvent::Connected {
-                session_id, host, ..
+                session_id,
+                host,
+                permissions,
+                ..
             } => {
                 if let (Ok(mut device), Ok(mut started)) = (self.device.lock(), self.started.lock())
                 {
@@ -311,9 +344,18 @@ impl ViewerObserver for Reporter {
                     *started = Some((session_id, Instant::now()));
                 }
                 self.files.session_started(session_id);
+                if let Some(phone) = &self.phone {
+                    phone.session_started(session_id, self.device(), permissions);
+                }
                 return;
             }
-            ViewerEvent::Transfer(update) => return self.files.update(&update, Side::Viewer),
+            ViewerEvent::Transfer(update) => {
+                let has_line = |phone: &Arc<PhoneClipboard>| phone.update(&update);
+                if !self.phone.as_ref().is_some_and(has_line) {
+                    self.files.update(&update, Side::Viewer);
+                }
+                return;
+            }
             ViewerEvent::AwaitingApproval {
                 short_auth_code,
                 has_password,
@@ -326,6 +368,9 @@ impl ViewerObserver for Reporter {
                 SessionNews::Waiting(note)
             }
             ViewerEvent::PermissionsChanged { permissions } => {
+                if let Some(phone) = &self.phone {
+                    phone.allow(permissions);
+                }
                 SessionNews::Rights(permissions.into())
             }
             ViewerEvent::ClipboardReceived => SessionNews::ClipboardReceived,
@@ -344,5 +389,122 @@ impl ViewerObserver for Reporter {
         if !self.cancel.is_cancelled() {
             self.screen.on_news(news);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cdrp_application::ports::{ClipboardPort, SystemError, TransferState, TransferUpdate};
+    use cdrp_domain::transfer::TransferDirection;
+    use cdrp_domain::{DeviceInfo, DeviceName, EncodedFrame, Platform, TransferId};
+    use cdrp_presentation::{Brand, FileRow, LocalClock, LocalTime};
+    use cdrp_storage::FolderDownloadStore;
+
+    use super::*;
+    use crate::AppListener;
+
+    /// The phone, as far as a session that ends needs it.
+    #[derive(Default)]
+    struct Phone {
+        last_news: Mutex<Option<SessionNews>>,
+    }
+
+    impl LocalClock for Phone {
+        fn now(&self) -> u64 {
+            0
+        }
+        fn local(&self, _: u64) -> LocalTime {
+            unreachable!("nothing here has a time")
+        }
+    }
+
+    impl ClipboardPort for Phone {
+        fn read_text(&self) -> Result<Option<String>, SystemError> {
+            Ok(None)
+        }
+        fn write_text(&self, _: &str) -> Result<(), SystemError> {
+            Ok(())
+        }
+    }
+
+    impl AppListener for Phone {
+        fn changed(&self) {}
+        fn file(&self, _: &FileRow) {}
+    }
+
+    impl VideoSink for Phone {
+        fn on_frame(&self, _: EncodedFrame) {}
+    }
+
+    impl SessionScreen for Phone {
+        fn on_news(&self, news: SessionNews) {
+            *self.last_news.lock().unwrap() = Some(news);
+        }
+    }
+
+    /// What the page says when the connection drops while a chosen photo is in this state.
+    fn note_when_lost(state: TransferState) -> String {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let phone = Arc::new(Phone::default());
+        let presenter = Presenter::new(Brand::default(), Platform::Android, phone.clone());
+        let presenter = Arc::new(presenter);
+        let files = Arc::new(Files::new(presenter.clone(), phone.clone()));
+        let clipboard = PhoneClipboard::new(
+            presenter.clone(),
+            files.clone(),
+            phone.clone(),
+            Arc::new(FolderDownloadStore::new(folder.path().to_path_buf())),
+            runtime.handle().clone(),
+        );
+        let reporter = Reporter {
+            presenter,
+            files,
+            phone: Some(clipboard.clone()),
+            screen: phone.clone(),
+            cancel: CancellationToken::new(),
+            device: Mutex::default(),
+            started: Mutex::default(),
+            has_password: AtomicBool::new(true),
+        };
+        let session_id = SessionId::new();
+        reporter.on_viewer_event(ViewerEvent::Connected {
+            session_id,
+            host: DeviceInfo {
+                fingerprint: DeviceFingerprint::from_bytes([7; 32]),
+                name: DeviceName::new("Front desk PC").unwrap(),
+                platform: Platform::Windows,
+            },
+            monitors: Vec::new(),
+            active_monitor: 0,
+            permissions: PermissionSet::all(),
+        });
+        let copied_here = clipboard.choose_a_photo();
+        reporter.on_viewer_event(ViewerEvent::Transfer(TransferUpdate {
+            session_id,
+            transfer_id: TransferId::new(),
+            file_name: "gate.jpg".to_owned(),
+            pasted_with: Some(0),
+            copied_here,
+            direction: TransferDirection::Upload,
+            bytes_done: 5,
+            bytes_total: 5,
+            state,
+            detail: None,
+        }));
+        let reason = CloseReason::NetworkLost;
+        reporter.on_viewer_event(ViewerEvent::Disconnected { reason });
+        assert_eq!(clipboard.choose_a_photo(), None, "the visit is over");
+        match phone.last_news.lock().unwrap().take() {
+            Some(SessionNews::Ended(note)) => note.text,
+            other => panic!("not the end: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_page_says_when_files_were_lost_with_the_connection() {
+        let with_files = "Not all files arrived. Keep CrossDesk open until they are there.";
+        assert_eq!(note_when_lost(TransferState::InProgress), with_files);
+        assert_ne!(note_when_lost(TransferState::Completed), with_files);
     }
 }

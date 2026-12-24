@@ -12,7 +12,7 @@ use cdrp_app::{Answer, AppError, Change, ConnectFailure, NewPassword, SessionNew
 use cdrp_discovery::{DiscoveredDevice, DiscoveryEvent};
 use cdrp_domain::{Permission, Platform};
 use cdrp_presentation::{Access, Brand, FileAction, NoteKind, Purpose, Right, Rights, Theme};
-use support::{ALL_RIGHTS, Device, PASSWORD, eventually, free_port};
+use support::{ALL_RIGHTS, Device, PASSWORD, Setup, eventually, free_port};
 use zeroize::Zeroizing;
 
 fn password() -> Option<NewPassword> {
@@ -224,7 +224,14 @@ async fn a_hidden_mouse_pointer_stays_hidden_in_later_sessions() {
     eventually(|| !laptop.app.settings().show_other_pointer).await;
     first.session.disconnect();
 
-    let laptop = Device::in_folder(laptop.folder, "Ana's laptop", Brand::default(), None);
+    let folder = laptop.folder;
+    let laptop = Device::with(
+        "Ana's laptop",
+        Setup {
+            folder,
+            ..Setup::default()
+        },
+    );
     let (second, _) = laptop.connect(&desk.address(), Some(PASSWORD)).await;
     let second = second.unwrap();
     assert_eq!(second.remote.shows_pointer, Some(false));

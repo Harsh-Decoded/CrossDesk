@@ -8,6 +8,8 @@ use crate::names::readable;
 /// Largest file a peer may offer (16 GiB).
 pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_NAME_BYTES: usize = 200;
+/// Longer ones are no extension, only a dot in the name.
+const MAX_EXTENSION_BYTES: usize = 20;
 pub(crate) const WINDOWS_RESERVED: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
@@ -34,16 +36,8 @@ pub struct SafeFileName(String);
 
 impl SafeFileName {
     pub fn sanitize(raw: &str) -> Result<Self, FileNameError> {
-        let last_part = raw.rsplit(['/', '\\']).next().unwrap_or_default();
-        let cleaned: String = readable(last_part)
-            .chars()
-            .filter(|c| !FORBIDDEN_CHARS.contains(c))
-            .collect();
-        let trimmed = cleaned
-            .trim()
-            .trim_end_matches(['.', ' '])
-            .trim_start_matches('.');
-
+        let cleaned = cleaned(raw);
+        let trimmed = trimmed(&cleaned);
         if trimmed.is_empty() {
             return Err(FileNameError::Empty);
         }
@@ -61,6 +55,22 @@ impl SafeFileName {
         Ok(Self(trimmed.to_owned()))
     }
 
+    /// The closest name that is allowed, for a file that must not get lost because of its name.
+    pub fn closest(raw: &str) -> Self {
+        Self::sanitize(raw).unwrap_or_else(|_| {
+            // It was empty, reserved or too long.
+            let mut name = format!("_{}", trimmed(&cleaned(raw)));
+            let extension = match name.rfind('.') {
+                Some(dot) if name.len() - dot <= MAX_EXTENSION_BYTES => name.split_off(dot),
+                _ => String::new(),
+            };
+            while name.len() + extension.len() > MAX_NAME_BYTES {
+                name.pop();
+            }
+            Self(name + &extension)
+        })
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -69,9 +79,29 @@ impl SafeFileName {
     pub fn numbered(&self, n: u32) -> String {
         match self.0.rsplit_once('.') {
             Some((stem, ext)) if !stem.is_empty() => format!("{stem} ({n}).{ext}"),
-            _ => format!("{} ({n})", self.0),
+            _ => self.numbered_folder(n),
         }
     }
+
+    /// The same for a folder, which has no extension: `Plans 1.2` -> `Plans 1.2 (2)`.
+    pub fn numbered_folder(&self, n: u32) -> String {
+        format!("{} ({n})", self.0)
+    }
+}
+
+/// Without the path, and without what no name can have.
+fn cleaned(raw: &str) -> String {
+    let last_part = raw.rsplit(['/', '\\']).next().unwrap_or_default();
+    let mut name = readable(last_part);
+    name.retain(|c| !FORBIDDEN_CHARS.contains(&c));
+    name
+}
+
+/// Windows drops dots and spaces at the end. A dot at the start would hide the file.
+fn trimmed(name: &str) -> &str {
+    name.trim()
+        .trim_end_matches(['.', ' '])
+        .trim_start_matches('.')
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,6 +221,19 @@ mod tests {
             Err(FileNameError::Reserved)
         );
         assert_eq!(SafeFileName::sanitize("LPT1"), Err(FileNameError::Reserved));
+    }
+
+    #[test]
+    fn every_name_has_a_closest_one() {
+        let closest = |raw: &str| SafeFileName::closest(raw).as_str().to_owned();
+        assert_eq!(closest("a?b.txt"), "ab.txt");
+        assert_eq!(closest("con.txt"), "_con.txt");
+        assert_eq!(closest(".."), "_");
+        let long = closest(&format!("{}.pdf", "é".repeat(300)));
+        assert!(long.starts_with("_éé") && long.ends_with("é.pdf"));
+        assert!(long.len() > MAX_NAME_BYTES - 2 && long.len() <= MAX_NAME_BYTES);
+        let no_extension = closest(&format!("a.{}", "b".repeat(300)));
+        assert_eq!(no_extension.len(), MAX_NAME_BYTES);
     }
 
     #[test]

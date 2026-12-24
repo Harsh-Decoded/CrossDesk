@@ -21,7 +21,7 @@ pub use copied_files::LocalFiles;
 pub use downloads::{FolderDownloadStore, open_outgoing_file};
 pub use identity_store::{identity_from_bytes, load_or_create_identity};
 pub use json_file::write_private;
-pub use received_files::move_received_files;
+pub use received_files::{hand_over_received_files, move_received_files};
 pub use saved_hosts::{SavedHost, SavedHostStore};
 pub use settings::{AppSettings, SettingsStore};
 pub use trust_store::JsonTrustStore;

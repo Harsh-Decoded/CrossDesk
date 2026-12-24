@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use cdrp_app::{AppError, Change, NewPassword, SignInService};
 use cdrp_presentation::{Access, Brand, Purpose};
 use cdrp_storage::{AppPaths, AppSettings, SettingsStore};
-use support::{ALL_RIGHTS, Device, PASSWORD};
+use support::{ALL_RIGHTS, Device, PASSWORD, Setup};
 use tempfile::TempDir;
 use zeroize::Zeroizing;
 
@@ -55,7 +55,15 @@ fn device(folder: TempDir, purpose: Purpose, service: &Arc<Service>) -> Device {
         purpose,
         ..Brand::default()
     };
-    Device::in_folder(folder, "Front desk PC", brand, Some(service.clone()))
+    Device::with(
+        "Front desk PC",
+        Setup {
+            folder,
+            brand,
+            sign_in_service: Some(service.clone()),
+            ..Setup::default()
+        },
+    )
 }
 
 fn password() -> Option<NewPassword> {

@@ -11,6 +11,7 @@ mod files;
 mod keys;
 mod known_devices;
 mod overview;
+mod phone;
 mod settings;
 mod sharing;
 mod sign_in;
@@ -19,7 +20,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use cdrp_application::ports::{
-    ClipboardPort, CopiedFilesPorts, FileClipboardPort, SoundPlayer, TrustStore,
+    ClipboardPort, CopiedFilesPorts, DownloadStore, FileClipboardPort, SoundPlayer, TrustStore,
 };
 use cdrp_application::sound::SoundPartners;
 use cdrp_application::viewer::{ViewerDependencies, ViewerService, ViewerSound};
@@ -40,6 +41,7 @@ pub use error::{AppError, AppResult};
 pub use files::{send_file, stop_file};
 pub use keys::press_keys;
 pub use overview::{AccessState, Overview, SettingsState, ThisDevice};
+pub use phone::{ChosenContents, ChosenFile, SessionFiles};
 pub use settings::{Change, NewPassword};
 pub use sharing::{Answer, HostPorts, HostScreen};
 pub use sign_in::SignInService;
@@ -58,13 +60,34 @@ pub trait AppListener: Send + Sync {
     fn file(&self, row: &FileRow);
 }
 
+/// Where somebody copies and pastes files on this device.
+pub enum FileClipboard {
+    /// Not at all.
+    None,
+    /// On the clipboard of the system.
+    System(Arc<dyn FileClipboardPort>),
+    /// With the buttons of [`SessionFiles`], and only while this device controls another one.
+    Phone,
+}
+
+impl std::fmt::Debug for FileClipboard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::None => "None",
+            Self::System(_) => "System",
+            Self::Phone => "Phone",
+        })
+    }
+}
+
 /// What an app hands in when it starts.
 pub struct AppConfig {
     pub paths: AppPaths,
     pub presenter: Arc<Presenter>,
     pub clipboard: Option<Arc<dyn ClipboardPort>>,
-    /// Missing on phones, and where files cannot be pasted.
-    pub file_clipboard: Option<Arc<dyn FileClipboardPort>>,
+    pub file_clipboard: FileClipboard,
+    /// Where received files go, if that is not a folder: Android has an own place for downloads.
+    pub downloads: Option<Arc<dyn DownloadStore>>,
     /// Lets the person here hear other devices.
     pub sound_player: Option<Arc<dyn SoundPlayer>>,
     /// The name of this device where the system decides it, as on a phone. It wins every time.
@@ -97,6 +120,10 @@ pub struct App {
     /// Whom this device hears, and who hears it.
     sound_partners: Arc<SoundPartners>,
     downloads: Arc<Downloads>,
+    /// Where received files go: `downloads`, or what the app has handed in.
+    received: Arc<dyn DownloadStore>,
+    /// See [`FileClipboard::Phone`].
+    is_phone: bool,
     saved: SavedHostStore,
     trust: Arc<JsonTrustStore>,
     audit: Arc<JsonlAuditLog>,
@@ -129,6 +156,7 @@ impl App {
             clipboard,
             file_clipboard,
             sound_player,
+            downloads: own_downloads,
             device_name,
             sign_in_service,
             listener,
@@ -150,16 +178,21 @@ impl App {
                 .clone()
                 .unwrap_or_else(|| paths.default_downloads.clone()),
         ));
+        let received = own_downloads.unwrap_or_else(|| downloads.clone());
         let dialer = {
             // quinn needs the runtime when an endpoint is created.
             let _inside = runtime.enter();
             QuicDialer::new(&identity).map_err(|e| cannot(&e))?
         };
         let sound_partners = SoundPartners::new(identity.fingerprint());
-        let copied_files = file_clipboard.map(|clipboard| CopiedFilesPorts {
-            clipboard,
-            local: Arc::new(LocalFiles),
-        });
+        let is_phone = matches!(file_clipboard, FileClipboard::Phone);
+        let copied_files = match file_clipboard {
+            FileClipboard::System(clipboard) => Some(CopiedFilesPorts {
+                clipboard,
+                local: Arc::new(LocalFiles),
+            }),
+            FileClipboard::None | FileClipboard::Phone => None,
+        };
         let viewer = ViewerService::new(ViewerDependencies {
             dialer: Arc::new(dialer),
             device_name: DeviceName::sanitize_or_default(&settings.device_name),
@@ -169,7 +202,7 @@ impl App {
                 player,
                 partners: Arc::clone(&sound_partners),
             }),
-            downloads: downloads.clone(),
+            downloads: Arc::clone(&received),
         });
         let discovery = LanDiscovery::new()
             .inspect_err(|error| tracing::warn!(%error, "devices on the network cannot be found"))
@@ -194,6 +227,8 @@ impl App {
             copied_files,
             sound_partners,
             downloads,
+            received,
+            is_phone,
             saved,
             viewer,
             discovery,

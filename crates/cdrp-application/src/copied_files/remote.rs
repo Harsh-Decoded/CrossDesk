@@ -63,6 +63,10 @@ impl CopiedFiles for RemoteFiles {
             pieces: None,
         }))
     }
+
+    fn is_over(&self) -> bool {
+        self.source.open.closed().is_cancelled()
+    }
 }
 
 struct RemoteFile {

@@ -24,6 +24,10 @@ pub enum Side {
 #[serde(rename_all = "camelCase")]
 pub enum FileAction {
     Cancel,
+    /// Only on phones: paste the chosen files on the other device.
+    Paste,
+    /// Only on phones: save what was copied on the other device.
+    Save,
     /// Open the folder it was saved in.
     Show,
     /// Take the line away.
@@ -39,15 +43,17 @@ pub struct FileRow {
     pub name: String,
     /// "Coming in, 31 of 48 MB"
     pub note: String,
+    /// "Keep CrossDesk open until this is done."
+    pub hint: Option<String>,
     /// It is still on its way.
     pub busy: bool,
     /// How much of it is done, from 0 to 100.
     pub percent: u8,
     pub action: FileAction,
-    /// "Cancel", "Show" or "Close"
+    /// "Cancel", "Paste", "Save", "Show" or "Close"
     pub action_label: String,
-    /// Where a received file was saved.
-    pub path: Option<String>,
+    /// Where received files were saved.
+    pub paths: Vec<String>,
     pub problem: bool,
     /// Nobody needs the line any more, so it goes away by itself. Only the person who pasted knows
     /// where the files are.
@@ -56,7 +62,7 @@ pub struct FileRow {
 
 impl FileRow {
     /// `here` is the kind of device this is.
-    pub(crate) fn new(update: &TransferUpdate, side: Side, here: Platform) -> Self {
+    pub(crate) fn new(update: &TransferUpdate, side: Side, brand: &Brand, here: Platform) -> Self {
         let comes_in = matches!(
             (side, update.direction),
             (Side::Host, TransferDirection::Upload) | (Side::Viewer, TransferDirection::Download)
@@ -77,7 +83,10 @@ impl FileRow {
                 progress_text(update.bytes_done, update.bytes_total)
             ),
             (TransferState::Completed, true) => {
-                match path.as_deref().and_then(|path| place_name(path, here)) {
+                match path
+                    .as_deref()
+                    .and_then(|path| place_name(path, brand, here))
+                {
                     Some(place) => format!("{}, saved in {place}", size()),
                     None => format!("{}, saved", size()),
                 }
@@ -90,15 +99,16 @@ impl FileRow {
             (TransferState::Failed, true) => "It could not be received".to_owned(),
             (TransferState::Failed, false) => "It could not be sent".to_owned(),
         };
+        let busy = update.state == TransferState::InProgress;
+        // A phone stops apps that nobody sees, except while others are connected to it.
+        let must_stay_open = busy && side == Side::Viewer && here.is_phone();
         Self {
             id: update.transfer_id.to_string(),
             session_id: update.session_id.to_string(),
-            name: match update.pasted_with {
-                None | Some(0) => update.file_name.clone(),
-                Some(more) => format!("{} and {} more", update.file_name, with_thousands(more)),
-            },
+            name: title_of(&update.file_name, update.pasted_with.unwrap_or(0)),
             note,
-            busy: update.state == TransferState::InProgress,
+            hint: must_stay_open.then(|| format!("Keep {} open until this is done.", brand.name)),
+            busy,
             percent: if done {
                 100
             } else {
@@ -106,7 +116,7 @@ impl FileRow {
             },
             action,
             action_label: label_of(action),
-            path,
+            paths: path.into_iter().collect(),
             problem: update.state == TransferState::Failed,
             over: done && is_paste,
         }
@@ -123,8 +133,9 @@ impl FileRow {
         session: SessionId,
         device: &str,
         brand: &Brand,
+        here: Platform,
     ) -> Self {
-        let why = || why_not_pasted(problem, device, brand);
+        let why = || why_not_pasted(problem, device, brand, here);
         let (name, note) = match problem {
             PasteProblem::TooMany => ("Too many files at once", why()),
             PasteProblem::PathTooLong => ("Folder names are too long", why()),
@@ -136,33 +147,65 @@ impl FileRow {
             session_id: session.to_string(),
             name: name.to_owned(),
             note,
+            hint: None,
             busy: false,
             percent: 0,
             action: FileAction::Close,
             action_label: label_of(FileAction::Close),
-            path: None,
+            paths: Vec::new(),
             problem: true,
             over: false,
         }
     }
 }
 
-fn label_of(action: FileAction) -> String {
+/// "Plans", or "Plans and 2 more"
+pub(crate) fn title_of(first: &str, more: usize) -> String {
+    match more {
+        0 => first.to_owned(),
+        more => format!("{first} and {} more", with_thousands(more)),
+    }
+}
+
+pub(crate) fn label_of(action: FileAction) -> String {
     match action {
         FileAction::Cancel => "Cancel",
+        FileAction::Paste => "Paste",
+        FileAction::Save => "Save",
         FileAction::Show => "Show",
         FileAction::Close => "Close",
     }
     .to_owned()
 }
 
-fn why_not_pasted(problem: PasteProblem, device: &str, brand: &Brand) -> String {
+pub(crate) fn why_not_pasted(
+    problem: PasteProblem,
+    device: &str,
+    brand: &Brand,
+    here: Platform,
+) -> String {
+    // A phone has another switch for the clipboard, and no "Send a file".
+    let on_phone = here.is_phone();
     match problem {
+        PasteProblem::ClipboardOff if on_phone => {
+            "Switch on “Share the clipboard” first.".to_owned()
+        }
+        PasteProblem::OldVersion if on_phone => {
+            format!(
+                "{device} has an older {}. Update it there first.",
+                brand.name
+            )
+        }
+        PasteProblem::Phone if on_phone => "A phone cannot take pasted files.".to_owned(),
+        PasteProblem::NotPossible if on_phone => format!("{device} cannot take pasted files."),
         PasteProblem::NotAllowed => {
             format!("{device} does not allow files. Someone there can change that.")
         }
         PasteProblem::ClipboardNotAllowed => {
             format!("{device} does not share its clipboard. Someone there can change that.")
+        }
+        PasteProblem::ControlNotAllowed => {
+            format!("{device} does not let you control it. Someone there can change that.")
         }
         PasteProblem::ClipboardOff => {
             "“Clipboard” is off in this window. Switch it on and copy them again.".to_owned()
@@ -205,14 +248,22 @@ fn percent(done: u64, total: u64) -> u8 {
     u8::try_from(percent.min(100)).unwrap_or(100)
 }
 
-/// Where the person finds a saved file: its folder, or on an iPhone the app that shows it, because
-/// nobody sees the name of the folder there.
-fn place_name(path: &str, here: Platform) -> Option<String> {
-    if here == Platform::Ios {
-        return Some("Files".to_owned());
+/// Where the person finds a saved file.
+fn place_name(path: &str, brand: &Brand, here: Platform) -> Option<String> {
+    if here.is_phone() {
+        return Some(phone_place(here, brand));
     }
     let folder = Path::new(path).parent()?.file_name()?;
     Some(folder.to_string_lossy().into_owned())
+}
+
+/// The app that shows the files on this phone, and the folder in it.
+pub(crate) fn phone_place(here: Platform, brand: &Brand) -> String {
+    let app = match here {
+        Platform::Ios => "Files",
+        _ => "Downloads",
+    };
+    format!("{app}, folder {}", brand.name)
 }
 
 /// The unit for a size, with the bytes in it.
@@ -255,7 +306,7 @@ mod tests {
     use cdrp_domain::{SessionId, TransferId};
 
     fn shown(update: &TransferUpdate, side: Side) -> FileRow {
-        FileRow::new(update, side, Platform::Linux)
+        FileRow::new(update, side, &Brand::default(), Platform::Linux)
     }
 
     fn update(direction: TransferDirection, state: TransferState) -> TransferUpdate {
@@ -264,6 +315,7 @@ mod tests {
             transfer_id: TransferId::new(),
             file_name: "floor-plan.pdf".to_owned(),
             pasted_with: None,
+            copied_here: None,
             direction,
             bytes_done: 31_000_000,
             bytes_total: 48_000_000,
@@ -293,17 +345,39 @@ mod tests {
         let row = shown(&saved, Side::Host);
         assert_eq!(row.note, "48 MB, saved in CrossDesk");
         assert_eq!((row.action, row.percent), (FileAction::Show, 100));
-        assert_eq!(row.path, saved.detail);
+        assert_eq!(row.paths, ["/home/ana/Downloads/CrossDesk/floor-plan.pdf"]);
     }
 
     #[test]
-    fn an_iphone_names_the_app_that_shows_the_file() {
+    fn a_phone_names_the_app_that_shows_the_file() {
         let saved = TransferUpdate {
             detail: Some("/var/mobile/Documents/floor-plan.pdf".to_owned()),
             ..update(TransferDirection::Download, TransferState::Completed)
         };
-        let row = FileRow::new(&saved, Side::Viewer, Platform::Ios);
-        assert_eq!(row.note, "48 MB, saved in Files");
+        let note = |here| FileRow::new(&saved, Side::Viewer, &Brand::default(), here).note;
+        let (iphone, android) = (note(Platform::Ios), note(Platform::Android));
+        assert_eq!(iphone, "48 MB, saved in Files, folder CrossDesk");
+        assert_eq!(android, "48 MB, saved in Downloads, folder CrossDesk");
+    }
+
+    #[test]
+    fn a_phone_must_stay_open_while_its_person_waits_for_files() {
+        let hint = |state, side, here| {
+            let update = update(TransferDirection::Download, state);
+            FileRow::new(&update, side, &Brand::default(), here).hint
+        };
+        let on_its_way = TransferState::InProgress;
+        assert_eq!(
+            hint(on_its_way, Side::Viewer, Platform::Android).as_deref(),
+            Some("Keep CrossDesk open until this is done.")
+        );
+        for (state, side, here) in [
+            (on_its_way, Side::Viewer, Platform::Windows),
+            (on_its_way, Side::Host, Platform::Android),
+            (TransferState::Completed, Side::Viewer, Platform::Android),
+        ] {
+            assert_eq!(hint(state, side, here), None);
+        }
     }
 
     #[test]
@@ -311,7 +385,8 @@ mod tests {
         let sent = update(TransferDirection::Download, TransferState::Completed);
         let row = shown(&sent, Side::Host);
         assert_eq!(row.note, "48 MB, sent");
-        assert_eq!((row.action, row.path), (FileAction::Close, None));
+        assert_eq!(row.action, FileAction::Close);
+        assert!(row.paths.is_empty());
     }
 
     #[test]
@@ -327,7 +402,7 @@ mod tests {
         assert_eq!((stopped.note.as_str(), stopped.problem), ("Stopped", false));
         let failed = ended(TransferState::Failed);
         assert_eq!(failed.note, "It could not be received");
-        assert!(failed.problem && failed.path.is_none());
+        assert!(failed.problem && failed.paths.is_empty());
     }
 
     fn pasted(more: usize, state: TransferState) -> FileRow {
@@ -370,12 +445,18 @@ mod tests {
     fn a_line_says_why_files_were_not_pasted() {
         let brand = Brand::default();
         let session = SessionId::new();
-        let told = |problem| FileRow::paste_problem(problem, session, "Front desk PC", &brand);
+        let told_on =
+            |here, problem| FileRow::paste_problem(problem, session, "Front desk PC", &brand, here);
+        let told = |problem| told_on(Platform::Linux, problem);
         let not_allowed = told(PasteProblem::NotAllowed);
         assert_eq!(not_allowed.name, "Files were not pasted");
         assert_eq!(
             not_allowed.note,
             "Front desk PC does not allow files. Someone there can change that."
+        );
+        assert_eq!(
+            told(PasteProblem::ControlNotAllowed).note,
+            "Front desk PC does not let you control it. Someone there can change that."
         );
         assert_eq!(
             told(PasteProblem::OldVersion).note,
@@ -391,6 +472,14 @@ mod tests {
         assert_eq!(
             told(PasteProblem::PathTooLong).name,
             "Folder names are too long"
+        );
+        assert_eq!(
+            told_on(Platform::Ios, PasteProblem::OldVersion).note,
+            "Front desk PC has an older CrossDesk. Update it there first."
+        );
+        assert_eq!(
+            told_on(Platform::Android, PasteProblem::ClipboardOff).note,
+            "Switch on “Share the clipboard” first."
         );
         // Trying again does not make a second line.
         assert_eq!(too_many.id, not_allowed.id);

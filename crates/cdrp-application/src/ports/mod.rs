@@ -21,7 +21,7 @@ pub use media::{
 pub use sound::{SoundError, SoundPlayer, SoundRecorder};
 pub use storage::{
     AuditEvent, AuditKind, AuditLog, AuditRecord, ChangedSetting, DownloadStore, IncomingFile,
-    OutgoingFile, StorageError, TrustStore,
+    NewFolder, OutgoingFile, StorageError, TrustStore,
 };
 pub use system::{ClipboardPort, InputInjector, SystemError};
 pub use transport::{

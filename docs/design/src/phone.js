@@ -19,6 +19,22 @@ const EXTRA_KEYS = [
   ...HOLD_KEYS,
   ...["Esc", "Tab", "↑", "↓", "←", "→", "Home", "End", "PgUp", "PgDn", "Del", "F1", "F2", "F5"],
 ];
+// The line about files between this phone and a computer.
+const fileLines = (name, company) => ({
+  ready: {
+    title: "3 files are ready",
+    text: `Open a folder on ${name}, then tap Paste.`,
+    next: "Paste",
+  },
+  sending: { title: "site-gate.jpg and 2 more", text: "Sending, 31 of 48 MB", moves: true },
+  copied: { title: "3 files copied", text: `On ${name}, 48 MB`, next: "Save" },
+  stopped: {
+    title: "Not all files arrived",
+    text: `Keep ${company} open until they are there.`,
+    next: "Save",
+    problem: true,
+  },
+});
 const asOptions = (names) => names.map((name) => ({ id: name, label: name }));
 
 class Component extends DCLogic {
@@ -27,6 +43,7 @@ class Component extends DCLogic {
     this.state = {
       screen: props.screen ?? "home", // a page, "session", or the name of a note
       open: props.open ?? "front", // the device it is about
+      line: props.line ?? "", // about files, see fileLines
       sheet: props.sheet ?? "", // "ask", "password", "forget", "people", "more" or none
       query: props.query ?? "",
       access: props.access ?? "ask",
@@ -102,6 +119,7 @@ class Component extends DCLogic {
     const isNote = state.screen in NOTES;
     const mayControl = !(props.watch ?? false);
     const isOff = state.access === "none";
+    const line = fileLines(device.name, b.company)[state.line];
     const note = noteAbout(state.screen, device, b.company, "phone");
     const copy = (what) => () => set({ copied: what });
     const copyText = (what) => (state.copied === what ? "Copied" : "Copy");
@@ -322,6 +340,19 @@ class Component extends DCLogic {
           },
         };
       }),
+
+      hasLine: !!line,
+      line: {
+        title: "",
+        text: "",
+        next: "",
+        ...line,
+        moves: !!line?.moves,
+        waits: !line?.moves,
+        side: line?.moves ? "16px" : "4px",
+        ink: line?.problem ? c.danger : c.muted,
+      },
+      closeLine: () => set({ line: "" }),
 
       close: () => set({ sheet: "" }),
       moreOpen: state.sheet === "more",

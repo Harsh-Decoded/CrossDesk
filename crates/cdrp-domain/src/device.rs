@@ -18,6 +18,10 @@ pub enum Platform {
 }
 
 impl Platform {
+    pub const fn is_phone(self) -> bool {
+        matches!(self, Platform::Android | Platform::Ios)
+    }
+
     /// Platform this binary was built for.
     pub const fn current() -> Self {
         if cfg!(target_os = "windows") {

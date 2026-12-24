@@ -1,8 +1,12 @@
 //! Phones on this machine, each with its own data folder, a pretended screen and a pretended
 //! owner.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
+/// The clipboard of a pretended computer.
+#[path = "../../../cdrp-app/tests/support/clipboard.rs"]
+mod clipboard;
 mod desktop;
+pub mod files;
 
 use std::collections::HashMap;
 use std::net::UdpSocket;
@@ -20,6 +24,7 @@ use crossdesk_ffi::*;
 use tempfile::TempDir;
 
 pub use desktop::Desktop;
+use files::{Downloads, TextClipboard};
 
 pub const PASSWORD: &str = "long secret phrase";
 pub const ALL_RIGHTS: Rights = Rights {
@@ -278,19 +283,25 @@ pub struct Phone {
 
 impl Phone {
     pub fn new(name: &str) -> Self {
-        Self::in_folder(name, tempfile::tempdir().unwrap())
+        Self::in_folder(name, tempfile::tempdir().unwrap(), None)
     }
 
-    fn in_folder(name: &str, folder: TempDir) -> Self {
+    pub fn with_downloads(name: &str, downloads: &Downloads) -> Self {
+        Self::in_folder(name, tempfile::tempdir().unwrap(), Some(downloads))
+    }
+
+    /// `folder` can already hold files of an earlier version.
+    pub fn in_folder(name: &str, folder: TempDir, downloads: Option<&Downloads>) -> Self {
         let appearance = Appearance::new(Arc::new(NoFiles), Arc::new(Clock));
         let told = Arc::new(Told::default());
         let core = CrossDeskCore::new(
             folder.path().display().to_string(),
             name.to_owned(),
-            None,
+            Some(Arc::new(TextClipboard::default())),
             appearance.clone(),
             told.clone(),
             None,
+            downloads.map(|downloads| Arc::new(downloads.clone()) as Arc<dyn PhoneDownloads>),
         )
         .unwrap();
         Self {
@@ -307,7 +318,7 @@ impl Phone {
     pub fn restart(self) -> Self {
         let Self { core, folder, .. } = self;
         drop(core);
-        Self::in_folder("Pixel", folder)
+        Self::in_folder("Pixel", folder, None)
     }
 
     /// Its owner allowed Android to share the screen. Nobody can connect yet.
@@ -339,6 +350,13 @@ impl Phone {
     pub fn overview(&self) -> Overview {
         let addresses = ["192.168.1.24", "fe80::1%wlan0"].map(str::to_owned);
         self.core.overview(addresses.to_vec())
+    }
+
+    /// The line about files on the screen.
+    pub fn only_line(&self) -> Option<FileRow> {
+        let mut rows = self.overview().files;
+        assert!(rows.len() < 2, "{rows:?}");
+        rows.pop()
     }
 
     /// Everything in the folder for received files.

@@ -117,7 +117,9 @@ pub async fn connect(
         state.app.connect(&target, password, screen, &cancel).await
     };
     Ok(match connecting.await {
-        Ok(Connected { session, remote }) => {
+        Ok(Connected {
+            session, remote, ..
+        }) => {
             let started = StartedSession {
                 session_id: session.session_id().to_string(),
                 code: session.short_auth_code().to_owned(),

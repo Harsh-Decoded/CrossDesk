@@ -206,6 +206,7 @@ export interface Device {
   search: string;
 }
 
+/** The lines on a phone have two more buttons and a hint, which never come to a computer. */
 export interface FileRow {
   id: string;
   sessionId: string;
@@ -216,7 +217,8 @@ export interface FileRow {
   problem: boolean;
   action: "cancel" | "show" | "close";
   actionLabel: string;
-  path: string | null;
+  /** Where received files were saved. */
+  paths: string[];
   /** The line goes away by itself. */
   over: boolean;
 }

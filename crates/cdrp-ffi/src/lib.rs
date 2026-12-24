@@ -10,6 +10,7 @@ mod appearance;
 mod callbacks;
 mod core;
 mod error;
+mod files;
 mod shared_screen;
 mod types;
 mod viewer;
@@ -23,6 +24,7 @@ pub use callbacks::{
 };
 pub use core::CrossDeskCore;
 pub use error::{FfiError, PhoneError};
+pub use files::{ChosenContents, ChosenFile, PhoneDownload, PhoneDownloads, PhoneFolder};
 pub use types::{Announcement, FfiFrame, FfiInputEvent, FfiMonitor, FfiMouseButton, Found};
 pub use viewer::{Connection, RemoteSession};
 

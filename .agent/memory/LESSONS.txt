@@ -61,7 +61,7 @@
 - Announce a host session only after the screen is really shared; otherwise notifications and the Manage list show sessions that may never start.
 - Tauri's NSIS "Delete the application data" tick box only removes `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>`. Data under other folders (ours: `%APPDATA%\CrossDesk`) needs `NSIS_HOOK_POSTUNINSTALL` with `$DeleteAppDataCheckboxState`, guarded by `$UpdateMode <> 1`.
 - Tauri names the Debian package from productName in kebab case: `cross-desk`, not `crossdesk`. Check names in a built artifact (`dpkg-deb -f file.deb Package`) before documenting commands.
-- On Android and iOS, received files live inside the app's private folder and go away on uninstall.
+- On iOS, received files live inside the folder of the app and go away on uninstall. On Android they are in Downloads and stay (ADR-022).
 - The user's rule (2026-12-10): test every reported scenario in the container before delivering, across platforms; keep business logic in the shared core and platform code thin; no quick fixes. A problem seen on one platform may be cross-platform.
 - Ending something on another layer (closing a host prompt) must be an explicit port call made by the core (`ConsentPrompt::dismiss`), not a drop guard copied into each adapter.
 - GNOME 46: `Session.Close` does not close the portal's "Remote Desktop" dialog; `Request.Close` on the pending `Start` request does. ashpd keeps the request token private, so make that call yourself with your own `handle_token`.
@@ -203,3 +203,12 @@
 - WASAPI loopback records what all users of a Windows PC play, also after "Switch user". Ask Windows whether the own session is the active one.
 - A rule about rights in a page protects only that page. The phones save what the core offers them, so the core must check.
 - Test the network with a relay that carries only so many kilobits per second and one that stops for seconds. On the local computer everything is fast enough.
+- The headless GNOME has no keyboard. The first key of a new virtual one arrives without its Ctrl, so Ctrl+V types "v". Keep one virtual keyboard open during the whole test, as a real computer has one. It also starts with the overview open, which takes all keys: `Main.overview.hide()`.
+- Before a fault is blamed on the system, look at the keys that a small GTK window really gets.
+- UniFFI gives every Kotlin object a method `close()`. A method of a callback trait must not have that name: Kotlin then refuses the bindings ("conflicting overloads"). No Rust test and no Swift build notices it.
+- Two git worktrees must not share a `CARGO_TARGET_DIR`: cargo takes a crate of the other one for its own, and a build fails with "no method named ..." or tests old code. Give each its own, and copy the finished packages of others with `cp -al` to save room and time.
+- News and results that come from two tasks have no order. Late news of something that has ended must not wake it: ask in what state it is before anything else.
+- Android 11 and newer: an entry in MediaStore has no file until it is opened. Two entries with the same name and folder, made at the same moment, are the same entry. Make the entry and open its file under one lock.
+- iOS can delete its own copy of a chosen file after about a minute, also while the app is open (reported by developers, not measured here). Move it into a folder of the app at once.
+- iOS remembers the values that a `URL` was asked for (`resourceValues`), such as the free room. Call `removeAllCachedResourceValues()` before asking again.
+- The app of the iPhone runs on Linux with stand-ins for Apple's frameworks and the real core: a Swift toolchain, small modules named SwiftUI, UIKit and Combine, and XCTest. It finds wrong calls and wrong logic, but not a mistake in the stand-ins: CI has the last word.

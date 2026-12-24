@@ -127,11 +127,30 @@ impl CopiedList {
         }
     }
 
+    /// All files together.
+    pub fn size(&self) -> u64 {
+        let sizes = self.entries.iter().map(|entry| match entry.kind {
+            EntryKind::File { size } => size,
+            EntryKind::Folder => 0,
+        });
+        sizes.fold(0, u64::saturating_add)
+    }
+
     /// The first thing that was copied, for a person to read, and how many more there are.
     pub fn title(&self) -> (String, usize) {
         let mut copied = self.entries.iter().filter(|entry| entry.folder.is_none());
         let first = copied.next().map(|entry| readable(&entry.name));
         (first.unwrap_or_default(), copied.count())
+    }
+
+    /// Whether both lists have the same files and folders. Their contents can have changed.
+    pub fn is_same_copy(&self, other: &Self) -> bool {
+        let is_folder = |entry: &CopiedEntry| entry.kind == EntryKind::Folder;
+        let is_same = |(one, two): (&CopiedEntry, &CopiedEntry)| {
+            one.name == two.name && one.folder == two.folder && is_folder(one) == is_folder(two)
+        };
+        let both = self.entries.iter().zip(&other.entries);
+        self.entries.len() == other.entries.len() && both.into_iter().all(is_same)
     }
 
     /// The names from the outermost folder to the entry itself.
@@ -408,6 +427,22 @@ mod tests {
             vec![file("a.txt", Some(9), 1)],
         ] {
             assert_eq!(CopiedList::new(bad), Err(BadList::Folder));
+        }
+    }
+
+    #[test]
+    fn a_copy_is_the_same_as_long_as_the_names_are() {
+        let list = |entries| CopiedList::new(entries).unwrap();
+        let plans = list(vec![folder("Plans", None), file("a.txt", Some(0), 1)]);
+        let changed = list(vec![folder("Plans", None), file("a.txt", Some(0), 2)]);
+        assert!(plans.is_same_copy(&changed));
+        for other in [
+            vec![folder("Plans", None)],
+            vec![folder("Plans", None), file("b.txt", Some(0), 1)],
+            vec![folder("Plans", None), file("a.txt", None, 1)],
+            vec![folder("Plans", None), folder("a.txt", Some(0))],
+        ] {
+            assert!(!plans.is_same_copy(&list(other)));
         }
     }
 

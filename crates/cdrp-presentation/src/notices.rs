@@ -117,6 +117,14 @@ impl Notice {
         )
     }
 
+    /// On an Android phone in a session, while the list of files of Android is in front.
+    pub(crate) fn choosing_files(device: &str) -> Self {
+        Self::new(
+            format!("Connected to {device}"),
+            "Choose the files to paste there.",
+        )
+    }
+
     /// On the first page of an iPhone, as long as iOS does not let the app look for devices.
     /// `device` is what the person calls it: "iPhone" or "iPad".
     pub(crate) fn network_refused(brand: &Brand, device: &str) -> Self {
@@ -304,6 +312,14 @@ mod tests {
             "Allow the local network for Oakfen Health in the settings of the iPad."
         );
         assert_eq!(notice.action.as_deref(), Some("Open settings"));
+    }
+
+    #[test]
+    fn a_phone_that_chooses_files_says_that_the_session_goes_on() {
+        let notice = Notice::choosing_files("Front desk PC");
+        assert_eq!(notice.title, "Connected to Front desk PC");
+        assert_eq!(notice.text, "Choose the files to paste there.");
+        assert_eq!(notice.action, None);
     }
 
     #[test]

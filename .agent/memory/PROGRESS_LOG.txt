@@ -5,6 +5,28 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-021
+DONE: Part 2 of copy and paste of files, the phones, after the owner's yes (Q-015 part 2). What decides
+  is in the core (cdrp-app::phone, copied_files::save, cdrp-presentation::phone_files); the apps draw
+  the lines and read or write the files. Independent readers looked at the core from three sides and at
+  each app, and others checked what they found by running it. All real faults are fixed, each with a
+  test, except what KI-37 names.
+  Passed in the container: all tests of the workspace, clippy (Linux and Windows code), the checks of
+  the design, a phone in the terminal against the real desktop app on two Ubuntu 24.04 desktops (paste,
+  Save, Cancel both ways, Save again, 900 MB). Both apps were compiled and tested there without the
+  systems of the phones: Kotlin with Compose for the desktop and Android's classes from Robolectric,
+  Swift with stand-ins for Apple's frameworks, both with the real core.
+  Not tried: a real phone, an emulator, TalkBack, VoiceOver, files from a cloud, and whether the visit
+  lasts while the list of files of Android is open.
+IN PROGRESS: nothing half done
+NEXT STEP: merge the pull request of the phones, then the points for Android and iOS in
+  docs/TESTING_STRATEGY.md on real phones
+BLOCKERS / WAITING ON: real phones; Q-019, which does not hold up the work
+DECISIONS MADE: ADR-022
+NOTES: Android and iOS were checked with programs in the scratch folder of the session, which are gone
+  with it. LESSONS says how they were made.
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-23   AGENT/PERSON: Claude   TASKS: CD-021
 DONE: Files that are copied on one computer can be pasted on the other, Windows and Linux in every
   combination, after the owner's yes (Q-015). Two rounds of review with independent readers found 38

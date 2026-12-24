@@ -450,6 +450,7 @@ fn an_app_that_cannot_start_says_what_to_do() {
         appearance.clone(),
         Arc::new(Told::default()),
         None,
+        None,
     );
     assert_eq!(
         core.err(),
@@ -471,6 +472,7 @@ fn received_files_go_where_the_phone_shows_them() {
         Appearance::new(Arc::new(NoFiles), Arc::new(Clock)),
         Arc::new(Told::default()),
         Some(visible.display().to_string()),
+        None,
     )
     .unwrap();
     core.use_theme(Theme::Dark).unwrap();
