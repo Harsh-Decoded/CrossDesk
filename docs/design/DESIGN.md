@@ -212,6 +212,8 @@ Some messages have no screen on the canvas:
 | Phone: no room | "Files were not saved" and "They need 1.4 GB. Only 620 MB are free here. Make room first." If it only shows while saving: "This phone cannot save more. Make room, then tap Save again." |
 | Phone: the connection was lost while files were on their way | Below the text of the page: "Not all files arrived. Keep *Company* open until they are there." |
 
+On a phone, the lines about files cover at most the lower half of the picture, so that the folder for them stays visible. If they need more room, they scroll.
+
 ## 5. The screens and their data
 
 `src/boards.py` lists every screen with the state it shows. Each app has all its states inside, so a screen is only an app plus some values.

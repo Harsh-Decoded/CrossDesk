@@ -116,6 +116,13 @@ private struct RemoteStage: View {
                     Text("Waiting for the first picture").textStyle(.body).foregroundColor(Color(argb: 0xFFE8_E9EA))
                 }
             }
-            .overlay(alignment: .bottomTrailing) { SessionFiles(live: live, isSideways: isSideways) }
+            .overlay {
+                GeometryReader { picture in
+                    SessionFiles(live: live, isSideways: isSideways)
+                        // The person has to see the folder there that the files go to.
+                        .frame(maxHeight: picture.size.height / 2, alignment: .bottom)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
+            }
     }
 }

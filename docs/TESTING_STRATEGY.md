@@ -166,6 +166,9 @@ Run on real machines with the release build.
 - [ ] Viewer: watch without touching the phone for longer than the time after which its screen goes dark. It stays on while there is a picture, and goes dark as always on every other page
 - [ ] Viewer, "More", "Paste files from this phone…": choose three files, open a folder in the picture, "Paste": the files are in that folder, with their dates, and the line goes away. The same onto the desktop, and into a mail program
 - [ ] The same with one file of 1 GB, with a file in Google Drive that is not on the phone yet, and with a file that gets deleted before "Paste": the line names the file
+- [ ] Choose a large file in Google Drive, and right after it one on the phone: the line is about the one on the phone, and stays so
+- [ ] Copy a folder with 1,000 small files on the computer and save it: note how long it takes. Every file is written to the storage before the next one
+- [ ] TalkBack says when files start, when they are there, and a problem each time, but not every percent
 - [ ] The list of files of Android stays open for two minutes: the session is still there afterwards. After four minutes too, or the page says that the connection was lost, but the app does not close. Android 10, 14 and 15 or newer
 - [ ] Copy files and a folder on the computer: "Save" puts them into Downloads, folder CrossDesk, with the folders in them. "Show" opens that folder, also on a Samsung phone. Save them again: "plan (2).pdf", nothing is replaced
 - [ ] While files are on their way, in both directions: "Cancel"; leave the app for ten seconds; lock the phone for a minute. Complete files stay, no half file is in Downloads, and the line or the page says that not all files arrived

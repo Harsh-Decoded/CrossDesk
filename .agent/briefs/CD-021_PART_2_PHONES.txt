@@ -111,6 +111,8 @@ ADDED WHILE BUILDING (not in the approved text)
   - Files with the same names but other contents, copied on the computer while the first ones are
     being saved, get a line of their own when the first ones are there.
   - If only folders were copied, the line counts them: "2 folders copied".
+  - The lines cover at most the lower half of the picture. With large text or several lines, they
+    scroll.
 
 SIZE ESTIMATE: large, after part 1. Main uncertainty: the two things that were not tried yet.
 

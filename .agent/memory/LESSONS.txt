@@ -212,3 +212,5 @@
 - iOS can delete its own copy of a chosen file after about a minute, also while the app is open (reported by developers, not measured here). Move it into a folder of the app at once.
 - iOS remembers the values that a `URL` was asked for (`resourceValues`), such as the free room. Call `removeAllCachedResourceValues()` before asking again.
 - The app of the iPhone runs on Linux with stand-ins for Apple's frameworks and the real core: a Swift toolchain, small modules named SwiftUI, UIKit and Combine, and XCTest. It finds wrong calls and wrong logic, but not a mistake in the stand-ins: CI has the last word.
+- `ContentResolver.update` answers -1 when the other app died meanwhile (Android's list of files, for example). "Not 0" is no success: compare with the number of rows that must change.
+- Android tells a screen reader only about a change in a place that was there before (Compose, `liveRegion`). A line that appears together with its text is never said. Keep one lasting place for news, outside the sheets.
