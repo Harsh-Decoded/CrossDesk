@@ -362,10 +362,11 @@ impl Board {
                 Phase::WaitingForComputer => {
                     line.fail(&mut self.screen, WhyNotThere::NotPossible(problem));
                 }
-                Phase::NotThere(_) if line.has_button() => {
+                Phase::NotThere(_) if line.has_button() || line.is_stopped() => {
                     line.fail(&mut self.screen, WhyNotThere::NotPossible(problem));
                 }
-                // What is on its way is stopped from below, and then comes to `stopped`.
+                // What is on its way is stopped from below, and then comes to `stopped`. That can
+                // also happen before the news of the problem comes here.
                 Phase::NotThere(_) | Phase::Moving => {}
             }
             self.lines.push(line);
@@ -914,6 +915,45 @@ mod tests {
         assert_eq!(board.chosen_now(), None);
         assert!(board.switch(true));
         assert!(!board.switch(true), "nothing has changed");
+    }
+
+    #[test]
+    fn a_lost_right_is_the_reason_also_when_its_news_comes_last() {
+        let without_files = PermissionSet::all().without(Permission::FileTransfer);
+        let note = "Front desk PC does not allow files. Someone there can change that.";
+
+        for is_over in [true, false] {
+            let mut board = board();
+            let (number, _) = board.offer(on_computer(&["film.mkv"], false));
+            let mut job = board.save(None).unwrap();
+            job.files = on_computer(&["film.mkv"], is_over);
+            board.withdraw(number);
+            board.saved(job, Err(SaveError::Stopped));
+            assert_eq!(board.row().action, FileAction::Close);
+            board.allow(without_files);
+            assert_eq!(board.row().note, note);
+        }
+
+        let mut board = board();
+        board.choose(photos());
+        board.update(&board.pasting(TransferState::InProgress, 1));
+        board.forget_chosen();
+        board.update(&board.pasting(TransferState::Stopped, 1));
+        assert_eq!(board.row().note, "It was stopped on Front desk PC.");
+        board.allow(without_files);
+        assert_eq!(board.row().note, note);
+    }
+
+    #[test]
+    fn a_lost_right_does_not_replace_another_reason() {
+        let mut board = board();
+        let (number, _) = board.offer(on_computer(&["film.mkv"], false));
+        let job = board.save(None).unwrap();
+        board.withdraw(number);
+        board.saved(job, Err(SaveError::CannotWrite));
+        board.take_news();
+        board.allow(PermissionSet::all().without(Permission::FileTransfer));
+        assert!(board.take_news().is_empty());
     }
 
     #[test]

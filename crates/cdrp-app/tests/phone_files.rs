@@ -520,11 +520,10 @@ async fn a_lost_right_stops_files_that_are_saved() {
     visit.moving().await;
     let host = &visit.computer.app;
     host.allow(&visit.person(), Right::Files, false).unwrap();
+    // The files can stop a moment before the phone hears why.
+    let note = "Front desk PC does not allow files. Someone there can change that.";
+    eventually(|| visit.rows()[0].note == note).await;
     let line = visit.line("The file did not arrive").await;
-    assert_eq!(
-        line.note,
-        "Front desk PC does not allow files. Someone there can change that."
-    );
     assert_eq!(line.action, FileAction::Close);
     eventually(|| visit.on_phone().is_empty()).await;
 }

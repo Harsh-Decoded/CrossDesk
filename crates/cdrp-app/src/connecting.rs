@@ -394,23 +394,16 @@ impl ViewerObserver for Reporter {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
-    use async_trait::async_trait;
-    use cdrp_application::ports::{
-        ClipboardPort, CopiedFileError, CopiedFileReader, CopiedFiles, FileClipboardPort,
-        SystemError, TransferState, TransferUpdate,
-    };
-    use cdrp_domain::copied_files::{CopiedEntry, CopiedList, EntryKind};
+    use cdrp_application::ports::{ClipboardPort, SystemError, TransferState, TransferUpdate};
     use cdrp_domain::transfer::TransferDirection;
-    use cdrp_domain::{DeviceInfo, DeviceName, EncodedFrame, Permission, Platform, TransferId};
+    use cdrp_domain::{DeviceInfo, DeviceName, EncodedFrame, Platform, TransferId};
     use cdrp_presentation::{Brand, FileRow, LocalClock, LocalTime};
     use cdrp_storage::FolderDownloadStore;
 
     use super::*;
     use crate::AppListener;
 
-    /// The phone, as far as a session needs it here.
+    /// The phone, as far as a session that ends needs it.
     #[derive(Default)]
     struct Phone {
         last_news: Mutex<Option<SessionNews>>,
@@ -449,107 +442,46 @@ mod tests {
         }
     }
 
-    /// A phone that is connected to a computer.
-    struct Visit {
-        phone: Arc<Phone>,
-        clipboard: Arc<PhoneClipboard>,
-        reporter: Reporter,
-        session_id: SessionId,
-        _runtime: tokio::runtime::Runtime,
-        _folder: tempfile::TempDir,
-    }
-
-    impl Visit {
-        fn start() -> Self {
-            let runtime = tokio::runtime::Runtime::new().unwrap();
-            let folder = tempfile::tempdir().unwrap();
-            let phone = Arc::new(Phone::default());
-            let presenter = Presenter::new(Brand::default(), Platform::Android, phone.clone());
-            let presenter = Arc::new(presenter);
-            let files = Arc::new(Files::new(presenter.clone(), phone.clone()));
-            let clipboard = PhoneClipboard::new(
-                presenter.clone(),
-                files.clone(),
-                phone.clone(),
-                Arc::new(FolderDownloadStore::new(folder.path().to_path_buf())),
-                runtime.handle().clone(),
-            );
-            let reporter = Reporter {
-                presenter,
-                files,
-                phone: Some(clipboard.clone()),
-                screen: phone.clone(),
-                cancel: CancellationToken::new(),
-                device: Mutex::default(),
-                started: Mutex::default(),
-                has_password: AtomicBool::new(true),
-            };
-            let session_id = SessionId::new();
-            reporter.on_viewer_event(ViewerEvent::Connected {
-                session_id,
-                host: DeviceInfo {
-                    fingerprint: DeviceFingerprint::from_bytes([7; 32]),
-                    name: DeviceName::new("Front desk PC").unwrap(),
-                    platform: Platform::Windows,
-                },
-                monitors: Vec::new(),
-                active_monitor: 0,
-                permissions: PermissionSet::all(),
-            });
-            Self {
-                phone,
-                clipboard,
-                reporter,
-                session_id,
-                _runtime: runtime,
-                _folder: folder,
-            }
-        }
-
-        /// The only line of files, as soon as nothing is on its way.
-        fn line_at_rest(&self) -> FileRow {
-            for _ in 0..500 {
-                let line = self.reporter.files.list().remove(0);
-                if !line.busy {
-                    return line;
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            panic!("the files are still on their way");
-        }
-    }
-
-    /// A film on the computer that arrives only when it is too late.
-    struct Film {
-        list: CopiedList,
-        is_taken_back: CancellationToken,
-    }
-
-    #[async_trait]
-    impl CopiedFiles for Film {
-        fn list(&self) -> &CopiedList {
-            &self.list
-        }
-        async fn open(
-            &self,
-            _: usize,
-            _: u64,
-        ) -> Result<Box<dyn CopiedFileReader>, CopiedFileError> {
-            self.is_taken_back.cancelled().await;
-            Err(CopiedFileError::Stopped)
-        }
-        fn is_over(&self) -> bool {
-            self.is_taken_back.is_cancelled()
-        }
-    }
-
     /// What the page says when the connection drops while a chosen photo is in this state.
     fn note_when_lost(state: TransferState) -> String {
-        let visit = Visit::start();
-        let reporter = &visit.reporter;
-        let copied_here = visit.clipboard.choose_a_photo();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let phone = Arc::new(Phone::default());
+        let presenter = Presenter::new(Brand::default(), Platform::Android, phone.clone());
+        let presenter = Arc::new(presenter);
+        let files = Arc::new(Files::new(presenter.clone(), phone.clone()));
+        let clipboard = PhoneClipboard::new(
+            presenter.clone(),
+            files.clone(),
+            phone.clone(),
+            Arc::new(FolderDownloadStore::new(folder.path().to_path_buf())),
+            runtime.handle().clone(),
+        );
+        let reporter = Reporter {
+            presenter,
+            files,
+            phone: Some(clipboard.clone()),
+            screen: phone.clone(),
+            cancel: CancellationToken::new(),
+            device: Mutex::default(),
+            started: Mutex::default(),
+            has_password: AtomicBool::new(true),
+        };
+        let session_id = SessionId::new();
+        reporter.on_viewer_event(ViewerEvent::Connected {
+            session_id,
+            host: DeviceInfo {
+                fingerprint: DeviceFingerprint::from_bytes([7; 32]),
+                name: DeviceName::new("Front desk PC").unwrap(),
+                platform: Platform::Windows,
+            },
+            monitors: Vec::new(),
+            active_monitor: 0,
+            permissions: PermissionSet::all(),
+        });
+        let copied_here = clipboard.choose_a_photo();
         reporter.on_viewer_event(ViewerEvent::Transfer(TransferUpdate {
-            session_id: visit.session_id,
+            session_id,
             transfer_id: TransferId::new(),
             file_name: "gate.jpg".to_owned(),
             pasted_with: Some(0),
@@ -562,8 +494,8 @@ mod tests {
         }));
         let reason = CloseReason::NetworkLost;
         reporter.on_viewer_event(ViewerEvent::Disconnected { reason });
-        assert_eq!(visit.clipboard.choose_a_photo(), None, "the visit is over");
-        match visit.phone.last_news.lock().unwrap().take() {
+        assert_eq!(clipboard.choose_a_photo(), None, "the visit is over");
+        match phone.last_news.lock().unwrap().take() {
             Some(SessionNews::Ended(note)) => note.text,
             other => panic!("not the end: {other:?}"),
         }
@@ -574,34 +506,5 @@ mod tests {
         let with_files = "Not all files arrived. Keep CrossDesk open until they are there.";
         assert_eq!(note_when_lost(TransferState::InProgress), with_files);
         assert_ne!(note_when_lost(TransferState::Completed), with_files);
-    }
-
-    #[test]
-    fn a_lost_right_is_named_also_when_its_news_comes_after_the_files_have_stopped() {
-        let visit = Visit::start();
-        let is_taken_back = CancellationToken::new();
-        let film = CopiedEntry {
-            name: "film.mkv".to_owned(),
-            folder: None,
-            kind: EntryKind::File { size: 5 },
-            modified: None,
-        };
-        let film = Film {
-            list: CopiedList::new(vec![film]).unwrap(),
-            is_taken_back: is_taken_back.clone(),
-        };
-        let offered = visit.clipboard.offer(Arc::new(film)).unwrap();
-        visit.clipboard.tap_save();
-
-        offered.withdraw();
-        is_taken_back.cancel();
-        std::thread::sleep(Duration::from_millis(50));
-        let permissions = PermissionSet::all().without(Permission::FileTransfer);
-        let news = ViewerEvent::PermissionsChanged { permissions };
-        visit.reporter.on_viewer_event(news);
-        assert_eq!(
-            visit.line_at_rest().note,
-            "Front desk PC does not allow files. Someone there can change that."
-        );
     }
 }
