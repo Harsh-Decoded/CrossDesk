@@ -19,7 +19,7 @@ DONE: Part 2 of copy and paste of files, the phones, after the owner's yes (Q-01
   Not tried: a real phone, an emulator, TalkBack, VoiceOver, files from a cloud, and whether the visit
   lasts while the list of files of Android is open.
 IN PROGRESS: nothing half done
-NEXT STEP: merge the pull request of the phones, then the points for Android and iOS in
+NEXT STEP: after the merge of PR 40, the points for Android and iOS in
   docs/TESTING_STRATEGY.md on real phones
 BLOCKERS / WAITING ON: real phones; Q-019, which does not hold up the work
 DECISIONS MADE: ADR-022
