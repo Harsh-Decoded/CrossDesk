@@ -5,6 +5,24 @@ Everything up to 2026-12-22, with all details, is in archive/PROGRESS_LOG_2026-1
 old progress file and stays unchanged: later December entries go to PROGRESS_LOG_2026-12_B.txt.
 
 ------------------------------------------------------------------------------------------
+DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-001
+DONE: Version 1.5.0 prepared after the owner's yes (Q-021): the version in all apps and both lock files,
+  the row in docs/RELEASE_PROCESS.md, and a short test list for the owner's Windows PC, Android phone
+  and Ubuntu (a Claude Doc in the project). Five readers compared the row and the list with the code;
+  their corrections are in both, and KI-38 and KI-39 came from it.
+  Passed in the container: all tests of the workspace, clippy, the checks of the desktop UI. The .deb
+  was built there with `pnpm tauri build --bundles deb`, installed with apt, and the app started.
+  Not tried: the Windows installers and the Android release build. No check of a pull request builds
+  them, so the Release workflow is their first test.
+IN PROGRESS: nothing half done
+NEXT STEP: The owner starts Actions -> Release -> Run workflow on main with 1.5.0, then goes through the
+  test list
+BLOCKERS / WAITING ON: the owner (the workflow, real devices)
+DECISIONS MADE: none
+NOTES: To build the .deb without the signing key, switch the updater files off:
+  --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+------------------------------------------------------------------------------------------
 DATE: 2026-12-24   AGENT/PERSON: Claude   TASKS: CD-021
 DONE: Part 2 of copy and paste of files, the phones, after the owner's yes (Q-015 part 2). What decides
   is in the core (cdrp-app::phone, copied_files::save, cdrp-presentation::phone_files); the apps draw

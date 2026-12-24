@@ -21,6 +21,7 @@ Q-016 | 2026-12-23 | Send all remote input on Windows through the CrossDesk serv
 Q-017 | 2026-12-23 | Build "hear the sound of the other device" as in briefs/CD-023_REMOTE_SOUND.txt? | build it on computers and phones / computers first, phones later / not now | answered | Build it for computers and phones. | 2026-12-23 | the brief
 Q-017 part 2 | 2026-12-24 | Let GitHub also run the Linux sound tests (tests/pipewire_sound.rs) on every change? | yes, add them / no, keep running them by hand | answered | No, by hand for now; the owner will ask when they should be added. | 2026-12-24 | CD-023
 Q-020 | 2026-12-23 | Add the new Task Manager test (CD-022) to the automatic checks on GitHub? The Windows job takes about 2 minutes longer. | yes, add it / no, only by hand | answered | Yes, add it. | 2026-12-24 | CD-022
+Q-021 | 2026-12-24 | Prepare a new version with all ten changes, so that the owner can test them on real devices? | yes, prepare it / not now | answered | Yes, prepare it. | 2026-12-24 | CD-001
 
 WAITING FOR AN ANSWER
 Q-019 | 2026-12-23 | Copied folder with something inside that cannot be read: what happens? | copy nothing and say why, as it is built / copy the rest and say what is missing | waiting | For now as it is built: picked by the coordinator, because it is easy to change later. Not yet said by the owner. | - | ADR-020

@@ -69,7 +69,7 @@ Run on real machines with the release build.
 - [ ] Control a Windows computer (10 from version 2004, or 11) and Ubuntu on Wayland, from a computer and from a phone: View (on phones More) → hide the other mouse pointer. It is gone at once, only your own is left, and it stays away after choosing another screen, after the lock screen, and in the next session. A second person who is connected still sees it. Show it again
 - [ ] Take control away from a person who hides the pointer: they see it again and get no choice. No choice either for a phone, for Linux with X11 and for a computer with CrossDesk 1.4.0
 - [ ] Light, dark and "like the system"; text of the system at its largest size; a screen reader says who asks and who is connected
-- [ ] Update over 1.3.2: devices, password, settings (also the theme "Dark") and the old activity are still there
+- [ ] Update over 1.4.0: devices, password, settings (also the theme "Dark") and the old activity are still there
 - [ ] A brand from `docs/brands` in the brand folder: name, logo, colours and tray symbol are the company's, and "connected" is still amber
 
 **Sound** (play a video, or a test tone, on the shared device)
