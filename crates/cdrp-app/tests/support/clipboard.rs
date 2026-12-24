@@ -129,15 +129,22 @@ struct Offered {
     there: Arc<Mutex<There>>,
 }
 
+impl Offered {
+    fn is_there(&self, there: &There) -> bool {
+        matches!(there, There::FromAnotherDevice(number, _) if *number == self.number)
+    }
+}
+
 impl OfferedFiles for Offered {
     fn is_on_clipboard(&self) -> bool {
-        let there = self.there.lock().unwrap();
-        matches!(&*there, There::FromAnotherDevice(number, _) if *number == self.number)
+        self.is_there(&self.there.lock().unwrap())
     }
 
+    /// In one step: otherwise it could take away something newer that came in between.
     fn withdraw(&self) {
-        if self.is_on_clipboard() {
-            *self.there.lock().unwrap() = There::Nothing;
+        let mut there = self.there.lock().unwrap();
+        if self.is_there(&there) {
+            *there = There::Nothing;
         }
     }
 }
