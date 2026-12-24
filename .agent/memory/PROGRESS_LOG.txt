@@ -40,8 +40,8 @@ DONE: Part 2 of hearing the other device, the phones: Android records and plays,
   Not tried: any phone. The container can compile neither Kotlin nor Swift, so GitHub did it. No
   pictures of the new rows on the phones were made.
 IN PROGRESS: nothing half done.
-NEXT STEP: Merge part 2 when the coordinator says so. Then the points under "Sound" and "Sound on
-  phones" in docs/TESTING_STRATEGY.md on real devices.
+NEXT STEP: Part 2 is merged (PR 39). The points under "Sound" and "Sound on phones" in
+  docs/TESTING_STRATEGY.md on real devices.
 BLOCKERS / WAITING ON: real devices (the owner)
 DECISIONS MADE: ADR-023
 NOTES: One line of the brief may not hold: "Android 17 can ask about the sound once more". In the source
