@@ -162,6 +162,7 @@
 - A slow network makes the picture late, not only rare: the QUIC stream holds 1.25 MB. The delay is that amount divided by the speed.
 - OpenH264 makes a keyframe by itself when the picture is a completely new one.
 - Do not push while the checks of the last push still start: "Supply chain and secrets" then fails, because gitleaks asks for a commit that its checkout does not have. The run of the new commit is right.
+- A test that sleeps "long enough" fails on a slow day: GitHub's Windows computer once needed four times as long as usual (app_flow, 2026-12-24). Wait for the state with `eventually`, and sleep only to see that nothing changes afterwards.
 - Rust (Windows) can fail with "os error 10055" when a test opens its network port (seen once in CI on 2026-12-23). It passed when it was started again.
 - GNOME keeps the plain text of copied files (their full paths) on the clipboard after the file manager is closed. A test of the adapter alone was green while the real app still sent the paths, because the core did not ask the adapter while files were there. Test a rule across the layers where it needs both, and then in the real app.
 - A program that waits for a read from its own FUSE mount cannot be killed: it stays until the connection is aborted in `/sys/fs/fuse/connections/<n>/abort`. CrossDesk never reads its own mount, and tests paste with another program (`cat`).
