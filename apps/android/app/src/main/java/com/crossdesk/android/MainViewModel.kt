@@ -31,7 +31,7 @@ class MainViewModel(
 
     private fun modelsFor(app: RunningApp): AppModels {
         val inputModes = savedInputMode(getApplication<Application>())
-        val sessions = SessionModel(app.core, inputModes, viewModelScope, Dispatchers.IO)
+        val sessions = SessionModel(app.core, inputModes, app.speaker.headphones, viewModelScope, Dispatchers.IO)
         viewModelScope.launch { app.speaker.silenced.collect { sessions.silence() } }
         val tasks = Tasks(viewModelScope, Dispatchers.IO)
         return AppModels(

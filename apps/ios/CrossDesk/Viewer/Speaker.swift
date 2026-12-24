@@ -22,10 +22,14 @@ final class Speaker: SoundOutput, @unchecked Sendable {
     /// The app is in front again.
     func lookAgain() {
         guard turn.state == .taken else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.moment) {
-            let isOtherAppPlaying = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
-            if self.turn.isLost(isInCall: Self.isInCall, isOtherAppPlaying: isOtherAppPlaying) { self.silence() }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.moment) { self.silenceIfLost() }
+    }
+
+    /// Another app plays now, for good.
+    private func silenceIfLost() {
+        guard turn.state == .taken else { return }
+        let isOtherAppPlaying = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+        if turn.isLost(isInCall: Self.isInCall, isOtherAppPlaying: isOtherAppPlaying) { silence() }
     }
 
     func start() throws {
@@ -56,10 +60,8 @@ final class Speaker: SoundOutput, @unchecked Sendable {
         CXCallObserver().calls.contains { !$0.hasEnded }
     }
 
-    /// Or anywhere else but in the phone itself.
     private static var isInHeadphones: Bool {
-        let own: [AVAudioSession.Port] = [.builtInSpeaker, .builtInReceiver]
-        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { !own.contains($0.portType) }
+        AVAudioSession.sharedInstance().currentRoute.isInHeadphones
     }
 
     func play(sound: Data) throws -> Bool {
@@ -79,6 +81,7 @@ final class Speaker: SoundOutput, @unchecked Sendable {
     func stop() throws {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
+        silenceIfLost()
         turn.end()
         waiting = nil
         // The music that was interrupted can go on.
@@ -86,9 +89,7 @@ final class Speaker: SoundOutput, @unchecked Sendable {
     }
 
     private func hear(_ news: LoudspeakerNews) {
-        turn.hear(news)
-        guard news == .headphonesChanged else { return }
-        if turn.hasLostHeadphones(isInHeadphones: Self.isInHeadphones) { silence() }
+        if turn.hear(news, isInHeadphones: Self.isInHeadphones) { silence() }
     }
 
     private func silence() {

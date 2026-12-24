@@ -14,6 +14,7 @@ import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.crossdesk.android.core.SoundFormat
 import kotlinx.coroutines.channels.Channel
@@ -31,6 +32,7 @@ class Speaker(
     /** Each time, the sound has to go off until the person switches it on again. */
     val silenced: Flow<Unit> = _silenced.receiveAsFlow()
 
+    private val mainThread = Handler(Looper.getMainLooper())
     private val phone = context.getSystemService(AudioManager::class.java)
     private val turn = LoudspeakerTurn(onLost = ::silence)
     private val likeAVideo = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
@@ -39,43 +41,60 @@ class Speaker(
             .Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(likeAVideo)
             .setAcceptsDelayedFocusGain(true)
-            .setOnAudioFocusChangeListener(turn::changed, Handler(Looper.getMainLooper()))
+            .setOnAudioFocusChangeListener(turn::changed, mainThread)
             .build()
 
-    /** The headphones were pulled out. What only one person heard must not come out of the loudspeaker. */
+    val headphones = Headphones()
+
+    /** The sound still goes to the headphones for a moment when this comes. */
     private val pulledOut =
         object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context,
                 intent: Intent,
-            ) = silence()
-        }
-
-    /** Between [start] and [stop]. */
-    @Volatile
-    private var hasStarted = false
-
-    /**
-     * The same while nothing plays, because Android may not send the news for [pulledOut] then. While something plays
-     * that news is better: Android does not send it when the person changes from one pair of headphones to another.
-     */
-    private val outputs =
-        object : AudioDeviceCallback() {
-            override fun onAudioDevicesRemoved(gone: Array<AudioDeviceInfo>) {
-                if (hasStarted) return
-                val left = phone.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                // A microphone can have the same type.
-                val goneOutputs = gone.filter { it.isSink }
-                if (Headphones.areGone(goneOutputs.map { it.type }, left.map { it.type })) silence()
+            ) {
+                pulledOutAt = SystemClock.elapsedRealtime()
+                look()
             }
         }
 
+    /**
+     * Android does not always send the news for [pulledOut], for example while nothing plays. Changing from one pair
+     * of headphones to another leaves a short gap without any, so this looks a moment later.
+     */
+    private val outputs =
+        object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) = lookSoon()
+
+            override fun onAudioDevicesRemoved(gone: Array<AudioDeviceInfo>) = lookSoon()
+        }
+
+    private val lookNow = Runnable(::look)
+
+    @Volatile
+    private var pulledOutAt = 0L
     private var track: AudioTrack? = null
 
     init {
         val news = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         ContextCompat.registerReceiver(context, pulledOut, news, ContextCompat.RECEIVER_NOT_EXPORTED)
-        phone.registerAudioDeviceCallback(outputs, Handler(Looper.getMainLooper()))
+        phone.registerAudioDeviceCallback(outputs, mainThread)
+    }
+
+    private fun lookSoon() {
+        mainThread.removeCallbacks(lookNow)
+        mainThread.postDelayed(lookNow, MOMENT_MS)
+    }
+
+    private fun look() {
+        if (headphones.areGone(areHeadphonesThere())) silence()
+    }
+
+    private fun areHeadphonesThere(): Boolean {
+        val outputs = phone.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+        // Android still names them for a second after they were pulled out.
+        val wasPulledOut = SystemClock.elapsedRealtime() - pulledOutAt < MOMENT_MS
+        return Headphones.areAmong(outputs) && !wasPulledOut
     }
 
     /** The core calls everything from here to [stop] on one thread. */
@@ -87,8 +106,11 @@ class Speaker(
     }
 
     private fun begin() {
+        if (headphones.areGone(areHeadphonesThere())) {
+            silence()
+            error("The headphones are gone.")
+        }
         turn.take { phone.requestAudioFocus(request) }
-        hasStarted = true
         track = newTrack().apply { play() }
     }
 
@@ -119,11 +141,15 @@ class Speaker(
         track?.release()
         track = null
         phone.abandonAudioFocusRequest(request)
-        hasStarted = false
         Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
     }
 
     private fun silence() {
         _silenced.trySend(Unit)
+    }
+
+    private companion object {
+        /** A little longer than Android goes on naming headphones that were pulled out. */
+        const val MOMENT_MS = 1200L
     }
 }

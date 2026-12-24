@@ -6,8 +6,10 @@ enum LoudspeakerNews: Equatable {
     case taken
     /// They are ours again, but iOS ended what was playing.
     case back
-    /// Headphones were plugged in or pulled out.
-    case headphonesChanged
+    /// The headphones were pulled out, or are out of reach.
+    case headphonesGone
+    /// The sound comes out somewhere else now, for example because the person picked it.
+    case moved
 
     static let names = [
         AVAudioSession.interruptionNotification, AVAudioSession.routeChangeNotification,
@@ -26,16 +28,25 @@ enum LoudspeakerNews: Equatable {
             default: return nil
             }
         case AVAudioSession.routeChangeNotification:
-            let reason = number(AVAudioSessionRouteChangeReasonKey)
-            switch reason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) {
-            case .newDeviceAvailable, .oldDeviceUnavailable: self = .headphonesChanged
-            default: return nil
-            }
+            let gone = AVAudioSession.RouteChangeReason.oldDeviceUnavailable
+            let isGone = number(AVAudioSessionRouteChangeReasonKey) == gone.rawValue
+            let before = notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
+            // It can also be a microphone.
+            let wasInHeadphones = (before as? AVAudioSessionRouteDescription)?.isInHeadphones ?? true
+            self = isGone && wasInHeadphones ? .headphonesGone : .moved
         case AVAudioSession.mediaServicesWereResetNotification:
             self = .back
         default:
             return nil
         }
+    }
+}
+
+extension AVAudioSessionRouteDescription {
+    /// Or anywhere else but in the phone itself.
+    var isInHeadphones: Bool {
+        let own: [AVAudioSession.Port] = [.builtInSpeaker, .builtInReceiver]
+        return outputs.contains { !own.contains($0.portType) }
     }
 }
 
@@ -49,6 +60,8 @@ final class LoudspeakerTurn: @unchecked Sendable {
 
     private let lock = NSLock()
     private var current = State.back
+    private var isInHeadphones = false
+    /// Where it was when the last start began.
     private var wasInHeadphones = false
 
     var state: State {
@@ -57,7 +70,10 @@ final class LoudspeakerTurn: @unchecked Sendable {
 
     /// The sound is about to be started. What iOS tells from now on counts.
     func begin() {
-        lock.withLock { current = .ours }
+        lock.withLock {
+            current = .ours
+            wasInHeadphones = isInHeadphones
+        }
     }
 
     /// What does not play cannot be interrupted.
@@ -65,13 +81,16 @@ final class LoudspeakerTurn: @unchecked Sendable {
         lock.withLock { current = .back }
     }
 
-    func hear(_ news: LoudspeakerNews) {
+    /// True if the sound has to go off: what one person heard in headphones must not come out of the loudspeaker.
+    func hear(_ news: LoudspeakerNews, isInHeadphones isNow: Bool) -> Bool {
         lock.withLock {
             switch news {
             case .taken: current = .taken
             case .back: current = .back
-            case .headphonesChanged: break
+            // During a call it is the call that moves.
+            case .headphonesGone, .moved: if current == .ours { isInHeadphones = isNow }
             }
+            return news == .headphonesGone && current == .ours && !isNow
         }
     }
 
@@ -86,20 +105,18 @@ final class LoudspeakerTurn: @unchecked Sendable {
         }
     }
 
-    /// Asked when the sound starts, and when headphones come or go. True if the sound has to go off: what one person
-    /// heard in headphones must not come out of the loudspeaker. It says so once: whoever then switches the sound on
-    /// again wants to hear the loudspeaker.
-    func hasLostHeadphones(isInHeadphones: Bool) -> Bool {
+    /// The sound has started. True if it has to go off, because the headphones went away while nothing played. It says
+    /// so once: whoever then switches the sound on again wants to hear the loudspeaker.
+    func hasLostHeadphones(isInHeadphones isNow: Bool) -> Bool {
         lock.withLock {
-            // During a call it is the call that is heard there.
             guard current == .ours else { return false }
-            defer { wasInHeadphones = isInHeadphones }
-            return wasInHeadphones && !isInHeadphones
+            isInHeadphones = isNow
+            return wasInHeadphones && !isNow
         }
     }
 
     /// The person wants to hear the sound, wherever it comes out now.
     func forgetHeadphones() {
-        lock.withLock { wasInHeadphones = false }
+        lock.withLock { isInHeadphones = false }
     }
 }

@@ -21,8 +21,8 @@ import kotlin.coroutines.CoroutineContext
 class SessionModelTest {
     private val core = FakeCore()
     private val session = FakeSession()
-    private val model =
-        SessionModel(core, InputModeChoice(InputMode.MOUSE) {}, CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined)
+    private val headphones = Headphones()
+    private val model = modelWith(Dispatchers.Unconfined)
     private val desk = Target("AAAA", "Front desk", "windows")
 
     private val shownNote get() = (model.view.value as SessionView.Message).note
@@ -30,6 +30,9 @@ class SessionModelTest {
         (model.view.value as SessionView.Live)
             .session.tools.value
     private val shownRights get() = shownTools.rights
+
+    private fun modelWith(worker: CoroutineDispatcher) =
+        SessionModel(core, InputModeChoice(InputMode.MOUSE) {}, headphones, CoroutineScope(Dispatchers.Unconfined), worker)
 
     /** Starts a session, and gives back the way for news about it. */
     private fun startSession(): SessionScreen {
@@ -40,6 +43,15 @@ class SessionModelTest {
         }
         model.connect(desk)
         return screen
+    }
+
+    @Test
+    fun aNewSessionMayComeOutOfTheLoudspeaker() {
+        headphones.areGone(areThere = true)
+
+        startSession()
+
+        assertFalse(headphones.areGone(areThere = false))
     }
 
     @Test
@@ -176,7 +188,7 @@ class SessionModelTest {
     @Test
     fun anAttemptThatIsLeftBeforeItsTurnIsNotMade() {
         val worker = LateWorker()
-        val model = SessionModel(core, InputModeChoice(InputMode.MOUSE) {}, CoroutineScope(Dispatchers.Unconfined), worker)
+        val model = modelWith(worker)
 
         model.connect(desk)
         model.close()

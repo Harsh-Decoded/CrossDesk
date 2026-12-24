@@ -34,6 +34,7 @@ class LiveSession(
     private val session: RemoteSession,
     val pictures: PictureFeed,
     private val inputModes: InputModeChoice,
+    private val headphones: Headphones,
 ) {
     val remote = session.remote()
 
@@ -75,6 +76,7 @@ class LiveSession(
     /** Off: the other device sends its sound no more. */
     fun hearSound(on: Boolean) {
         _tools.update { it.copy(hearsSound = on) }
+        if (on) headphones.forget()
         session.setSound(on)
     }
 

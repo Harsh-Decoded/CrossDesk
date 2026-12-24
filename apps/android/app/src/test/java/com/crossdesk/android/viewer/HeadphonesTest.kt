@@ -1,6 +1,5 @@
 package com.crossdesk.android.viewer
 
-import android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
 import android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 import android.media.AudioDeviceInfo.TYPE_HDMI
 import android.media.AudioDeviceInfo.TYPE_REMOTE_SUBMIX
@@ -10,25 +9,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HeadphonesTest {
+    private val headphones = Headphones()
+
     @Test
-    fun withoutHeadphonesTheLoudspeakerIsLeft() {
-        assertTrue(Headphones.areGone(gone = listOf(TYPE_WIRED_HEADPHONES), left = listOf(TYPE_BUILTIN_SPEAKER)))
+    fun withoutHeadphonesTheSoundGoesOffOnce() {
+        assertFalse("there were none", headphones.areGone(areThere = false))
+        assertFalse("they were plugged in", headphones.areGone(areThere = true))
+        assertFalse("others took their place", headphones.areGone(areThere = true))
+        assertTrue(headphones.areGone(areThere = false))
+        assertFalse("the person switched the sound on again", headphones.areGone(areThere = false))
     }
 
     @Test
-    fun otherHeadphonesGoOn() {
-        val left = listOf(TYPE_BUILTIN_SPEAKER, TYPE_BLUETOOTH_A2DP)
-        assertFalse(Headphones.areGone(gone = listOf(TYPE_WIRED_HEADPHONES), left = left))
+    fun whoeverSwitchesTheSoundOnWantsToHearIt() {
+        headphones.areGone(areThere = true)
+        headphones.forget()
+        assertFalse(headphones.areGone(areThere = false))
     }
 
     @Test
-    fun aScreenWithSoundCountsToo() {
-        assertTrue(Headphones.areGone(gone = listOf(TYPE_HDMI), left = listOf(TYPE_BUILTIN_SPEAKER)))
+    fun whatTakesThePlaceOfTheLoudspeakerCounts() {
+        assertTrue(Headphones.areAmong(listOf(TYPE_BUILTIN_SPEAKER, TYPE_WIRED_HEADPHONES)))
+        assertTrue("a screen with sound", Headphones.areAmong(listOf(TYPE_BUILTIN_SPEAKER, TYPE_HDMI)))
     }
 
-    /** For example when a visitor stops hearing this phone. */
+    /** It is there while a visitor hears this phone. */
     @Test
-    fun whatNobodyListensToDoesNotCount() {
-        assertFalse(Headphones.areGone(gone = listOf(TYPE_REMOTE_SUBMIX), left = listOf(TYPE_BUILTIN_SPEAKER)))
+    fun theWayToAVisitorDoesNotCount() {
+        assertFalse(Headphones.areAmong(listOf(TYPE_BUILTIN_SPEAKER, TYPE_REMOTE_SUBMIX)))
     }
 }

@@ -40,6 +40,7 @@ sealed interface SessionView {
 class SessionModel(
     private val core: CrossDeskCore,
     private val inputModes: InputModeChoice,
+    private val headphones: Headphones,
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
 ) {
@@ -58,6 +59,7 @@ class SessionModel(
     ) {
         val mine = Attempt(target)
         val note = core.connectingNote(target.id)
+        headphones.forget()
         synchronized(this) {
             attempt = mine
             mine.show(note)
@@ -122,7 +124,7 @@ class SessionModel(
             when (answer) {
                 is Connection.Started -> {
                     // Asks the core, so nothing is locked yet.
-                    val live = LiveSession(core, answer.session, pictures, inputModes)
+                    val live = LiveSession(core, answer.session, pictures, inputModes, headphones)
                     val isShown = whileNewest(this) { if (!hasEnded) start(live) }
                     // Without a page, nobody could end it.
                     if (!isShown) live.end()
